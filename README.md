@@ -1,8 +1,66 @@
 # Ember Video
 
-Independent media studio. Source: `E:/EmberVideo/app`. Data/models stay in `E:/EmberVideo`.
+A local audio and video production studio with a browser interface and an MCP gateway for ChatGPT. Create narration, manage voice profiles, edit scenes and captions, render videos, and connect publishing workflows. Ember Video is a standalone product; optional game integration uses HTTP APIs only.
+
+## Repository and installation
+
+Source repository: [MellowYAK/EmberVideo](https://github.com/MellowYAK/EmberVideo).
+
+This repository contains application source, tests, interface translations and documentation. It does **not** include installed Python environments, downloaded model weights, personal voice recordings, projects, account credentials or the complete local media library. Asset licenses are retained beside bundled assets; no blanket license is asserted for third-party models or media.
+
+The currently validated installation is Windows, with source at `E:/EmberVideo/app` and data/models under `E:/EmberVideo`. The existing installation has separate inference environments. Cloning this repository alone does not install those engines.
+
+```powershell
+git clone https://github.com/MellowYAK/EmberVideo.git
+cd EmberVideo
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+These commands install the web/control dependencies only. Before running on a new computer, follow the engine documentation below, provision the voice/data paths and configure any private relay or account connection locally. Do not copy another installation's credentials into Git.
+
+## Run the configured installation
+
+From the project directory:
+
+```powershell
+.venv\Scripts\python.exe ember_video/manage.py start
+.venv\Scripts\python.exe ember_video/manage.py status
+# Stop when no active production is running:
+.venv\Scripts\python.exe ember_video/manage.py stop
+```
+
+Default startup includes `voice_service`, `video_gateway`, `video_panel` and `video_relay`. Image generation and image-to-video workers require an explicit separate start; game services are never started by the media manager.
+
+| Interface | Local address |
+| --- | --- |
+| Studio | http://127.0.0.1:8890/ |
+| Service manager | http://127.0.0.1:8892/ |
+| MCP/API gateway health | http://127.0.0.1:8893/health |
+
+## Documentation
+
+- [Separation, runtime layout, validation and rollback](docs/SEPARATION.md)
+- [Local voice engines](docs/LOCAL_VOICE.md)
+- [CosyVoice setup](docs/COSYVOICE_LOCAL.md)
+- [Voice training](docs/VOICE_TRAINING.md)
+- [Image generation](docs/LOCAL_IMAGE_STUDIO.md)
+- [Image-to-video](docs/IMAGE_VIDEO.md)
+- [Earlier release history](docs/RELEASE_HISTORY.md)
+
+## Development and validation
+
+```powershell
+.venv\Scripts\python.exe -m pytest tests -q
+```
+
+Some tests require optional inference/audio dependencies beyond the web environment. Tests isolate temporary state; do not point test configuration at production data. The last extraction validation has known pre-existing suite failures documented in [SEPARATION.md](docs/SEPARATION.md); a fully green suite is not claimed.
+
+Keep `.tools/`, `.venv/`, databases, credentials and model/recording files out of commits. UI strings use matching Russian and Hebrew translation catalogs. See [AGENTS.md](AGENTS.md) for maintenance rules.
 
 ## Release 0.3.437 — 2026-11-07
+
+Added GitHub repository documentation, startup instructions and explicit installation limitations. Documentation links and tracked files were checked before publication. No runtime behavior changed in this documentation update.
 
 Separated source, Python runtime, service manager, tests and shortcuts from the tabletop application. Existing projects, models and account credentials remain in place. Game integration uses the HTTP audio API only. No image or animation workers start by default. Validation and rollback details: `docs/SEPARATION.md`.
 
@@ -12,7 +70,7 @@ Ember Video is an independent local media studio in its own repository. The brow
 
 ### Start here
 
-- Launch the Ember Video shortcut or service hub at `http://127.0.0.1:8892`. Start all installed Video services or select individual ones; the hub shows dependencies, status and connection diagnostics. Game services are excluded.
+- Launch the Ember Video shortcut or service hub at `http://127.0.0.1:8892`. Start the four core Video services or select individual ones; the hub shows dependencies, status and connection diagnostics. Game services are excluded.
 - Open the studio at `http://127.0.0.1:8890/`. Russian and Hebrew interfaces include RTL support. [Help](http://127.0.0.1:8890/help) provides task-oriented instructions; [About and versions](http://127.0.0.1:8890/about) displays the running release and expandable release notes.
 - Local data/models are centralized on the configured media drive (this installation uses `E:/EmberVideo`). Source and application runtime: E:/EmberVideo/app. Voice and model runtimes remain under E:/EmberVideo. The launcher is not a portable installer. Keep the computer and required workers online during generation or publication.
 
