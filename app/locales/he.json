@@ -3245,5 +3245,16 @@
   "server.video.relay_password": "סיסמת SSH: ",
   "guide.release_0437.added": "התקנה עצמאית של אולפן המדיה.",
   "guide.release_0437.changed": "המשחק מתחבר לשירות האודיו דרך HTTP API בלבד.",
-  "guide.release_0437.compatibility": "הקולות, הפרויקטים וההגדרות הקיימים נשמרו."
+  "guide.release_0437.compatibility": "הקולות, הפרויקטים וההגדרות הקיימים נשמרו.",
+  "setup.description": "התקנת שרת Ember Video מקומי.",
+  "setup.check_help": "בדיקת השרת המותקן ללא התקנת חבילות.",
+  "setup.start_help": "הפעלת שירותי הליבה לאחר ההתקנה.",
+  "setup.python_required": "נדרש Python 3.12 ומעלה.",
+  "setup.not_installed": "יש להפעיל קודם את תוכנית ההתקנה של מערכת ההפעלה.",
+  "setup.installing": "מתקין תלויות שרת. מודלים אינם מורדים.",
+  "setup.ready": "השרת מותקן ונבדק. הסטודיו לאחר הפעלה: http://127.0.0.1:8890/ . מודלים וחיבורים חיצוניים מוגדרים בנפרד.",
+  "setup.failed": "ההתקנה או הבדיקה לא הושלמו. יש לתקן את השגיאה המוצגת ולנסות שוב; הנתונים הקיימים נשמרו.",
+  "guide.release_0438.added": "תוכניות התקנת שרת ל־Windows ול־Linux.",
+  "guide.release_0438.changed": "הפעלת השירותים מותאמת למערכת ההפעלה ולהגדרות חיבור SSH.",
+  "guide.release_0438.compatibility": "מודלים מותקנים בנפרד; הפעלה מלאה ב־Linux טרם נבדקה."
 }

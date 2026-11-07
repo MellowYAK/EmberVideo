@@ -6,12 +6,16 @@ ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 STATE=ROOT/'.tools/services'
 MUTEX=threading.Lock()
+from scripts.runtime_platform import python_in,detached_options
+MAIN_PYTHON=python_in(ROOT/'.venv')
+VOICE_PYTHON=python_in(ROOT/'.tools/voice/venv')
+if not VOICE_PYTHON.is_file():VOICE_PYTHON=MAIN_PYTHON
 COMMANDS={
- 'voice_service':[str(ROOT/'.tools/voice/venv/Scripts/python.exe'),str(ROOT/'ember_video/run_audio.py')],
- 'video_relay':[str(ROOT/'.venv/Scripts/python.exe'),str(ROOT/'ember_video/relay.py')],
- 'video_gateway':[str(ROOT/'.venv/Scripts/python.exe'),str(ROOT/'ember_video/gateway.py')],
- 'video_panel':[str(ROOT/'.venv/Scripts/python.exe'),str(ROOT/'ember_video/panel.py')],
- 'text_image_service':[str(ROOT/'.venv/Scripts/python.exe'),str(ROOT/'ember_video/text_image_service.py')],
+ 'voice_service':[str(VOICE_PYTHON),str(ROOT/'ember_video/run_audio.py')],
+ 'video_relay':[str(MAIN_PYTHON),str(ROOT/'ember_video/relay.py')],
+ 'video_gateway':[str(MAIN_PYTHON),str(ROOT/'ember_video/gateway.py')],
+ 'video_panel':[str(MAIN_PYTHON),str(ROOT/'ember_video/panel.py')],
+ 'text_image_service':[str(MAIN_PYTHON),str(ROOT/'ember_video/text_image_service.py')],
 }
 
 def command(name):
@@ -27,6 +31,10 @@ def process(name):
 
 def status():
     result={name:dict(running=process(name) is not None,installed=name=='relay' or Path(cmd[0]).is_file()) for name,cmd in COMMANDS.items()}
+    try:
+        cfg=json.loads((STATE/'host.json').read_text(encoding='utf-8'))
+        result['video_relay']['installed']=bool(cfg.get('relay_host') and Path(cfg.get('identity_file','')).is_file() and (STATE/'known_hosts').is_file())
+    except (OSError,ValueError):result['video_relay']['installed']=False
     from ember_video.text_image import installed
     from ember_video.image_video import capabilities
     result['text_image_service']['installed']=installed()
@@ -106,11 +114,10 @@ def control(name,action):
         if action=='start' and p is None:
             cmd=command(name)
             with (STATE/(name+'.log')).open('ab') as log:
-                startup=subprocess.STARTUPINFO();startup.dwFlags|=subprocess.STARTF_USESHOWWINDOW;startup.wShowWindow=0
                 env=os.environ.copy();env.update(TEMP=str(ROOT/'.tools/voice/tmp'),TMP=str(ROOT/'.tools/voice/tmp'),PYTHONUTF8='1')
                 Path(env['TEMP']).mkdir(parents=True,exist_ok=True)
                 if name=='voice_service':env['HF_HUB_OFFLINE']='1'
-                child=subprocess.Popen(cmd,cwd=ROOT,stdout=log,stderr=log,startupinfo=startup,creationflags=subprocess.CREATE_NO_WINDOW,env=env)
+                child=subprocess.Popen(cmd,cwd=ROOT,stdout=log,stderr=log,env=env,**detached_options())
             p=psutil.Process(child.pid)
             (STATE/(name+'.json')).write_text(json.dumps(dict(pid=p.pid,created=p.create_time(),command=p.cmdline())))
         return status()

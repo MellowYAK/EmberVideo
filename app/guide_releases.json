@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.3.438",
+    "date": "2026-11-07",
+    "added": "guide.release_0438.added",
+    "changed": "guide.release_0438.changed",
+    "compatibility": "guide.release_0438.compatibility"
+  },
+  {
     "version": "0.3.437",
     "date": "2026-11-07",
     "added": "guide.release_0437.added",

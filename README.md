@@ -8,29 +8,81 @@ Source repository: [MellowYAK/EmberVideo](https://github.com/MellowYAK/EmberVide
 
 This repository contains application source, tests, interface translations and documentation. It does **not** include installed Python environments, downloaded model weights, personal voice recordings, projects, account credentials or the complete local media library. Asset licenses are retained beside bundled assets; no blanket license is asserted for third-party models or media.
 
-The currently validated installation is Windows, with source at `E:/EmberVideo/app` and data/models under `E:/EmberVideo`. The existing installation has separate inference environments. Cloning this repository alone does not install those engines.
+### Windows automatic installer
+
+Requires Windows 10/11 and internet access. Download/clone the repository, open PowerShell in its folder, then run:
 
 ```powershell
-git clone https://github.com/MellowYAK/EmberVideo.git
-cd EmberVideo
-python -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+# Or install and start the server:
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Start
 ```
 
-These commands install the web/control dependencies only. Before running on a new computer, follow the engine documentation below, provision the voice/data paths and configure any private relay or account connection locally. Do not copy another installation's credentials into Git.
+The installer uses an available Python 3.12+ or installs Python 3.12 through Windows Package Manager (`winget`). If Python is missing and `winget` is unavailable, install Python 3.12 from python.org first. The execution-policy override applies only to this process. Administrator rights may be requested by the Python installer.
 
-## Run the configured installation
+It creates `.venv`, installs `requirements.txt` (including audio decoding and the packaged FFmpeg executable), prepares local storage, and checks that all three server applications import successfully. Running it again preserves existing data, models, junctions and private connection settings. A failed dependency/import check returns a nonzero exit code.
 
-From the project directory:
+### Linux automatic installer
+
+Target platforms: Ubuntu 24.04+ / Debian with Python 3.12+, or Fedora with Python 3.12+. From a cloned/downloaded repository:
+
+```bash
+bash install.sh
+# Or install and start:
+bash install.sh --start
+```
+
+On apt-based systems this installs Python/venv, FFmpeg, libsndfile and OpenSSH. On Fedora it installs Python/pip, libsndfile and OpenSSH; the Python dependencies include a packaged FFmpeg binary. System installation uses `sudo` unless already root. Run as your normal user so the project environment and data remain yours.
+
+For another distribution, provision Python 3.12+, its venv module, libsndfile and an SSH client through your distribution's package manager, then run:
+
+```bash
+EMBER_SKIP_SYSTEM_PACKAGES=1 bash install.sh
+```
+
+**Validation status:** clean Windows dependency installation and import checks are tested. Linux shell syntax, executable selection and detached-launch behavior are tested; a full Linux server/GPU run has not yet been verified. Optional engine installers/workers still include Windows-specific paths. The Linux core installer is not a claim that every GPU feature works on Linux.
+
+### What is installed—and what requires separate setup
+
+The automatic installer installs the **core studio, API gateway, service manager and media dependencies**. It does not download voice/image models or train voices. Configure inference engines using the linked engine documents before generating speech or images. The local reference manifest includes entries whose recordings are not distributed in Git.
+
+On a fresh installation, local state lives in `.tools/voice` and `.tools/ember-video`. `.tools/services/runtime.json` sets the local gateway address. The existing Windows installation continues to use its existing storage under `E:/EmberVideo`; installation does not move it.
+
+External ChatGPT access, social accounts and SSH relay credentials require your own configuration. An unconfigured relay is skipped instead of starting a failing tunnel. The server binds to loopback; opening it in a local browser does not make it accessible from another device.
+
+## Start, stop and inspect the server
+
+Windows:
 
 ```powershell
-.venv\Scripts\python.exe ember_video/manage.py start
-.venv\Scripts\python.exe ember_video/manage.py status
-# Stop when no active production is running:
-.venv\Scripts\python.exe ember_video/manage.py stop
+.\start.ps1
+.\start.ps1 -Action status
+.\start.ps1 -Action restart
+.\start.ps1 -Action stop
 ```
 
-Default startup includes `voice_service`, `video_gateway`, `video_panel` and `video_relay`. Image generation and image-to-video workers require an explicit separate start; game services are never started by the media manager.
+If PowerShell blocks local scripts, use `powershell -NoProfile -ExecutionPolicy Bypass -File .\start.ps1` with the same `-Action` argument.
+
+Linux:
+
+```bash
+bash start.sh
+bash start.sh status
+bash start.sh restart
+bash start.sh stop
+```
+
+After starting, open **http://127.0.0.1:8890/**. The service manager is at **http://127.0.0.1:8892/**. Services run in the background; closing the terminal does not stop them. Use the stop command when production is idle; active-job guards prevent destructive interruption. Startup is manual after reboot; no OS service/autostart entry is installed.
+
+Default startup includes `voice_service`, `video_gateway`, `video_panel` and the configured `video_relay`. Image generation and image-to-video workers require explicit activation. Game services are never started.
+
+To recheck installation without reinstalling packages:
+
+```powershell
+.venv\Scripts\python.exe scripts/bootstrap.py --check
+```
+
+On Linux use `.venv/bin/python scripts/bootstrap.py --check`. Service logs and PID receipts are under `.tools/services/`. If a port is occupied, stop the other instance before retrying; the manager only stops processes it owns. Installer messages use the Russian/Hebrew catalogs; set `EMBER_INSTALL_LANGUAGE=he` for Hebrew.
 
 | Interface | Local address |
 | --- | --- |
@@ -57,6 +109,13 @@ Default startup includes `voice_service`, `video_gateway`, `video_panel` and `vi
 Some tests require optional inference/audio dependencies beyond the web environment. Tests isolate temporary state; do not point test configuration at production data. The last extraction validation has known pre-existing suite failures documented in [SEPARATION.md](docs/SEPARATION.md); a fully green suite is not claimed.
 
 Keep `.tools/`, `.venv/`, databases, credentials and model/recording files out of commits. UI strings use matching Russian and Hebrew translation catalogs. See [AGENTS.md](AGENTS.md) for maintenance rules.
+
+## Release 0.3.438 — 2026-11-07
+
+- Added idempotent Windows and Linux core installers, server start/stop scripts, platform-specific executable selection and detached launch options.
+- Fresh installs default to loopback-only gateway configuration. Existing data and relay settings are preserved; unconfigured relays are skipped.
+- Added missing audio/FFmpeg/download dependencies, isolated installer verification and bilingual setup messages.
+- Validation: 19 focused installer/lifecycle/relay/catalog tests passed; PowerShell parsing and Bash syntax checks passed. Dependencies installed successfully into a clean Windows virtual environment; studio and voice-list HTTP checks both returned 200 without inference packages. Full Linux runtime and optional GPU engine installation remain unverified. No models, user media or credentials were changed.
 
 ## Release 0.3.437 — 2026-11-07
 
