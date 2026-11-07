@@ -92,6 +92,8 @@ On Linux use `.venv/bin/python scripts/bootstrap.py --check`. Service logs and P
 
 ## Documentation
 
+- [Current architecture and project ownership](docs/ARCHITECTURE.md)
+
 - [Separation, runtime layout, validation and rollback](docs/SEPARATION.md)
 - [Local voice engines](docs/LOCAL_VOICE.md)
 - [CosyVoice setup](docs/COSYVOICE_LOCAL.md)
@@ -111,6 +113,8 @@ Some tests require optional inference/audio dependencies beyond the web environm
 Keep `.tools/`, `.venv/`, databases, credentials and model/recording files out of commits. UI strings use matching Russian and Hebrew translation catalogs. See [AGENTS.md](AGENTS.md) for maintenance rules.
 
 ## Release 0.3.438 — 2026-11-07
+
+Documentation follow-up: corrected internal monorepo/startup/deployment references, established current architecture ownership, and clearly archived obsolete game/voice instructions. Active relative documentation links were checked; no runtime behavior changed.
 
 - Added idempotent Windows and Linux core installers, server start/stop scripts, platform-specific executable selection and detached launch options.
 - Fresh installs default to loopback-only gateway configuration. Existing data and relay settings are preserved; unconfigured relays are skipped.
@@ -173,4 +177,4 @@ Local library snapshot on 2026-10-29: **477 music tracks**, including **104 newl
 
 ### Documentation maintenance
 
-Help content uses matching `ui.local_voice.docs_*` keys in RU/HE. The About page reads `VERSION` and the existing `app/guide_releases.json`, so future registered releases appear automatically. This is the shared repository history, including other components; older untranslated entries are explicitly marked as Russian. The full README archive is linked for releases predating the structured journal. Update this capability inventory and Help when behavior changes, alongside the required release entry.
+Help content uses matching `ui.local_voice.docs_*` keys in RU/HE. The About page reads `VERSION` and the existing `app/guide_releases.json`, so future registered releases appear automatically. Older entries retain pre-separation history, including other components, for provenance only; they are not current operating instructions. Older untranslated entries are explicitly marked as Russian. The full README archive is linked for releases predating the structured journal. Update this capability inventory and Help when behavior changes, alongside the required release entry.

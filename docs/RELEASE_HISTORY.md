@@ -1,3 +1,7 @@
+# Historical releases — provenance only
+
+These dated entries can contain obsolete paths and pre-separation behavior. Use [current architecture](ARCHITECTURE.md) and the [root README](../README.md) for operating instructions.
+
 ## Release 0.3.433 — 2026-11-05
 
 - Changed comment synchronization to four independent channel workers, incremental thread persistence and visible queued states. Explicit sync requests during a run coalesce into a fresh pass instead of silently reusing older results.

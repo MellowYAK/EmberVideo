@@ -7,3 +7,4 @@
 - Keep credentials, runtime state, environments and models out of Git. Do not use paid media providers for tests.
 - Update VERSION, README and validation documentation when releasing. Tests use synthetic isolated state.
 - Preserve original uploads, models, account connections and verified backups.
+- Before choosing a working directory or startup/deployment command, read docs/ARCHITECTURE.md. docs/archive/ and historical releases are evidence only, not current operating instructions.
