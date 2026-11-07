@@ -1,0 +1,20 @@
+[
+  {
+    "font": "hebrew",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosanshebrew/NotoSansHebrew[wdth,wght].ttf",
+    "license": "SIL OFL 1.1",
+    "sha256": "7ef36a2c3593758cdb622e1bdef4f84523e92fbc3ccc667438dd80ff54c2de88"
+  },
+  {
+    "font": "georgian",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosansgeorgian/NotoSansGeorgian[wdth,wght].ttf",
+    "license": "SIL OFL 1.1",
+    "sha256": "dc591156f36842d38996c4a7a17fee9bb58e45da3e2cac7a31b7d33de700adb9"
+  },
+  {
+    "font": "latin",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans[wdth,wght].ttf",
+    "license": "SIL OFL 1.1",
+    "sha256": "bfb7bb691513f12e734dc346c03a03f784912432d7e3fa8e56efcf906fe86b3d"
+  }
+]

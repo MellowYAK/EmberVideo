@@ -1,0 +1,33 @@
+:root{font-family:system-ui,sans-serif;color:#20263b;background:#f3f4f8}body{margin:0}main{max-width:1100px;margin:28px auto;padding:0 18px}header,.filters{display:flex;flex-wrap:wrap;align-items:center;gap:12px}header h1{flex:1}button,select,input,a.action{font:inherit;padding:10px 14px;border:1px solid #d7dbe6;border-radius:10px;background:white;color:inherit}button,a.action{cursor:pointer}button:disabled{opacity:.45;cursor:default}label{display:flex;gap:8px;align-items:center}.notice{background:#e9edff;padding:16px;border-radius:12px;line-height:1.6}article{background:white;border:1px solid #e0e3ed;border-radius:14px;padding:18px;margin:14px 0;overflow-wrap:anywhere}article h3{margin:0 0 10px}article p{margin:8px 0}.meta{color:#586178;font-size:.9rem}.warning{color:#9b4300}.error{color:#ae2037}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}progress{width:100%;height:12px;accent-color:#6355d8}.event{padding:12px;border-bottom:1px solid #ddd;overflow-wrap:anywhere}dialog{width:min(900px,90vw);border:0;border-radius:16px;padding:18px}dialog video{width:100%;max-height:75vh}dialog audio{width:100%}[hidden]{display:none!important}#connection{font-weight:600}a{text-decoration:none}#summary{font-size:1.1rem}button:focus-visible,a:focus-visible{outline:3px solid #6355d8}details{margin-top:10px}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+
+textarea{font:inherit;width:100%;box-sizing:border-box}.task-row{display:flex;flex-wrap:wrap;gap:8px;padding:12px;border-bottom:1px solid #ddd}#tracking-editor{max-height:85vh;overflow:auto}#tracking-editor label{flex-wrap:wrap}
+
+/* Native selects otherwise size themselves to the longest project title. */
+*,*::before,*::after{box-sizing:border-box}
+main{width:100%;min-width:0}
+header>*,.filters>*,.task-row>*{min-width:0;max-width:100%}
+.filters>label{flex:1 1 240px;flex-wrap:wrap}
+.filters label>span{flex:0 1 auto}
+.filters select,.filters input{flex:1 1 160px;width:100%;min-width:0;max-width:100%}
+select{text-overflow:ellipsis}
+main>p,header h1,dialog{overflow-wrap:anywhere}
+.actions>*{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+dialog{max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto}
+.task-row input:not([type=checkbox]),.task-row select{flex:1 1 160px;width:100%}
+@media(max-width:600px){
+ main{margin:16px auto;padding:0 12px}
+ header{gap:8px}
+ header h1{flex:1 0 100%;margin:0 0 8px;font-size:1.6rem}
+ header button,header select{flex:1}
+ button,select,input,a.action{min-height:44px;padding:10px 12px}
+ .filters{gap:12px}
+ .filters>label{flex:1 0 100%;display:flex;flex-direction:column;align-items:stretch;gap:6px}
+ .filters select,.filters input{flex:none}
+ article{padding:14px;margin:12px 0}
+ .notice{padding:12px}
+ .actions{gap:8px}
+ .actions>*{flex:1 1 100%;text-align:center}
+ .task-row{padding:10px 0}
+ .task-row input:not([type=checkbox]),.task-row select{flex:1 0 100%}
+ input[type=checkbox]{min-height:0;flex:none}
+}
