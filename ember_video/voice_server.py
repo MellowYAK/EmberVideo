@@ -1,4 +1,5 @@
 """Loopback-only voice workbench with same-origin mutation protection."""
+from .windows_shell import powershell_executable
 from pathlib import Path
 import sys,os,json,time,secrets,threading,subprocess
 from concurrent.futures import ThreadPoolExecutor,ProcessPoolExecutor
@@ -746,7 +747,7 @@ def original_audio(jid:str):
 def bridge_config():
     cfg=json.loads(Path(os.getenv('EMBER_WORKER_CONFIG',ROOT/'.tools/deploy/reconstruction-worker.json')).read_text())
     if 'key_dpapi' in cfg:
-        cfg['key']=subprocess.check_output(['pwsh','-NoProfile','-Command','$s=ConvertTo-SecureString ([Console]::In.ReadToEnd());$p=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s);try{[Console]::Write([Runtime.InteropServices.Marshal]::PtrToStringBSTR($p))}finally{[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p)}'],input=cfg['key_dpapi'],text=True).strip()
+        cfg['key']=subprocess.check_output([powershell_executable(),'-NoProfile','-Command','$s=ConvertTo-SecureString ([Console]::In.ReadToEnd());$p=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s);try{[Console]::Write([Runtime.InteropServices.Marshal]::PtrToStringBSTR($p))}finally{[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p)}'],input=cfg['key_dpapi'],text=True).strip()
     return cfg
 
 def remote_request(method,path,**kwargs):

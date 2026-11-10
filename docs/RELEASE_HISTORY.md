@@ -2,6 +2,12 @@
 
 These dated entries can contain obsolete paths and pre-separation behavior. Use [current architecture](ARCHITECTURE.md) and the [root README](../README.md) for operating instructions.
 
+## Release 0.3.439 - 2026-11-10
+
+- Resolve PowerShell consistently for YouTube credential reads/writes and voice credential reads, using built-in Windows PowerShell when optional pwsh is absent.
+- Keep DPAPI and current-user protection unchanged. Existing account records and media are untouched.
+- Validation: three resolver fixtures passed; Python compile passed; real Windows DPAPI synthetic roundtrip passed. Live OAuth renewal after restart pending.
+
 ## Release 0.3.433 — 2026-11-05
 
 - Changed comment synchronization to four independent channel workers, incremental thread persistence and visible queued states. Explicit sync requests during a run coalesce into a fresh pass instead of silently reusing older results.

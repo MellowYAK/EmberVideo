@@ -1,4 +1,5 @@
 """Local YouTube OAuth and API adapter. Credentials never pass through the relay."""
+from .windows_shell import powershell_executable
 import base64
 import hashlib
 import json
@@ -29,7 +30,7 @@ def read_secret(name):
     if os.name != 'nt':
         raise RuntimeError('windows_credentials_required')
     value = secret_file(name).read_text(encoding='utf-8-sig').strip()
-    result = subprocess.run(['pwsh', '-NoProfile', '-Command',
+    result = subprocess.run([powershell_executable(), '-NoProfile', '-Command',
         '$s=ConvertTo-SecureString ([Console]::In.ReadToEnd());$p=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s);try{[Console]::Write([Runtime.InteropServices.Marshal]::PtrToStringBSTR($p))}finally{[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($p)}'],
         input=value, text=True, capture_output=True, check=True,
         creationflags=subprocess.CREATE_NO_WINDOW)
@@ -39,7 +40,7 @@ def read_secret(name):
 def write_secret(name, value):
     if os.name != 'nt':
         raise RuntimeError('windows_credentials_required')
-    result = subprocess.run(['pwsh', '-NoProfile', '-Command',
+    result = subprocess.run([powershell_executable(), '-NoProfile', '-Command',
         '$v=[Console]::In.ReadToEnd();ConvertTo-SecureString $v -AsPlainText -Force | ConvertFrom-SecureString'],
         input=json.dumps(value, ensure_ascii=True), text=True, capture_output=True, check=True,
         creationflags=subprocess.CREATE_NO_WINDOW)

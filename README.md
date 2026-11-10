@@ -112,7 +112,7 @@ Some tests require optional inference/audio dependencies beyond the web environm
 
 Keep `.tools/`, `.venv/`, databases, credentials and model/recording files out of commits. UI strings use matching Russian and Hebrew translation catalogs. See [AGENTS.md](AGENTS.md) for maintenance rules.
 
-## Release 0.3.438 — 2026-11-07
+## Release 0.3.439 — 2026-11-07
 
 Documentation follow-up: corrected internal monorepo/startup/deployment references, established current architecture ownership, and clearly archived obsolete game/voice instructions. Active relative documentation links were checked; no runtime behavior changed.
 
@@ -178,3 +178,6 @@ Local library snapshot on 2026-10-29: **477 music tracks**, including **104 newl
 ### Documentation maintenance
 
 Help content uses matching `ui.local_voice.docs_*` keys in RU/HE. The About page reads `VERSION` and the existing `app/guide_releases.json`, so future registered releases appear automatically. Older entries retain pre-separation history, including other components, for provenance only; they are not current operating instructions. Older untranslated entries are explicitly marked as Russian. The full README archive is linked for releases predating the structured journal. Update this capability inventory and Help when behavior changes, alongside the required release entry.
+
+### Windows credential shell (0.3.439)
+Windows credential readers/writers use PowerShell 7 when installed, otherwise the built-in Windows PowerShell executable. The same DPAPI protection and user scope are retained; no account reset or plaintext credential file is introduced.
