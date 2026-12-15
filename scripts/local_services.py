@@ -116,6 +116,7 @@ def control(name,action):
             with (STATE/(name+'.log')).open('ab') as log:
                 env=os.environ.copy();env.update(TEMP=str(ROOT/'.tools/voice/tmp'),TMP=str(ROOT/'.tools/voice/tmp'),PYTHONUTF8='1')
                 Path(env['TEMP']).mkdir(parents=True,exist_ok=True)
+                env.update(HF_HOME=str(ROOT/'.tools/voice/models'),TORCH_HOME=str(ROOT/'.tools/cache/torch'),XDG_CACHE_HOME=str(ROOT/'.tools/cache'))
                 if name=='voice_service':env['HF_HUB_OFFLINE']='1'
                 child=subprocess.Popen(cmd,cwd=ROOT,stdout=log,stderr=log,env=env,**detached_options())
             p=psutil.Process(child.pid)

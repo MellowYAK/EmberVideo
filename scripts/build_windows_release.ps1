@@ -1,0 +1,26 @@
+param([Parameter(Mandatory=$true)][string]$OutputDirectory)
+$ErrorActionPreference='Stop'
+$root=Split-Path $PSScriptRoot -Parent
+Set-Location -LiteralPath $root
+$compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if(-not (Test-Path $compiler)){throw 'C# compiler unavailable'}
+New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
+$out=(Resolve-Path $OutputDirectory).Path
+$assets=Join-Path $root 'assets\installer'
+$gen=Join-Path $out 'EmberBrandBuild.exe'
+& $compiler /nologo /codepage:65001 /main:BrandAssets /target:exe "/out:$gen" /reference:System.Drawing.dll "$root\scripts\EmberBrand.cs"
+if($LASTEXITCODE -ne 0){throw 'Graphic asset compiler failed'}
+& $gen $assets
+if($LASTEXITCODE -ne 0){throw 'Graphic asset creation failed'}
+Remove-Item -LiteralPath $gen
+$tray=Join-Path $out 'EmberTray.exe'
+& $compiler /nologo /codepage:65001 /main:EmberTray /target:winexe /platform:x64 "/out:$tray" "/win32icon:$assets\ember.ico" "/resource:$root\scripts\setup-strings.tsv,EmberStrings" /reference:System.Drawing.dll /reference:System.Windows.Forms.dll "$root\scripts\EmberBrand.cs" "$root\scripts\EmberTray.cs"
+if($LASTEXITCODE -ne 0){throw 'Tray compiler failed'}
+# The ZIP is created from the committed source. Artwork is versioned as release assets.
+$zip=Join-Path $out 'EmberVideo-0.3.440-rc2-source.zip'
+& git archive --format=zip -o $zip HEAD
+if($LASTEXITCODE -ne 0){throw 'Source archive failed'}
+$setup=Join-Path $out 'EmberVideo-Setup-0.3.440-rc2.exe'
+& $compiler /nologo /codepage:65001 /main:Setup /target:winexe /platform:x64 "/out:$setup" "/win32icon:$assets\ember.ico" "/resource:$root\scripts\setup-strings.tsv,EmberStrings" "/resource:$zip,EmberPayload" "/resource:$tray,EmberTrayBinary" /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$root\scripts\EmberBrand.cs" "$root\scripts\WindowsSetup.cs"
+if($LASTEXITCODE -ne 0){throw 'Setup compiler failed'}
+Get-Item $setup,$zip,$tray|Select-Object FullName,Length

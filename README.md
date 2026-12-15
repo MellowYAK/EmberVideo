@@ -1,3 +1,6 @@
+# Windows 0.3.440-rc2
+New bilingual installer, hardware profiles and notification-area lifecycle. See docs/WINDOWS_RELEASE_0440_RC2.md.
+
 # Windows release candidate 0.3.440-rc1
 Use Setup.cmd for the full online Windows installation; see docs/WINDOWS_RELEASE_0440.md. Clean-machine installation not verified.
 

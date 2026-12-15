@@ -68,35 +68,63 @@ def dubbing(py):
     exe=env(VOICE/'dubbing-venv');link(exe,[VOICE/'venv/Lib/site-packages']);locks(exe,'dubbing')
     run(py,ROOT/'scripts/install_hebrew_asr.py');run(py,ROOT/'scripts/install_hebrew_asr.py','--full')
     run(py,ROOT/'scripts/install_dubbing.py')
-def image():
+def vulkan_release():
+    # Keep the same upstream revision as the CUDA package, not arbitrary latest code.
+    local=LOCKS/'vulkan-image-manifest.json'
+    if local.is_file():return json.loads(local.read_text(encoding='utf-8-sig'))
+    tag='master-1025-8ee08e3'
+    api='https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/tags/'+tag
+    request=urllib.request.Request(api,headers={'User-Agent':'EmberVideo-Setup','Accept':'application/vnd.github+json'})
+    with urllib.request.urlopen(request,timeout=60) as stream: release=json.load(stream)
+    assets=[a for a in release.get('assets',[]) if 'vulkan' in a.get('name','').lower() and 'win' in a['name'].lower() and 'x64' in a['name'].lower() and a['name'].endswith('.zip')]
+    if not assets: raise RuntimeError('Pinned upstream release has no Windows Vulkan x64 runtime; use core/audio or CUDA profile')
+    result=[]
+    for a in assets:
+        digest=a.get('digest') or ''
+        if not digest.startswith('sha256:') or len(digest)!=71:raise RuntimeError('Vulkan release checksum unavailable: '+a['name'])
+        result.append({'kind':'runtime','name':a['name'],'url':a['browser_download_url'],'sha256':digest[7:]})
+    return result
+
+def image(compute):
     runtime=TOOLS/'t2i';runtime.mkdir(parents=True,exist_ok=True)
-    for entry in json.loads((LOCKS/'text-image-manifest.json').read_text(encoding='utf-8-sig')):
+    entries=json.loads((LOCKS/'text-image-manifest.json').read_text(encoding='utf-8-sig'))
+    if compute!='cuda':entries=vulkan_release()+[e for e in entries if e['kind']=='model']
+    for entry in entries:
         if entry['kind']=='runtime':
             archive=fetch(entry['url'],runtime/'downloads'/entry['name'],entry['sha256'])
-            target=runtime/'bin';target.mkdir(exist_ok=True)
+            target=runtime/('bin-cuda' if compute=='cuda' else 'bin-vulkan');target.mkdir(exist_ok=True)
             with zipfile.ZipFile(archive) as z:
                 for info in z.infolist():
                     if not (target/info.filename).resolve().is_relative_to(target.resolve()):raise ValueError('Unsafe archive')
                 z.extractall(target)
         else:fetch(entry['url'],runtime/entry['name'],entry['sha256'])
-    exe=runtime/'bin/sd-cli.exe'
+    binary_dir=runtime/('bin-cuda' if compute=='cuda' else 'bin-vulkan')
+    exe=binary_dir/'sd-cli.exe'
     if not exe.exists():
-        candidates=list((runtime/'bin').rglob('sd-cli.exe'))
+        candidates=list(binary_dir.rglob('sd-cli.exe'))
         if not candidates:raise FileNotFoundError('sd-cli.exe')
         for f in candidates[0].parent.iterdir():
-            if f.is_file():shutil.copy2(f,runtime/'bin'/f.name)
-    (runtime/'installed.json').write_text(json.dumps({'executable':str(exe),'validated':False},indent=2),encoding='utf-8')
+            if f.is_file():shutil.copy2(f,binary_dir/f.name)
+    (runtime/'installed.json').write_text(json.dumps({'executable':str(exe),'release':'master-1025-8ee08e3','backend':'cuda' if compute=='cuda' else 'vulkan','validated':False},indent=2),encoding='utf-8')
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--components',default='all');p.add_argument('--compute',choices=['cuda','cpu'],default='cuda');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--components',default='all');p.add_argument('--compute',choices=['cuda','amd','intel','generic','cpu'],default='cuda');a=p.parse_args()
     selected=set(OPTIONS if a.components=='all' else [] if a.components=='core' else a.components.split(','))
     if not selected<=set(OPTIONS):p.error('Unknown components')
     if 'training' in selected:selected.add('audio')
-    if a.compute=='cpu' and selected&{'image','video'}:
-        print('CUDA image/video omitted in CPU mode');selected-={'image','video'}
+    requested=sorted(selected)
+    omitted={}
+    if a.compute!='cuda':
+        for item in ('video','training'):
+            if item in selected:
+                selected.remove(item);omitted[item]='CUDA-only engine in this release'
+        if a.compute=='cpu' and 'image' in selected:
+            selected.remove('image');omitted['image']='CPU profile: use external image provider'
+    if omitted: print('Unavailable components: '+json.dumps(omitted),flush=True)
     for key,path in {'PIP_CACHE_DIR':TOOLS/'cache/pip','HF_HOME':MODELS,'TORCH_HOME':TOOLS/'cache/torch','XDG_CACHE_HOME':TOOLS/'cache','TEMP':TOOLS/'tmp','TMP':TOOLS/'tmp','EMBER_VOICE_HOME':VOICE,'EMBER_VIDEO_HOME':TOOLS/'ember-video'}.items():
         path.mkdir(parents=True,exist_ok=True);os.environ[key]=str(path)
     os.environ['PYTHONUTF8']='1'
     state=TOOLS/'setup';state.mkdir(exist_ok=True);receipt=state/'online-install.json';completed=[]
+    (state/'compute.json').write_text(json.dumps({'profile':a.compute,'voice_backend':'cuda' if a.compute=='cuda' else 'cpu','image_backend':'cuda' if a.compute=='cuda' else ('vulkan' if a.compute in ('amd','intel','generic') else 'external'),'unsupported':omitted},indent=2),encoding='utf-8')
     def step(name,fn):
         print('\n=== '+name+' ===',flush=True)
         try:r=fn()
@@ -109,7 +137,13 @@ def main():
         if 'audio' in selected:step('voice-engines',lambda:voice_engines(py))
         if 'dubbing' in selected:step('dubbing',lambda:dubbing(py))
         if 'video' in selected:step('video',lambda:run(py,ROOT/'ember_video/install_image_video.py'))
-    if 'image' in selected:step('image',image)
-    receipt.write_text(json.dumps({'status':'installed','components':sorted(selected),'compute':a.compute,'completed':completed,'verified':False},indent=2),encoding='utf-8')
+    if 'image' in selected:
+        try:step('image',lambda:image(a.compute))
+        except Exception as exc:
+            if a.compute=='cuda':raise
+            omitted['image']='Vulkan runtime unavailable: '+str(exc)
+            selected.remove('image')
+            print(omitted['image'],flush=True)
+    receipt.write_text(json.dumps({'status':'installed_with_omissions' if omitted else 'installed','requested':requested,'components':sorted(selected),'unsupported':omitted,'compute':a.compute,'completed':completed,'verified':False},indent=2),encoding='utf-8')
     print('Installation actions completed. Ember was not started.',flush=True)
 if __name__=='__main__':main()

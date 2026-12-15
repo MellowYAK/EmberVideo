@@ -75,7 +75,7 @@ def folder(jid):return media.item('image-video',jid)
 def capabilities():
     from .config import HOME
     setting=HOME/'image-video-settings.json'
-    enabled=read_json(setting).get('enabled',True) if setting.exists() else True
+    enabled=(RUNTIME/'installed.json').exists() and (read_json(setting).get('enabled',True) if setting.exists() else True)
     return dict(installed=(RUNTIME/'installed.json').exists(),enabled=enabled,model='ltxv-2b-0.9.6-distilled',fps=24,frames=[25,49,73,97],qualities=OUTPUT_SIZES,guide=t('i2v_guide'))
 
 @router.get('/jobs')

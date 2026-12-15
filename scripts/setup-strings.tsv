@@ -1,0 +1,29 @@
+open	Open dashboard	Открыть панель
+exit	Stop all and exit	Остановить всё и выйти
+confirm_exit	Stop all Ember services and exit? Active jobs may be interrupted.	Остановить все службы Ember и выйти? Активные задачи могут быть прерваны.
+panel_error	Ember dashboard did not start in this session.	Панель Ember не запустилась в этой сессии.
+welcome	Your creative studio, ready to build.	Ваша творческая студия готова к работе.
+welcome_body	Install Ember Video with local voice, editing and connected AI tools. Choose your language and destination. Internet access is required for dependencies.	Установите Ember Video с локальным голосом, монтажом и подключаемыми ИИ-инструментами. Выберите язык и папку. Для загрузки зависимостей нужен интернет.
+hardware	Choose your hardware	Выберите оборудование
+hardware_body	NVIDIA: CUDA engines. AMD, Intel and Generic: Vulkan image generation where supported, CPU voice fallback. CPU: no GPU required. Video animation and training may be unavailable without CUDA. Drivers are not installed automatically.	NVIDIA: движки CUDA. AMD, Intel и Generic: изображения через Vulkan при наличии поддержки, голос через CPU. CPU: видеокарта не нужна. Анимация и обучение могут быть недоступны без CUDA. Драйверы автоматически не устанавливаются.
+components	Choose what to install	Выберите компоненты
+components_body	Recommended installs the core and compatible public engines. Core only is suitable for external AI tools and editing. Large model downloads can take time and disk space.	Рекомендуемая установка включает ядро и совместимые публичные движки. Только ядро подходит для внешних ИИ и монтажа. Загрузка моделей требует времени и места.
+finish	Ready to install	Всё готово к установке
+finish_body	The wizard installs into your selected folder. Existing folders are not overwritten. Start Ember Video will appear on the desktop and Start menu. No app launch occurs after installation.	Мастер установит программу в выбранную папку. Существующие папки не перезаписываются. Ярлык Start Ember Video появится на рабочем столе и в меню Пуск. Программа не запустится автоматически.
+back	Back	Назад
+next	Next	Далее
+install	Install	Установить
+browse	Browse…	Обзор…
+cancel	Cancel	Отмена
+path	Installation parent folder	Родительская папка установки
+full	Recommended components	Рекомендуемые компоненты
+core	Core only	Только ядро
+exists	Choose an unused installation folder or resume using its Setup.cmd.	Выберите новую папку или продолжите через её Setup.cmd.
+running	Installing dependencies. See the live setup window.	Установка зависимостей. Следите за окном установки.
+success	Installation finished. See the installation receipt for omitted engines. Start Ember Video from your desktop.	Установка завершена. Список пропущенных движков в отчёте установки. Запустите Start Ember Video с рабочего стола.
+failed	Installation did not finish. Run Setup.cmd in the selected folder to retry.	Установка не завершена. Для повтора запустите Setup.cmd в выбранной папке.
+cpu	CPU only	Только CPU
+generic	Generic / Vulkan	Универсальный / Vulkan
+amd	AMD Radeon / Vulkan	AMD Radeon / Vulkan
+intel	Intel / Vulkan	Intel / Vulkan
+nvidia	NVIDIA / CUDA	NVIDIA / CUDA

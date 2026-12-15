@@ -1,4 +1,10 @@
 """Isolated CosyVoice 3 inference, with one adapter and per-span instructions."""
+def torch_device():
+    from ember_video.compute_backend import torch_device as get_device
+    return get_device()
+def clear_cuda():
+    from ember_video.compute_backend import clear_cuda as clear
+    return clear()
 import os,sys,json,time,gc
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
@@ -9,7 +15,7 @@ def load(home):
     sys.path[:0]=[str(home/'cosyvoice-source'),str(home/'cosyvoice-source/third_party/Matcha-TTS')]
     from cosyvoice.cli.cosyvoice import AutoModel
     from ember_video.voice_models import COSY_FOLDER
-    return AutoModel(model_dir=str(home/'models'/COSY_FOLDER),fp16=True)
+    return AutoModel(model_dir=str(home/'models'/COSY_FOLDER),fp16=torch_device()=='cuda')
 
 RUNTIME={}
 
@@ -18,7 +24,7 @@ def park():
     model=RUNTIME.get("model")
     if model:
         for key in ("llm","flow","hift"):getattr(model.model,key).to("cpu")
-    gc.collect();torch.cuda.empty_cache()
+    gc.collect();clear_cuda()
 
 def run(folder):
     import numpy as np,soundfile as sf,torch
@@ -40,7 +46,7 @@ def run(folder):
     adapter_key=(str(adapter),adapter.stat().st_mtime_ns) if adapter else None
     reused=RUNTIME.get('model') is not None and RUNTIME.get('adapter')==adapter_key
     if not reused:
-        RUNTIME.clear();gc.collect();torch.cuda.empty_cache()
+        RUNTIME.clear();gc.collect();clear_cuda()
         model=load(HOME)
         if adapter:merge(model.model.llm,adapter)
         # Keep frontend ONNX on CPU so an idle cached model does not retain its CUDA arena.
@@ -48,7 +54,7 @@ def run(folder):
         model.frontend.device=torch.device('cpu')
         RUNTIME.update(model=model,adapter=adapter_key)
     model=RUNTIME['model']
-    for key in ('llm','flow','hift'):getattr(model.model,key).to('cuda')
+    for key in ('llm','flow','hift'):getattr(model.model,key).to(torch_device())
     setup=time.perf_counter()-started
     write_json(folder/'cosy-timing.json',dict(model_reused=reused,setup_seconds=setup))
     if spec.get('preload_only'):return

@@ -1,4 +1,10 @@
 """Isolated Qwen worker: shares audio utilities, never imports Chatterbox."""
+def torch_device():
+    from ember_video.compute_backend import torch_device as get_device
+    return get_device()
+def clear_cuda():
+    from ember_video.compute_backend import clear_cuda as clear
+    return clear()
 import json,sys,os
 from pathlib import Path
 
@@ -35,9 +41,9 @@ def run(folder):
         temp.replace(folder/'qwen-progress.json')
     progress(stage='loading_model')
     if MODEL is None:
-        MODEL=Qwen3TTSModel.from_pretrained(str(HOME/'models'/QWEN_FOLDER),device_map='cuda:0',dtype=torch.bfloat16,attn_implementation='sdpa',local_files_only=True)
+        MODEL=Qwen3TTSModel.from_pretrained(str(HOME/'models'/QWEN_FOLDER),device_map=torch_device(),dtype=torch.bfloat16 if torch_device()=='cuda' else torch.float32,attn_implementation='sdpa',local_files_only=True)
     else:
-        move_model(MODEL,'cuda:0')
+        move_model(MODEL,torch_device())
     model=MODEL
     if spec.get('preload_only'):return
     ref=reference(resolve_voice(spec['voice'],spec['language']))
@@ -75,7 +81,7 @@ def serve():
         try:
             run(folder)
             move_model(MODEL,'cpu')
-            torch.cuda.empty_cache()
+            clear_cuda()
             write_json(folder/'qwen-result.json',{'ok':True})
         except Exception:
             traceback.print_exc()

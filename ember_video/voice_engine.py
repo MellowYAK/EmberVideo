@@ -1,4 +1,10 @@
 """Local speech inference, bounded chunks and explicit reference voice enrollment."""
+def torch_device():
+    from ember_video.compute_backend import torch_device as get_device
+    return get_device()
+def clear_cuda():
+    from ember_video.compute_backend import clear_cuda as clear
+    return clear()
 from pathlib import Path
 import gc
 import json
@@ -194,7 +200,7 @@ class Engine:
         self.tts=None;self.vc=None;self.asr=None;self.condition_cache.clear()
         self.training_adapter_key='';self.active_model=None
         import torch
-        gc.collect();torch.cuda.empty_cache()
+        gc.collect();clear_cuda()
 
     def unload_gpu(self):
         import torch
@@ -207,14 +213,14 @@ class Engine:
                 # Conversion conditioning contains CUDA tensors outside nn.Modules.
                 if hasattr(model,'ref_dict'):model.ref_dict=None
                 model.device='cpu'
-        gc.collect();torch.cuda.empty_cache()
+        gc.collect();clear_cuda()
 
     def activate(self,model):
         for key in ('t3','s3gen','ve'):
             module=getattr(model,key,None)
-            if module is not None:module.to('cuda')
-        if getattr(model,'conds',None):model.conds.to('cuda')
-        model.device='cuda'
+            if module is not None:module.to(torch_device())
+        if getattr(model,'conds',None):model.conds.to(torch_device())
+        model.device=torch_device()
 
     def run(self,spec,folder,progress=lambda **kw:None):
         progress(stage='loading_runtime',fraction=None,eta_seconds=None)
@@ -304,13 +310,13 @@ class Engine:
                     if not ref:
                         from chatterbox.mtl_tts import Conditionals
                         from huggingface_hub import hf_hub_download
-                        self.tts.conds=Conditionals.load(hf_hub_download('ResembleAI/chatterbox','conds.pt'),map_location='cpu').to('cuda')
+                        self.tts.conds=Conditionals.load(hf_hub_download('ResembleAI/chatterbox','conds.pt'),map_location='cpu').to(torch_device())
                     else:
                         import copy,torch
                         key=(ref,Path(ref).stat().st_mtime_ns,float(spec.get('expression',.5)))
                         accelerated=spec.get('quality') in ('super_fast','ultra_fast')
                         if accelerated and key in self.condition_cache:
-                            self.tts.conds=copy.deepcopy(self.condition_cache[key]).to('cuda')
+                            self.tts.conds=copy.deepcopy(self.condition_cache[key]).to(torch_device())
                         else:
                             with torch.inference_mode():self.tts.prepare_conditionals(ref,exaggeration=float(spec.get('expression',.5)))
                             if accelerated:
@@ -333,7 +339,7 @@ class Engine:
                             with torch.inference_mode():
                                 embeddings=self.tts.ve.embeds_from_wavs(fragments,sample_rate=16000)
                                 combined=self.tts.ve.utt_to_spk_embed(embeddings)
-                                self.tts.conds.t3.speaker_emb=torch.from_numpy(combined).unsqueeze(0).to('cuda')
+                                self.tts.conds.t3.speaker_emb=torch.from_numpy(combined).unsqueeze(0).to(torch_device())
                     from voice_processing import process_audio
                     from voice_profiles import PROFILES,decoder_profile
                     from speech_director import render_plan

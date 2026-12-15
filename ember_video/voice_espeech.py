@@ -1,4 +1,10 @@
 """Isolated Russian ESpeech/F5 inference using local weights and references."""
+def torch_device():
+    from ember_video.compute_backend import torch_device as get_device
+    return get_device()
+def clear_cuda():
+    from ember_video.compute_backend import clear_cuda as clear
+    return clear()
 import json,sys,re,os,hashlib,time,gc
 from pathlib import Path
 
@@ -26,7 +32,7 @@ def park():
     for key in ('model','vocoder'):
         module=RUNTIME.get(key)
         if module is not None:module.to('cpu')
-    gc.collect();torch.cuda.empty_cache()
+    gc.collect();clear_cuda()
 
 def model_text(text,front):
     # ESpeech is trained with + before the stressed vowel, not combining acute.
@@ -76,14 +82,14 @@ def load_runtime(spec):
     model_reused='model' in RUNTIME and RUNTIME.get('adapter_key','')==adapter_key
     if not model_reused:
         RUNTIME.pop('model',None)
-        if torch.cuda.is_available():torch.cuda.empty_cache()
-        RUNTIME['model']=load_model(DiT,dict(dim=1024,depth=22,heads=16,ff_mult=2,text_dim=512,conv_layers=4),str(weights/'espeech_tts_rlv2.pt'),vocab_file=str(weights/'vocab.txt'),device='cuda')
+        if torch.cuda.is_available():clear_cuda()
+        RUNTIME['model']=load_model(DiT,dict(dim=1024,depth=22,heads=16,ff_mult=2,text_dim=512,conv_layers=4),str(weights/'espeech_tts_rlv2.pt'),vocab_file=str(weights/'vocab.txt'),device=torch_device())
         if adapter:
             from ember_video.voice_training_lora import merge
             merge(RUNTIME['model'].transformer,adapter)
         RUNTIME['adapter_key']=adapter_key
-        RUNTIME['vocoder']=load_vocoder(is_local=True,local_path=str(HOME/'models/vocos-mel-24khz'),device='cuda')
-    model=RUNTIME['model'].to('cuda');vocoder=RUNTIME['vocoder'].to('cuda')
+        RUNTIME['vocoder']=load_vocoder(is_local=True,local_path=str(HOME/'models/vocos-mel-24khz'),device=torch_device())
+    model=RUNTIME['model'].to(torch_device());vocoder=RUNTIME['vocoder'].to(torch_device())
     return model,vocoder,model_reused
 
 def run(folder):
@@ -137,7 +143,7 @@ def run(folder):
             records['segments'].append(dict(input=text,output=spoken))
             (folder/'russian-pronunciation.json').write_text(json.dumps(records,ensure_ascii=False,indent=2),encoding='utf-8')
             progress(stage='synthesizing',completed=i,total=len(segments),fraction=i/len(segments))
-            wav,rate,_=infer_process(str(ref_path),ref_text,spoken,model,vocoder,nfe_step=48 if spec.get('quality')=='quality' else 32,cross_fade_duration=0.0,speed=1.0,show_info=lambda *a:None,progress=None,device='cuda')
+            wav,rate,_=infer_process(str(ref_path),ref_text,spoken,model,vocoder,nfe_step=48 if spec.get('quality')=='quality' else 32,cross_fade_duration=0.0,speed=1.0,show_info=lambda *a:None,progress=None,device=torch_device())
             if rate!=24000:raise ValueError('espeech_sample_rate')
             raw=np.asarray(wav).reshape(-1)
             wav,tail=inspect_tail(raw,rate,text,asr)

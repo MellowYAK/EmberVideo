@@ -1,6 +1,7 @@
 param(
  [ValidateSet('all','core','audio','dubbing','image','video','training')][string]$Components='all',
- [ValidateSet('cuda','cpu')][string]$Compute='cuda'
+ [ValidateSet('cuda','amd','intel','generic','cpu')][string]$Compute='cuda',
+ [ValidateSet('en','ru')][string]$Language='en'
 )
 $ErrorActionPreference='Stop'
 Set-Location -LiteralPath $PSScriptRoot
@@ -35,12 +36,25 @@ if($Components -in @('all','audio','video','training')){
 }
 & $python 'scripts/online_setup.py' --components $Components --compute $Compute
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+$setupDir=Join-Path $tools 'setup'
+New-Item -ItemType Directory -Force -Path $setupDir | Out-Null
+[IO.File]::WriteAllText((Join-Path $setupDir 'language.txt'),$Language)
+$tray=Join-Path $PSScriptRoot 'EmberTray.exe'
+if(-not (Test-Path -LiteralPath $tray)){
+ $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+ if(-not (Test-Path $compiler)){throw 'Windows .NET Framework compiler is required for source-only installation'}
+ & $compiler /nologo /target:winexe /main:EmberTray /platform:x64 "/out:$tray" "/win32icon:$PSScriptRoot\assets\installer\ember.ico" "/resource:$PSScriptRoot\scripts\setup-strings.tsv,EmberStrings" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "$PSScriptRoot\scripts\EmberTray.cs" "$PSScriptRoot\scripts\EmberBrand.cs"
+ if($LASTEXITCODE -ne 0){throw 'Tray compilation failed'}
+}
 $desktop=[Environment]::GetFolderPath('Desktop')
-if($desktop){
- $w=New-Object -ComObject WScript.Shell
- $s=$w.CreateShortcut((Join-Path $desktop 'Ember Video.lnk'))
- $s.TargetPath='powershell.exe'
- $s.Arguments='-NoProfile -ExecutionPolicy Bypass -File "'+(Join-Path $PSScriptRoot 'start.ps1')+'"'
- $s.WorkingDirectory=$PSScriptRoot;$s.Save()
+$programs=[Environment]::GetFolderPath('Programs')
+foreach($location in @($desktop,$programs)){
+ if($location){
+  $w=New-Object -ComObject WScript.Shell
+  $s=$w.CreateShortcut((Join-Path $location 'Start Ember Video.lnk'))
+  $s.TargetPath=$tray
+  $s.IconLocation="$tray,0"
+  $s.WorkingDirectory=$PSScriptRoot;$s.Save()
+ }
 }
 Write-Host 'Ember Video installation completed. Application not started.'
