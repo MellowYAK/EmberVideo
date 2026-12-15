@@ -56,6 +56,9 @@ def main():
         return json.loads((ROOT/'app/locales/ru.json').read_text(encoding='utf-8'))['server.video.console.'+key]
     if len(sys.argv)>1:
         action=sys.argv[1]
+        if action=='shutdown':
+            print(json.dumps(local_services.shutdown_owned()))
+            return
         if action=='open':
             local_services.control('video_panel','start')
             for _ in range(40):
