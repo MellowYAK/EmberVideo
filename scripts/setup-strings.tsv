@@ -9,13 +9,13 @@ hardware_body	NVIDIA: CUDA engines. AMD, Intel and Generic: Vulkan image generat
 components	Choose what to install	Выберите компоненты
 components_body	Recommended installs the core and compatible public engines. Core only is suitable for external AI tools and editing. Large model downloads can take time and disk space.	Рекомендуемая установка включает ядро и совместимые публичные движки. Только ядро подходит для внешних ИИ и монтажа. Загрузка моделей требует времени и места.
 finish	Ready to install	Всё готово к установке
-finish_body	The wizard installs into your selected folder. Existing folders are not overwritten. Start Ember Video will appear on the desktop and Start menu. No app launch occurs after installation.	Мастер установит программу в выбранную папку. Существующие папки не перезаписываются. Ярлык Start Ember Video появится на рабочем столе и в меню Пуск. Программа не запустится автоматически.
+finish_body	The wizard installs into your selected folder. Existing Ember installations can be repaired in place; runtime data is preserved. Start Ember Video will appear on the desktop and Start menu. No app launch occurs after installation.	Мастер установит программу в выбранную папку. Существующие установки Ember можно восстановить без удаления данных. Ярлык Start Ember Video появится на рабочем столе и в меню Пуск. Программа не запустится автоматически.
 back	Back	Назад
 next	Next	Далее
 install	Install	Установить
 browse	Browse…	Обзор…
 cancel	Cancel	Отмена
-path	Installation parent folder	Родительская папка установки
+path	Installation folder or parent directory	Папка установки или родительская папка
 full	Recommended components	Рекомендуемые компоненты
 core	Core only	Только ядро
 exists	Choose an unused installation folder or resume using its Setup.cmd.	Выберите новую папку или продолжите через её Setup.cmd.
@@ -67,3 +67,13 @@ confirm_stop_install	Stop installation? Completed files and logs will be kept. A
 stopping_install	Stop requested. Waiting for the current operation to reach a safe stopping point. Logs are preserved.	Запрошена остановка. Ожидание безопасной точки остановки. Журналы сохраняются.
 stopped_title	Installation stopped	Установка остановлена
 stopped_body	Completed files and diagnostic logs have been preserved. Installation is incomplete.	Готовые файлы и журналы диагностики сохранены. Установка не завершена.
+
+repair_needed	Missing or partial — repair	Отсутствует или частично — восстановить
+previous_complete	Previously completed — reuse compatible files	Ранее завершено — использовать совместимые файлы
+unsupported_component	Unavailable for selected hardware	Недоступно для выбранного оборудования
+confirm_repair	Update or repair this existing Ember installation? Data and compatible dependencies will be kept.	Обновить или восстановить существующую установку Ember? Данные и совместимые зависимости сохранятся.
+component_audio	Voice engines and models	Голосовые движки и модели
+component_dubbing	Dubbing and speech recognition	Дубляж и распознавание речи
+component_image	Local image generation	Локальная генерация изображений
+component_video	Local video animation	Локальная анимация видео
+component_training	Voice training	Обучение голоса
