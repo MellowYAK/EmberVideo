@@ -4,6 +4,7 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from relay_client import command
+from local_host import config
 
 def healthy(url):
     try:
@@ -29,7 +30,8 @@ def recover_gateway(local_ok,failures):
 def run():
     from ember_video.config import PUBLIC
     while True:
-        cmd=command();cmd[cmd.index('-R')+1]='127.0.0.1:18893:127.0.0.1:8893'
+        cfg=config()
+        cmd=command();cmd[cmd.index('-R')+1]=f"127.0.0.1:{int(cfg.get('video_relay_port',18893))}:127.0.0.1:8893"
         cmd[1:1]=['-o','ConnectTimeout=10','-o','ConnectionAttempts=1']
         process=subprocess.Popen(cmd,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         failures=0;local_failures=0
