@@ -1,7 +1,12 @@
 """Online Windows installer; provisions dependencies, never starts Ember."""
 import argparse,hashlib,json,os,shutil,subprocess,sys,urllib.request,venv,zipfile,time,threading,queue,datetime,importlib.metadata,traceback,re
 from pathlib import Path
-ROOT=Path(__file__).resolve().parents[1]
+ROOT=Path(os.path.abspath(__file__)).parents[1]
+if os.name=='nt':
+    import ctypes
+    for candidate in (ROOT,ROOT.resolve()):
+        if ctypes.windll.kernel32.GetDriveTypeW(str(Path(candidate.anchor)))!=3:
+            raise SystemExit('Ember Video requires a local fixed disk, not a network share.')
 TOOLS=ROOT/'.tools'
 VOICE=TOOLS/'voice'
 MODELS=VOICE/'models'
@@ -46,6 +51,7 @@ def run(*args,limit=7200):
     args=[str(x) for x in args]
     # Commands are local installer operations. Never persist credentials in URLs.
     display=re.sub(r'(https?://)[^/\s@]+@',r'\1[redacted]@',subprocess.list2cmdline(args))
+    print('EMBER_OPERATION: '+display,flush=True)
     print('> '+display,flush=True);event('command_started',command=display,timeout_seconds=limit)
     checkpoint('running',command=display,last_output=None)
     start=last=time.monotonic();last_message=None;last_notice=0
@@ -84,6 +90,7 @@ def run(*args,limit=7200):
         event('command_completed',command=display,exit_code=proc.returncode,seconds=round(time.monotonic()-start,1))
         checkpoint('completed',command=display,exit_code=proc.returncode)
     except BaseException as exc:
+        print('EMBER_DIAG: '+CURRENT_STAGE+': '+type(exc).__name__+': '+str(exc)+'; last output: '+str(last_message or '(none)'),flush=True)
         if proc.poll() is None:
             # Only the subprocess started here, and its descendants, are targeted.
             subprocess.run(['taskkill','/PID',str(proc.pid),'/T','/F'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=False)
@@ -104,7 +111,12 @@ def env(folder):
     else:event('venv_reused',path=str(folder))
     return exe
 def pip(py,*args,limit=7200):
-    run(py,'-m','pip','--disable-pip-version-check','--no-input','--timeout','60','--retries','3','--log',STATE/'pip-detail.log','install','--progress-bar','off',*args,limit=limit)
+    def local_arg(value):
+        if isinstance(value,Path):
+            try:return str(value.relative_to(ROOT))
+            except ValueError:return str(value)
+        return value
+    run(py,'-m','pip','--disable-pip-version-check','--no-input','--timeout','60','--retries','3','--log',local_arg(STATE/'pip-detail.log'),'install','--progress-bar','off',*(local_arg(x) for x in args),limit=limit)
     packages()
 def installed_pins(py):
     site=py.parent.parent/'Lib/site-packages'
@@ -152,15 +164,20 @@ def fetch(url,dest,digest=None):
     check_cancel();event('download_started',file=str(dest),url=url)
     checkpoint('downloading',file=str(dest),url=url,bytes=0)
     with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'EmberVideo-Setup'}),timeout=120) as src,tmp.open('wb') as out:
-        total=src.headers.get('Content-Length');done=0;last=time.monotonic()
+        total=src.headers.get('Content-Length');done=0;last=started=time.monotonic()
+        print('EMBER_OPERATION: Download '+dest.name,flush=True)
         while True:
             check_cancel();chunk=src.read(1024*1024)
             if not chunk:break
             out.write(chunk);done+=len(chunk)
             if time.monotonic()-last>=5:
                 print('Downloading '+dest.name+': '+str(done)+' / '+str(total or 'unknown')+' bytes',flush=True)
+                if total and total.isdigit() and done:
+                    seconds=int(max(0,(int(total)-done)*(time.monotonic()-started)/done))
+                    print('EMBER_ETA: '+str(datetime.timedelta(seconds=seconds)),flush=True)
                 checkpoint('downloading',file=str(dest),bytes=done,total=total);last=time.monotonic()
         out.flush();os.fsync(out.fileno())
+    print('EMBER_ETA: ',flush=True)
     event('download_received',file=str(dest),bytes=done,total=total)
     if digest and sha(tmp)!=digest:raise RuntimeError('Hash mismatch: '+dest.name)
     os.replace(tmp,dest);event('download_completed',file=str(dest),bytes=done,hash_verified=bool(digest));return dest
@@ -278,6 +295,7 @@ def main():
         try:r=fn()
         except BaseException as e:
             status='interrupted' if isinstance(e,(InterruptedError,KeyboardInterrupt)) else 'failed'
+            print('EMBER_DIAG: '+name+': '+type(e).__name__+': '+str(e),flush=True)
             event('stage_failed',error_type=type(e).__name__,error=str(e),traceback=traceback.format_exc())
             atomic(receipt,{'status':status,'completed':completed,'failed':name,'error':str(e),'error_type':type(e).__name__,'requested':requested,'compute':a.compute,'timestamp':utc(),'verified':False})
             try:packages()

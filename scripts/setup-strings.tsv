@@ -92,3 +92,12 @@ bridge_available	Private configuration available	Частная конфигур
 bridge_missing	Not configured — local MCP remains available	Не настроен — локальный MCP доступен
 partial_title	Repair required	Установлено с неполными компонентами
 partial_body	Core installation finished, but some components or final setup actions need attention. Open the log, then repair this same installation without deleting data.	Ядро установлено, но некоторые компоненты или завершающие действия требуют внимания. Откройте журнал и восстановите эту же установку без удаления данных.
+
+local_destination_required	Choose a folder on a local fixed disk (for example C:\EmberVideo). The installer may be run from a network share, but the application cannot be installed there.	Выберите папку на локальном диске (например C:\EmberVideo). Установщик можно запустить из сетевой папки, но приложение устанавливается только на локальный диск.
+eta_unknown	Total ETA: not yet known	До завершения: пока неизвестно
+eta_previous	Approx. total remaining (previous run):	Примерно осталось (предыдущий запуск):
+eta_operation	Operation ETA:	До конца операции:
+current_operation	Current operation:	Текущая операция:
+quiet_short	No recent output; process may still be working.	Нет нового вывода; процесс может продолжаться.
+failure_stage	Last stage:	Последний этап:
+see_diagnostic_log	See installation log for exact error and repair details.	См. журнал для точной ошибки и восстановления.

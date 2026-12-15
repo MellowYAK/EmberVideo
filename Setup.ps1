@@ -26,6 +26,10 @@ function Stage([string]$Key){
  $f=[IO.File]::Open((Join-Path $state 'setup-stages.log'),[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
  try{$bytes=[Text.Encoding]::UTF8.GetBytes($line);$f.Write($bytes,0,$bytes.Length);$f.Flush($true)}finally{$f.Dispose()}
 }
+$installRoot=[IO.Path]::GetPathRoot([IO.Path]::GetFullPath($PSScriptRoot))
+if($installRoot.StartsWith('\\') -or ([IO.DriveInfo]::new($installRoot)).DriveType -ne [IO.DriveType]::Fixed){
+ throw 'Ember Video requires a local fixed disk. Choose C: or another local fixed drive, not a VMware shared folder or network drive.'
+}
 Set-Location -LiteralPath $PSScriptRoot
 $journalDir=Join-Path $PSScriptRoot '.tools/setup'
 New-Item -ItemType Directory -Force -Path $journalDir|Out-Null
