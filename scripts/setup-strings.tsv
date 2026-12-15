@@ -51,3 +51,12 @@ failed_title	Installation incomplete	Установка не завершена
 close	Close	Закрыть
 open_log	Open installation log	Открыть журнал установки
 log_missing	Installation log is not available.	Журнал установки недоступен.
+detecting	Detecting hardware and installed components…	Определение оборудования и компонентов…
+unknown_gpu	No GPU information available. CPU is the safe default.	Нет сведений о видеокарте. По умолчанию используется CPU.
+recommended_profile	Recommended profile	Рекомендуемый профиль
+driver_unchanged	Existing drivers are never changed.	Существующие драйверы не изменяются.
+reuse	Reuse	Использовать
+will_install	Install if required	Установить при необходимости
+not_required	Not required	Не требуется
+isolated_env	Ember Python packages remain isolated.	Пакеты Python Ember изолированы.
+stage_detect	Detecting hardware and existing dependencies	Определение оборудования и зависимостей

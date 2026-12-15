@@ -1,6 +1,6 @@
 param(
  [ValidateSet('all','core','audio','dubbing','image','video','training')][string]$Components='all',
- [ValidateSet('cuda','amd','intel','generic','cpu')][string]$Compute='cuda',
+ [ValidateSet('auto','cuda','amd','intel','generic','cpu')][string]$Compute='auto',
  [ValidateSet('en','ru')][string]$Language='en'
 )
 $ErrorActionPreference='Stop'
@@ -16,6 +16,16 @@ $downloads=Join-Path $tools 'downloads'
 $pythonHome=Join-Path $tools 'python312'
 New-Item -ItemType Directory -Force -Path $downloads,$pythonHome | Out-Null
 $python=Join-Path $pythonHome 'python.exe'
+. (Join-Path $PSScriptRoot 'scripts\windows_preflight.ps1')
+Stage 'stage_detect'
+$inventory=Get-EmberInventory $python
+if($Compute -eq 'auto'){$Compute=$inventory.profile}
+$setupDir=Join-Path $tools 'setup'
+New-Item -ItemType Directory -Force -Path $setupDir|Out-Null
+$inventory|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $setupDir 'hardware-inventory.json') -Encoding UTF8
+Write-Output ('Selected hardware profile: '+$Compute+'; graphics drivers unchanged.')
+if($inventory.python.status -eq 'reuse'){$python=$inventory.python.path;Write-Output ('Reusing Python '+$inventory.python.version+' at '+$python)}
+
 function Fetch-Signed([string]$Url,[string]$Path,[string]$Publisher){
  if(-not (Test-Path -LiteralPath $Path)){Write-Output ('Downloading '+[IO.Path]::GetFileName($Path));Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile "$Path.part";Move-Item -LiteralPath "$Path.part" -Destination $Path -Force}
  Write-Output ('Checking publisher signature: '+[IO.Path]::GetFileName($Path))
@@ -23,7 +33,8 @@ function Fetch-Signed([string]$Url,[string]$Path,[string]$Publisher){
  if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch $Publisher){throw "Invalid installer signature: $Path"}
 }
 Stage 'stage_python'
-if(-not (Test-Path -LiteralPath $python)){
+if($inventory.python.status -ne 'reuse'){
+ $python=Join-Path $pythonHome 'python.exe'
  $file=Join-Path $downloads 'python-3.12.10-amd64.exe'
  Fetch-Signed 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe' $file 'Python Software Foundation'
  $p=Start-Process -FilePath $file -ArgumentList @('/quiet','InstallAllUsers=0',('TargetDir="'+$pythonHome+'"'),'Include_launcher=0','Include_test=0','Include_doc=0','Include_pip=1','PrependPath=0','Shortcuts=0') -Wait -PassThru
@@ -31,17 +42,21 @@ if(-not (Test-Path -LiteralPath $python)){
 }
 if(-not (Test-Path -LiteralPath $python)){throw 'Local Python installation not found'}
 Stage 'stage_vc'
+if($inventory.vc.status -eq 'reuse'){Write-Output ('Reusing Visual C++ '+$inventory.vc.version)}else{
 $vc=Join-Path $downloads 'vc_redist.x64.exe'
 Fetch-Signed 'https://aka.ms/vc14/vc_redist.x64.exe' $vc 'Microsoft Corporation'
 $p=Start-Process -FilePath $vc -ArgumentList '/install /quiet /norestart' -Wait -PassThru
 if($p.ExitCode -notin @(0,1638,3010)){throw "VC++ runtime installation failed: $($p.ExitCode)"}
+}
 Stage 'stage_git'
 if($Components -in @('all','audio','video','training')){
- if(-not (Get-Command git.exe -ErrorAction SilentlyContinue)){
+ if($inventory.git.status -eq 'reuse'){$env:Path=(Split-Path $inventory.git.path -Parent)+';'+$env:Path;Write-Output ('Reusing '+$inventory.git.version)}else{
   if(-not (Get-Command winget.exe -ErrorAction SilentlyContinue)){throw 'Git for Windows required for source engines. Install Git or use core setup.'}
   & winget install --id Git.Git --exact --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity
   if($LASTEXITCODE -ne 0){throw "Git installation failed: $LASTEXITCODE"}
-  foreach($path in @("$env:ProgramFiles\Git\cmd","$env:LOCALAPPDATA\Programs\Git\cmd")){if(Test-Path "$path\git.exe"){$env:Path="$path;$env:Path"}}
+  $installedGit=Get-EmberGit
+  if($installedGit.status -ne 'reuse'){throw 'Compatible Git not found after installation'}
+  $env:Path=(Split-Path $installedGit.path -Parent)+';'+$env:Path
  }
 }
 Stage 'stage_dependencies'
