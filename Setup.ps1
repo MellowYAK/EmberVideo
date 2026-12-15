@@ -22,6 +22,7 @@ $inventory=Get-EmberInventory $python
 if($Compute -eq 'auto'){$Compute=$inventory.profile}
 $setupDir=Join-Path $tools 'setup'
 New-Item -ItemType Directory -Force -Path $setupDir|Out-Null
+$inventory|Add-Member -NotePropertyName selected_profile -NotePropertyValue $Compute -Force
 $inventory|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $setupDir 'hardware-inventory.json') -Encoding UTF8
 Write-Output ('Selected hardware profile: '+$Compute+'; graphics drivers unchanged.')
 if($inventory.python.status -eq 'reuse'){$python=$inventory.python.path;Write-Output ('Reusing Python '+$inventory.python.version+' at '+$python)}
@@ -40,7 +41,9 @@ if($inventory.python.status -ne 'reuse'){
  $p=Start-Process -FilePath $file -ArgumentList @('/quiet','InstallAllUsers=0',('TargetDir="'+$pythonHome+'"'),'Include_launcher=0','Include_test=0','Include_doc=0','Include_pip=1','PrependPath=0','Shortcuts=0') -Wait -PassThru
  if($p.ExitCode -notin @(0,3010)){throw "Python installation failed: $($p.ExitCode)"}
 }
-if(-not (Test-Path -LiteralPath $python)){throw 'Local Python installation not found'}
+$resolvedPython=Get-EmberPython $python
+if($resolvedPython.status -ne 'reuse'){throw 'Compatible Python 3.12 x64 with venv and ensurepip is required'}
+$python=$resolvedPython.path
 Stage 'stage_vc'
 if($inventory.vc.status -eq 'reuse'){Write-Output ('Reusing Visual C++ '+$inventory.vc.version)}else{
 $vc=Join-Path $downloads 'vc_redist.x64.exe'

@@ -15,7 +15,7 @@ function Invoke-EmberProbe([string]$Exe,[string]$Arguments,[int]$Timeout=5000){
 }
 function Get-EmberPython([string]$LocalPython=''){
  $paths=@($LocalPython)
- foreach($base in @('HKCU:\Software\Python\PythonCore','HKLM:\Software\Python\PythonCore')){
+ foreach($base in @('HKCU:\Software\Python\PythonCore','HKLM:\Software\Python\PythonCore','HKLM:\SOFTWARE\WOW6432Node\Python\PythonCore')){
   foreach($key in @(Get-ChildItem -LiteralPath $base -ErrorAction SilentlyContinue)){
    if($key.PSChildName -match '^3\.12($|[-.])'){
     try{$k=Get-Item -LiteralPath ($key.PSPath+'\InstallPath') -ErrorAction Stop;$p=$k.GetValue('ExecutablePath');if($p){$paths+=$p};$d=$k.GetValue('');if($d){$paths+=(Join-Path $d 'python.exe')}}catch{}
@@ -24,6 +24,11 @@ function Get-EmberPython([string]$LocalPython=''){
  }
  foreach($n in @('python3.12.exe','python.exe')){$paths+=@(Get-Command $n -CommandType Application -All -ErrorAction SilentlyContinue|ForEach-Object {$_.Source})}
  $paths+=@("$env:LOCALAPPDATA\Programs\Python\Python312\python.exe","$env:ProgramFiles\Python312\python.exe","$env:SystemDrive\Python312\python.exe")
+ $launcher=Get-Command py.exe -CommandType Application -ErrorAction SilentlyContinue
+ if($launcher -and $launcher.Source -notmatch '\\WindowsApps\\'){
+  $base=Invoke-EmberProbe $launcher.Source '-3.12 -I -c "import sys; print(sys._base_executable)"'
+  if($base){$paths+=$base}
+ }
  foreach($p in @($paths|Where-Object {$_}|Select-Object -Unique)){
   if($p -match '\\WindowsApps\\' -or -not (Test-Path -LiteralPath $p -PathType Leaf)){continue}
   $v=Invoke-EmberProbe $p '-I -c "import sys,struct,venv,ensurepip; assert sys.version_info[:2]==(3,12) and struct.calcsize(''P'')==8; assert sys.prefix==sys.base_prefix; print(sys.version.split()[0])"'
@@ -45,11 +50,17 @@ function Get-EmberGit {
  return [pscustomobject]@{path='';version='';status='install'}
 }
 function Get-EmberVC {
- try{
-  $r=Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64' -ErrorAction Stop
-  $v=([string]$r.Version).TrimStart('v')
-  if($r.Installed -eq 1 -and [version]$v -ge [version]'14.40.0'){return [pscustomobject]@{version=$v;status='reuse'}}
- }catch{}
+ $best=$null
+ foreach($key in @('HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64','HKLM:\SOFTWARE\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes\x64')){
+  try{
+   $r=Get-ItemProperty -LiteralPath $key -ErrorAction Stop
+   $v=[version]([string]$r.Version).TrimStart('v','V')
+   if($r.Installed -eq 1 -and (-not $best -or $v -gt $best)){$best=$v}
+  }catch{}
+ }
+ if($best -and $best -ge [version]'14.40.0' -and (Test-Path "$env:WINDIR\System32\vcruntime140.dll") -and (Test-Path "$env:WINDIR\System32\msvcp140.dll")){
+  return [pscustomobject]@{version=$best.ToString();status='reuse'}
+ }
  return [pscustomobject]@{version='';status='install'}
 }
 function Get-EmberInventory([string]$LocalPython=''){
