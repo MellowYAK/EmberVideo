@@ -7,7 +7,7 @@ using System.Windows.Forms;
 using System.Drawing;
 using System.Threading.Tasks;
 class Setup:Form {
- int page=0;string lang="en";string folder=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);string compute="cpu";bool manualCompute=false,detected=false; System.Collections.Generic.Dictionary<string,string> inventory=new System.Collections.Generic.Dictionary<string,string>();bool full=true,busy=false;int result=0;
+ int page=0;string lang="en";string folder=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);string compute="cpu";bool manualCompute=false,detected=false; System.Collections.Generic.Dictionary<string,string> inventory=new System.Collections.Generic.Dictionary<string,string>();bool full=true,busy=false; System.Collections.Generic.HashSet<string> chosen=new System.Collections.Generic.HashSet<string>(new[]{"audio","dubbing","image","video","training"});int result=0;
  ProgressBar progress; Label stageLabel, elapsedLabel; RichTextBox liveLog; System.Windows.Forms.Timer activityTimer; System.Diagnostics.Stopwatch elapsed; string currentStage; volatile bool stopRequested; long lastActivity; string installDir; Button stopButton; PictureBox art;Panel content;ComboBox languages;Button back,next,cancel;Label heading,body,step;TextBox path;
  static string ReleaseVersion(){using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberVersion"))using(var reader=new StreamReader(stream))return reader.ReadToEnd().Trim();}
  string L(string key){return EmberBrand.L(key,lang);}
@@ -51,6 +51,30 @@ class Setup:Form {
   if(!manualCompute&&Array.IndexOf(new[]{"cuda","amd","intel","generic","cpu"},Found("profile"))>=0)compute=Found("profile");
   SavePage();DrawPage();
  }
+ string Components(){var list=new System.Collections.Generic.List<string>(chosen);list.Sort();return list.Count==0?"core":String.Join(",",list.ToArray());}
+ bool Existing(string dir){return File.Exists(Path.Combine(dir,"VERSION"))&&File.Exists(Path.Combine(dir,"Setup.ps1"))&&File.Exists(Path.Combine(dir,"ember_video","manage.py"));}
+ string Destination(){
+  string p=Path.GetFullPath(folder);
+  if(Existing(p))return p;
+  string exact=Path.Combine(p,"EmberVideo-"+ReleaseVersion());
+  if(Existing(exact))return exact;
+  if(Directory.Exists(p)){
+   string found=null;
+   foreach(string d in Directory.GetDirectories(p,"EmberVideo-*"))if(Existing(d)){
+    if(found!=null)return exact;found=d;
+   }
+   if(found!=null)return found;
+  }
+  return exact;
+ }
+ string Receipt(string dir,string stage,string marker){
+  if(!Existing(dir))return L("will_install");
+  if(!File.Exists(Path.Combine(dir,marker)))return L("repair_needed");
+  try{string receipt=File.ReadAllText(Path.Combine(dir,".tools","setup","online-install.json"));
+   var m=System.Text.RegularExpressions.Regex.Match(receipt,"\\\"completed\\\"\\s*:\\s*\\[([^\\]]*)\\]");
+   return m.Success&&m.Groups[1].Value.Contains("\""+stage+"\"")?L("previous_complete"):L("repair_needed");
+  }catch{return L("repair_needed");}
+ }
  void SavePage(){if(page==0&&path!=null)folder=path.Text.Trim();}
  void DrawPage(){
   if(art.Image!=null)art.Image.Dispose();art.Image=EmberBrand.Art(page);step.Text="EMBER VIDEO    /    0"+(page+1)+" — 04";
@@ -65,11 +89,19 @@ class Setup:Form {
    content.Controls.Add(new Label{Left=3,Top=192,Width=510,Height=25,Text=L("driver_unchanged")});
   }
   if(page==2){
-   var a=new RadioButton{Text=L("full"),Width=510,Top=5,Checked=full};var b=new RadioButton{Text=L("core"),Width=510,Top=35,Checked=!full};a.CheckedChanged+=delegate{if(a.Checked)full=true;};b.CheckedChanged+=delegate{if(b.Checked)full=false;};content.Controls.AddRange(new Control[]{a,b});
-   var summary=new TextBox{Left=0,Top=75,Width=510,Height=130,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Text=!detected?L("detecting"):"Python 3.12 x64: "+Dependency("python")+"\r\nGit: "+(full?Dependency("git"):L("not_required"))+"\r\nVisual C++: "+Dependency("vc")+"\r\n"+L("isolated_env")};
-   content.Controls.Add(summary);
+   string dir;try{dir=Destination();}catch{dir=folder;}
+   string[] ids={"audio","dubbing","image","video","training"};
+   string[] stages={"voice-engines","dubbing","image","video","training"};
+   string[] markers={@".tools\voice\venv\Scripts\python.exe",@".tools\voice\dubbing-venv\Scripts\python.exe",@".tools\t2i\installed.json",@".tools\ember-video\image-video-settings.json",@".tools\voice\training"};
+   content.Controls.Add(new Label{Top=0,Width=520,Height=25,Text=L("core")+" — "+Receipt(dir,"core",@".venv\Scripts\python.exe")});
+   for(int i=0;i<ids.Length;i++){
+    string id=ids[i];bool supported=(id!="video"&&id!="training"||compute=="cuda")&&(id!="image"||compute!="cpu");
+    var check=new CheckBox{Top=28+i*27,Width=520,Height=26,Text=L("component_"+id)+" — "+(supported?Receipt(dir,stages[i],markers[i]):L("unsupported_component")),Checked=supported&&chosen.Contains(id),Enabled=supported};
+    check.CheckedChanged+=delegate{if(check.Checked)chosen.Add(id);else chosen.Remove(id);};content.Controls.Add(check);
+   }
+   var summary=new Label{Left=0,Top=166,Width=520,Height=50,Text="Python: "+Dependency("python")+" | Git: "+Dependency("git")+" | VC++: "+Dependency("vc")};content.Controls.Add(summary);
   }
-  if(page==3){content.Controls.Add(new Label{Text=Path.Combine(folder,"EmberVideo-"+ReleaseVersion())+"\n\n"+compute.ToUpperInvariant()+"  •  "+L(full?"full":"core"),Width=510,Height=150,Font=new Font("Segoe UI",12)});}
+  if(page==3){content.Controls.Add(new Label{Text=Destination()+"\n\n"+compute.ToUpperInvariant()+"  •  "+Components(),Width=510,Height=150,Font=new Font("Segoe UI",12)});}
  }
  void OnUI(Action action){
   if(IsDisposed||Disposing)return;
@@ -127,7 +159,7 @@ class Setup:Form {
  }
  async void Install(){
   if(busy)return;
-  string dir;try{dir=Path.GetFullPath(Path.Combine(folder,"EmberVideo-"+ReleaseVersion()));if(Directory.Exists(dir)&&Directory.GetFileSystemEntries(dir).Length!=0){MessageBox.Show(L("exists"));return;}}catch(Exception e){MessageBox.Show(e.Message);return;}
+  string dir;try{dir=Destination();if(Directory.Exists(dir)&&Directory.GetFileSystemEntries(dir).Length!=0&&!Existing(dir)){MessageBox.Show(L("exists"));return;}if(Existing(dir)&&MessageBox.Show(L("confirm_repair")+"\n"+dir,"Ember Video",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;}catch(Exception e){MessageBox.Show(e.Message);return;}
   installDir=dir;stopRequested=false;busy=true;ShowProgress();
   try{result=await Task.Run(()=>ExtractAndInstall(dir));}
   catch(Exception e){result=1;AddLog(e.ToString());}
@@ -151,8 +183,14 @@ class Setup:Form {
   using(var log=new StreamWriter(file,new System.Text.UTF8Encoding(false))){
    log.AutoFlush=true;object gate=new object();
    Action<string> report=delegate(string line){if(line==null)return;lock(gate){log.WriteLine(DateTime.Now.ToString("o")+" "+line);log.Flush();file.Flush(true);}AddLog(line);};
-   report("INSTALL_ATTEMPT_START profile="+compute+" components="+(full?"all":"core"));
+   report("INSTALL_ATTEMPT_START profile="+compute+" components="+Components());
    try{
+   if(Existing(dir)){
+    string trayPath=Path.Combine(dir,"EmberTray.exe");
+    if(File.Exists(trayPath)){using(var p=Process.Start(new ProcessStartInfo(trayPath,"--exit"){UseShellExecute=false,CreateNoWindow=true})){if(!p.WaitForExit(20000)||p.ExitCode!=0)throw new IOException("Close Ember before repair");}}
+    string py=Path.Combine(dir,".venv","Scripts","python.exe");
+    if(File.Exists(py)){using(var p=Process.Start(new ProcessStartInfo(py,"\""+Path.Combine(dir,"ember_video","manage.py")+"\" stop"){WorkingDirectory=dir,UseShellExecute=false,CreateNoWindow=true})){if(!p.WaitForExit(30000)||p.ExitCode!=0)throw new IOException("Ember services must be stopped before repair");}}
+   }
    report("EMBER_STAGE:stage_extract");
    using(Stream input=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberPayload"))
    using(var zip=new ZipArchive(input,ZipArchiveMode.Read)){
@@ -162,7 +200,14 @@ class Setup:Form {
      string p=Path.GetFullPath(Path.Combine(dir,entry.FullName));
      if(!p.StartsWith(dir+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
      if(String.IsNullOrEmpty(entry.Name))Directory.CreateDirectory(p);
-     else{Directory.CreateDirectory(Path.GetDirectoryName(p));using(var src=entry.Open())using(var dst=new FileStream(p,FileMode.CreateNew))src.CopyTo(dst);}
+     else{
+      string relative=entry.FullName.Replace('\\','/');
+      if(relative.StartsWith(".tools/",StringComparison.OrdinalIgnoreCase)||relative.StartsWith(".venv/",StringComparison.OrdinalIgnoreCase)||relative==".env")continue;
+      Directory.CreateDirectory(Path.GetDirectoryName(p));
+      string temporary=p+".ember-update";
+      using(var src=entry.Open())using(var dst=new FileStream(temporary,FileMode.Create))src.CopyTo(dst);
+      if(File.Exists(p))File.Replace(temporary,p,null);else File.Move(temporary,p);
+     }
      done++;System.Threading.Interlocked.Exchange(ref lastActivity,DateTime.UtcNow.Ticks);int percent=done*100/total;
      if(done%20==0||done==total){int count=done;OnUI(delegate{progress.Value=percent;stageLabel.Text=L("stage_extract")+" — "+count+"/"+total;});}
     }
@@ -171,7 +216,7 @@ class Setup:Form {
    OnUI(delegate{progress.Style=ProgressBarStyle.Marquee;progress.MarqueeAnimationSpeed=25;});
    if(stopRequested)throw new OperationCanceledException("Stop requested before dependency installation");
    report("EMBER_STAGE:stage_prepare");
-   string args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+Path.Combine(dir,"Setup.ps1")+"\" -Components "+(full?"all":"core")+" -Compute "+compute+" -Language "+lang;
+   string args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+Path.Combine(dir,"Setup.ps1")+"\" -Components "+Components()+" -Compute "+compute+" -Language "+lang+" -Resume";
    var info=new ProcessStartInfo("powershell.exe",args){WorkingDirectory=dir,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=System.Text.Encoding.UTF8,StandardErrorEncoding=System.Text.Encoding.UTF8};
    info.EnvironmentVariables["PYTHONUTF8"]="1";info.EnvironmentVariables["PYTHONUNBUFFERED"]="1";
    using(var p=new Process{StartInfo=info}){
