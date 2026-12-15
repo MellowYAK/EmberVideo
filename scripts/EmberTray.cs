@@ -35,7 +35,7 @@ class EmberTray : ApplicationContext {
   using(var o=new EventWaitHandle(false,EventResetMode.AutoReset,key+"_open"))
   using(var s=new EventWaitHandle(false,EventResetMode.AutoReset,key+"_stop")){
    bool quit=Array.IndexOf(args,"--exit")>=0;
-   if(!first){if(quit){s.Set();try{if(mutex.WaitOne(15000))mutex.ReleaseMutex();}catch(AbandonedMutexException){mutex.ReleaseMutex();}}else o.Set();return 0;}
+   if(!first){if(quit){s.Set();try{if(mutex.WaitOne(30000))mutex.ReleaseMutex();else return 1;}catch(AbandonedMutexException){mutex.ReleaseMutex();}}else o.Set();return 0;}
    if(quit)return 0;
    try{using(var ctx=new EmberTray(root,o,s))Application.Run(ctx);return 0;}catch(Exception e){MessageBox.Show(e.Message,"Ember Video");return 1;}
   }
@@ -47,6 +47,7 @@ class EmberTray : ApplicationContext {
   try{
    Extended limit=new Extended();limit.basic.flags=0x2000;
    if(!SetInformationJobObject(job,9,ref limit,(uint)Marshal.SizeOf(typeof(Extended))))throw new System.ComponentModel.Win32Exception();
+   StopExisting(false);
    StartPanel();
   }catch{CloseHandle(job);job=IntPtr.Zero;throw;}
   tray=new NotifyIcon();tray.Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);tray.Text="Ember Video";tray.Visible=true;
@@ -57,6 +58,19 @@ class EmberTray : ApplicationContext {
   timer.Tick+=delegate{if(stop.WaitOne(0)){Shutdown(false);return;}if(open.WaitOne(0))RequestOpen();
    if(pending>0){pending--;if(PanelReady()){pending=0;Process.Start(new ProcessStartInfo("http://127.0.0.1:8892/"){UseShellExecute=true});}else if(pending==0)MessageBox.Show(L("panel_error"),"Ember Video");}};
   timer.Start();RequestOpen();
+ }
+ void StopExisting(bool force){
+  string py=Path.Combine(root,".venv","Scripts","python.exe"),script=Path.Combine(root,"ember_video","manage.py");
+  if(!File.Exists(py)||!File.Exists(script))throw new FileNotFoundException(py);
+  string log=Path.Combine(root,".tools","services","tray-lifecycle.log");
+  Directory.CreateDirectory(Path.GetDirectoryName(log));
+  var info=new ProcessStartInfo(py,"\""+script+"\" "+(force?"shutdown":"stop")){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};
+  using(var p=Process.Start(info)){
+   var output=p.StandardOutput.ReadToEndAsync();var errors=p.StandardError.ReadToEndAsync();
+   if(!p.WaitForExit(25000)){try{p.Kill();}catch{}throw new IOException(L("service_stop_error"));}
+   File.AppendAllText(log,DateTime.Now.ToString("o")+Environment.NewLine+output.GetAwaiter().GetResult()+Environment.NewLine+errors.GetAwaiter().GetResult()+Environment.NewLine);
+   if(p.ExitCode!=0)throw new IOException(L("service_stop_error"));
+  }
  }
  void StartPanel(){
   string py=Path.Combine(root,".venv","Scripts","python.exe"), script=Path.Combine(root,"ember_video","manage.py");
@@ -88,6 +102,7 @@ class EmberTray : ApplicationContext {
   closing=true;timer.Stop();
   // Closing the job terminates all owned service trees, including background workers.
   if(job!=IntPtr.Zero){TerminateJobObject(job,0);CloseHandle(job);job=IntPtr.Zero;}
+  try{StopExisting(true);}catch(Exception ex){MessageBox.Show(ex.Message,"Ember Video");}
   tray.Visible=false;ExitThread();
  }
  protected override void Dispose(bool disposing){if(job!=IntPtr.Zero){CloseHandle(job);job=IntPtr.Zero;}if(disposing){timer.Dispose();tray.Dispose();}base.Dispose(disposing);}
