@@ -1,4 +1,4 @@
-# Windows 0.3.440-rc6
+# Windows 0.3.440-rc7
 Installer filenames and default installation folder derive from VERSION. Keep the distribution workspace fixed; bump VERSION for every new installer release. Private backups are not included.
 
 # Windows 0.3.440-rc3
@@ -193,3 +193,6 @@ Help content uses matching `ui.local_voice.docs_*` keys in RU/HE. The About page
 
 ### Windows credential shell (0.3.439)
 Windows credential readers/writers use PowerShell 7 when installed, otherwise the built-in Windows PowerShell executable. The same DPAPI protection and user scope are retained; no account reset or plaintext credential file is introduced.
+
+## Windows repair (RC7)
+Select the existing Ember installation folder or its parent if it contains only one recognized installation. The installer updates application code in place and keeps .tools, .venv, logs, and existing configuration. Select compatible components. Previous completion is not an inference test. Private SSH bridge configuration is optional and is not bundled. See docs/WINDOWS_RELEASE_0440_RC3.md.
