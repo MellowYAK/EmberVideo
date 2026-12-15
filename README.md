@@ -1,0 +1,201 @@
+# Windows 0.3.440-rc9
+Installer filenames and default installation folder derive from VERSION. Keep the distribution workspace fixed; bump VERSION for every new installer release. Private backups are not included.
+
+# Windows 0.3.440-rc3
+Pinned Vulkan runtime URL and publisher SHA-256; no release API dependency. See docs/WINDOWS_RELEASE_0440_RC3.md.
+
+# Windows 0.3.440-rc2
+New bilingual installer, hardware profiles and notification-area lifecycle. See docs/WINDOWS_RELEASE_0440_RC2.md.
+
+# Windows release candidate 0.3.440-rc1
+Use Setup.cmd for the full online Windows installation; see docs/WINDOWS_RELEASE_0440.md. Clean-machine installation not verified.
+
+# Ember Video
+
+A local audio and video production studio with a browser interface and an MCP gateway for ChatGPT. Create narration, manage voice profiles, edit scenes and captions, render videos, and connect publishing workflows. Ember Video is a standalone product; optional game integration uses HTTP APIs only.
+
+## Repository and installation
+
+Source repository: [MellowYAK/EmberVideo](https://github.com/MellowYAK/EmberVideo).
+
+This repository contains application source, tests, interface translations and documentation. It does **not** include installed Python environments, downloaded model weights, personal voice recordings, projects, account credentials or the complete local media library. Asset licenses are retained beside bundled assets; no blanket license is asserted for third-party models or media.
+
+### Windows automatic installer
+
+Requires Windows 10/11 and internet access. Download/clone the repository, open PowerShell in its folder, then run:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+# Or install and start the server:
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Start
+```
+
+The installer uses an available Python 3.12+ or installs Python 3.12 through Windows Package Manager (`winget`). If Python is missing and `winget` is unavailable, install Python 3.12 from python.org first. The execution-policy override applies only to this process. Administrator rights may be requested by the Python installer.
+
+It creates `.venv`, installs `requirements.txt` (including audio decoding and the packaged FFmpeg executable), prepares local storage, and checks that all three server applications import successfully. Running it again preserves existing data, models, junctions and private connection settings. A failed dependency/import check returns a nonzero exit code.
+
+### Linux automatic installer
+
+Target platforms: Ubuntu 24.04+ / Debian with Python 3.12+, or Fedora with Python 3.12+. From a cloned/downloaded repository:
+
+```bash
+bash install.sh
+# Or install and start:
+bash install.sh --start
+```
+
+On apt-based systems this installs Python/venv, FFmpeg, libsndfile and OpenSSH. On Fedora it installs Python/pip, libsndfile and OpenSSH; the Python dependencies include a packaged FFmpeg binary. System installation uses `sudo` unless already root. Run as your normal user so the project environment and data remain yours.
+
+For another distribution, provision Python 3.12+, its venv module, libsndfile and an SSH client through your distribution's package manager, then run:
+
+```bash
+EMBER_SKIP_SYSTEM_PACKAGES=1 bash install.sh
+```
+
+**Validation status:** clean Windows dependency installation and import checks are tested. Linux shell syntax, executable selection and detached-launch behavior are tested; a full Linux server/GPU run has not yet been verified. Optional engine installers/workers still include Windows-specific paths. The Linux core installer is not a claim that every GPU feature works on Linux.
+
+### What is installed—and what requires separate setup
+
+The automatic installer installs the **core studio, API gateway, service manager and media dependencies**. It does not download voice/image models or train voices. Configure inference engines using the linked engine documents before generating speech or images. The local reference manifest includes entries whose recordings are not distributed in Git.
+
+On a fresh installation, local state lives in `.tools/voice` and `.tools/ember-video`. `.tools/services/runtime.json` sets the local gateway address. The existing Windows installation continues to use its existing storage under `E:/EmberVideo`; installation does not move it.
+
+External ChatGPT access, social accounts and SSH relay credentials require your own configuration. An unconfigured relay is skipped instead of starting a failing tunnel. The server binds to loopback; opening it in a local browser does not make it accessible from another device.
+
+## Start, stop and inspect the server
+
+Windows:
+
+```powershell
+.\start.ps1
+.\start.ps1 -Action status
+.\start.ps1 -Action restart
+.\start.ps1 -Action stop
+```
+
+If PowerShell blocks local scripts, use `powershell -NoProfile -ExecutionPolicy Bypass -File .\start.ps1` with the same `-Action` argument.
+
+Linux:
+
+```bash
+bash start.sh
+bash start.sh status
+bash start.sh restart
+bash start.sh stop
+```
+
+After starting, open **http://127.0.0.1:8890/**. The service manager is at **http://127.0.0.1:8892/**. Services run in the background; closing the terminal does not stop them. Use the stop command when production is idle; active-job guards prevent destructive interruption. Startup is manual after reboot; no OS service/autostart entry is installed.
+
+Default startup includes `voice_service`, `video_gateway`, `video_panel` and the configured `video_relay`. Image generation and image-to-video workers require explicit activation. Game services are never started.
+
+To recheck installation without reinstalling packages:
+
+```powershell
+.venv\Scripts\python.exe scripts/bootstrap.py --check
+```
+
+On Linux use `.venv/bin/python scripts/bootstrap.py --check`. Service logs and PID receipts are under `.tools/services/`. If a port is occupied, stop the other instance before retrying; the manager only stops processes it owns. Installer messages use the Russian/Hebrew catalogs; set `EMBER_INSTALL_LANGUAGE=he` for Hebrew.
+
+| Interface | Local address |
+| --- | --- |
+| Studio | http://127.0.0.1:8890/ |
+| Service manager | http://127.0.0.1:8892/ |
+| MCP/API gateway health | http://127.0.0.1:8893/health |
+
+## Documentation
+
+- [Current architecture and project ownership](docs/ARCHITECTURE.md)
+
+- [Separation, runtime layout, validation and rollback](docs/SEPARATION.md)
+- [Local voice engines](docs/LOCAL_VOICE.md)
+- [CosyVoice setup](docs/COSYVOICE_LOCAL.md)
+- [Voice training](docs/VOICE_TRAINING.md)
+- [Image generation](docs/LOCAL_IMAGE_STUDIO.md)
+- [Image-to-video](docs/IMAGE_VIDEO.md)
+- [Earlier release history](docs/RELEASE_HISTORY.md)
+
+## Development and validation
+
+```powershell
+.venv\Scripts\python.exe -m pytest tests -q
+```
+
+Some tests require optional inference/audio dependencies beyond the web environment. Tests isolate temporary state; do not point test configuration at production data. The last extraction validation has known pre-existing suite failures documented in [SEPARATION.md](docs/SEPARATION.md); a fully green suite is not claimed.
+
+Keep `.tools/`, `.venv/`, databases, credentials and model/recording files out of commits. UI strings use matching Russian and Hebrew translation catalogs. See [AGENTS.md](AGENTS.md) for maintenance rules.
+
+## Release 0.3.439 — 2026-11-07
+
+Documentation follow-up: corrected internal monorepo/startup/deployment references, established current architecture ownership, and clearly archived obsolete game/voice instructions. Active relative documentation links were checked; no runtime behavior changed.
+
+- Added idempotent Windows and Linux core installers, server start/stop scripts, platform-specific executable selection and detached launch options.
+- Fresh installs default to loopback-only gateway configuration. Existing data and relay settings are preserved; unconfigured relays are skipped.
+- Added missing audio/FFmpeg/download dependencies, isolated installer verification and bilingual setup messages.
+- Validation: 19 focused installer/lifecycle/relay/catalog tests passed; PowerShell parsing and Bash syntax checks passed. Dependencies installed successfully into a clean Windows virtual environment; studio and voice-list HTTP checks both returned 200 without inference packages. Full Linux runtime and optional GPU engine installation remain unverified. No models, user media or credentials were changed.
+
+## Release 0.3.437 — 2026-11-07
+
+Added GitHub repository documentation, startup instructions and explicit installation limitations. Documentation links and tracked files were checked before publication. No runtime behavior changed in this documentation update.
+
+Separated source, Python runtime, service manager, tests and shortcuts from the tabletop application. Existing projects, models and account credentials remain in place. Game integration uses the HTTP audio API only. No image or animation workers start by default. Validation and rollback details: `docs/SEPARATION.md`.
+
+## Ember Video — feature and workflow reference
+
+Ember Video is an independent local media studio in its own repository. The browser interface and ChatGPT connector operate on the same saved projects and media. This inventory describes implemented capabilities, not a promise that every optional model or external account is installed on another computer.
+
+### Start here
+
+- Launch the Ember Video shortcut or service hub at `http://127.0.0.1:8892`. Start the four core Video services or select individual ones; the hub shows dependencies, status and connection diagnostics. Game services are excluded.
+- Open the studio at `http://127.0.0.1:8890/`. Russian and Hebrew interfaces include RTL support. [Help](http://127.0.0.1:8890/help) provides task-oriented instructions; [About and versions](http://127.0.0.1:8890/about) displays the running release and expandable release notes.
+- Local data/models are centralized on the configured media drive (this installation uses `E:/EmberVideo`). Source and application runtime: E:/EmberVideo/app. Voice and model runtimes remain under E:/EmberVideo. The launcher is not a portable installer. Keep the computer and required workers online during generation or publication.
+
+### Implemented capabilities
+
+| Area | Available capabilities and entry point |
+| --- | --- |
+| Projects and continuity | Saved IDs and revisions, scripts, scenes, media references, source ranges, exports and workspace handoff. Search existing projects and channel history before starting a duplicate. A new chat can read saved work and change a specific part. Studio home and project tools. |
+| Voice studio | Installed engine/voice discovery, language and speed controls, script preparation, pronunciation/pause controls where supported, audio processing, audition, original/processed audio and download history. `/#studio`, `/#processing`; selected-engine RAM reuse, safe memory release and batched audio submission. |
+| Recording enhancement | Local denoise/restoration, original/result comparison, adjustable strength, batch uploads, downloads, cancellation and chat attachment processing. `/enhance`. |
+| Voice library and design | Uploaded references, saved voice profiles, categories, names and samples; voice design/mixing workflows where supported by the selected engine. Mixing weights do not guarantee a perceptual identity ratio. `/#library`, `/#clone`. |
+| Voice training | Multi-file datasets, original transcripts, segmentation/review and correction, training jobs and trained adapters. Reference cloning and fine-tuning are distinct; inspect the job and selected model rather than assuming a long upload trains a model. Training controls in the voice workflow. |
+| Scene editor | Project timeline and focused scene regions; shots, images, video, narration/music selection, text/image/cutout layers, timing, position, size and motion. Regions can share continuous footage rather than force a restart. `/scene-builder`. |
+| Effects and graphics | 22 reusable templates with animated previews and bilingual category/search metadata: titles, zoom/bounce/spin/blur, neon/shake, smoke/sparks, flash/wipes, confetti and six original transparent stickers. Editable template parameters; same catalog/apply contract exposed to GPT. |
+| Captions | Alignment and editable word/phrase/range/global styling, font/size/color/position, multiple caption effects and preview. Export creates a new video; saving edits does not overwrite an old MP4. `/#video`. |
+| Translation and dubbing | Upload video or import YouTube/TikTok; automatic language/speaker detection, editable timed transcript/translation and speaker-to-voice assignment. Per-fragment RU/HE/EN/AR source detection with advisory language hints, local translation to RU/HE/EN, per-turn cached synthesis, original/duck/dub gain controls, selectable-subtitle-only MP4/SRT export. Revision history, asynchronous progress and chat create/read/edit/run/cancel tools. `/dubbing-studio`. |
+| Text-to-image | Local Z-Image Turbo GGUF, prompt, seed, orientation/quality presets, durable job history, cancellation, PNG downloads, prompt reuse and handoff to image animation/project. `/text-image`; see `docs/LOCAL_IMAGE_STUDIO.md`. |
+| Image-to-video | Installed local animation engine, source image/motion prompt, orientation and bounded segment length; continuation from the last frame and append to a saved project. `/image-video`. Each continuation is another generation job, not unlimited instantaneous video. |
+| Media sourcing | File and supported URL imports, stock search, frame/contact-sheet review, source provenance, selected time ranges, playback speed and clip audio controls. Review notes distinguish observed, illustrative and corroborated material. `/#tools`. |
+| Music | Upload, preview, category/genre/mood/tag filters, favorites, metadata edits and reversible archive. Project/scene/time-range music, source offsets, gain, fades, looping and ducking; music replacement reuses existing narration. `/#music`. |
+| Sound effects | Searchable folders/tags, audition, phrase/time cues, offsets, gain/duration/loop controls and audio-only mixes. `/#sounds`. |
+| Rendering | Native comic page-turn or dissolve transitions, adjustable duration; saved storyboards, scene-aware media/audio reuse, job history, export and download. Edits can preserve unaffected assets; an updated final export still requires rendering/composition. |
+| Tracking | Live system tasks and per-project plans, completed/total units, stages, labels, event records and signed monitoring links. Percent is planned work completed, not an ETA. `/activity`. |
+| Channels and history | Optional manual brand/channel assignment plus associations from confirmed publications; channel/platform/language/title/script history for duplicate-topic checks. Does not infer ownership from a title or enumerate every external upload automatically. |
+| Publishing | Connected YouTube accounts, saved publication drafts and receipts; TikTok inbox upload with creator completion, or explicit on-demand TikTok publication through Buffer. Unknown outcomes block blind retries. No automatic YouTube-to-TikTok crossposting. `/#social`. |
+| Comments | Shared cache of all connected YouTube channels, complete conversation threads, video context, unanswered filter, independent sync progress and guarded replies. `/social/inbox/page`. |
+| GPT integration | Tools to inspect capabilities, search assets/effects/projects, read/edit revisions, generate/monitor results, update music timelines, inspect channel history and publish when requested. The connector and UI share saved data; refreshing connector discovery may be needed after a tool update. `/#api`, `/#connections`. |
+| Operations | Per-service start/stop, dependency-aware startup, GPU admission, persistent jobs, selected worker recovery, reverse-relay health checks, bilingual errors, signed media delivery and encrypted local publishing credentials. |
+
+### Recommended workflow and limitations
+
+1. Find or create a clearly named project, assign its channel if useful, and save the work plan. Return the project ID and monitoring link immediately when using GPT.
+2. Import and review source media; preserve source URLs, time ranges and descriptive notes. Correct training transcripts before voice training and audition narration before a long render.
+3. Edit scene regions, layers, captions, music and effects. For a small change, read the current revision and patch only that section; retain existing audio/images/clips unless the request requires replacement.
+4. Export and inspect the final video, then explicitly choose a destination account. Check the durable publication status before retrying. Accepted/uploaded is not necessarily publicly published.
+5. To resume in a new chat, provide the project ID or searchable title/channel and ask it to read the saved project, assets, plan and prior results. Submitted server jobs may continue after a chat closes; steps never submitted do not start themselves.
+
+Quality, language support, speed, accents and memory use depend on engine/hardware. Generated motion can drift across extensions. Editor previews are not a guarantee of final render quality. No automatic beat detection or arbitrary third-party GIF import is claimed. Source licenses remain asset-specific; downloaded media is not automatically unrestricted.
+
+Local library snapshot on 2026-10-29: **477 music tracks**, including **104 newly imported Mixkit hip-hop/trap tracks** (187.1 minutes), and **543 sound effects**. All 104 new audio files decoded at 44.1 kHz stereo, had unique hashes and were visible through the existing library; actual GPT asset search was verified. These counts describe this installation, not assets bundled with the repository. Mixkit permits commercial online/social videos under its Stock Music Free License, with restrictions on standalone redistribution, games, broadcasts and Content ID. Original source/license evidence is retained locally. Not every track was auditioned in full.
+
+### Documentation maintenance
+
+Help content uses matching `ui.local_voice.docs_*` keys in RU/HE. The About page reads `VERSION` and the existing `app/guide_releases.json`, so future registered releases appear automatically. Older entries retain pre-separation history, including other components, for provenance only; they are not current operating instructions. Older untranslated entries are explicitly marked as Russian. The full README archive is linked for releases predating the structured journal. Update this capability inventory and Help when behavior changes, alongside the required release entry.
+
+### Windows credential shell (0.3.439)
+Windows credential readers/writers use PowerShell 7 when installed, otherwise the built-in Windows PowerShell executable. The same DPAPI protection and user scope are retained; no account reset or plaintext credential file is introduced.
+
+## Windows repair (RC7)
+Select the existing Ember installation folder or its parent if it contains only one recognized installation. The installer updates application code in place and keeps .tools, .venv, logs, and existing configuration. Select compatible components. Previous completion is not an inference test. Private SSH bridge configuration is optional and is not bundled. See docs/WINDOWS_RELEASE_0440_RC3.md.
+
+## Temporary legacy relay testing
+Local MCP is the default. An optional example in examples describes the temporary external relay. Configure a separate authorized SSH identity and verified host key; never distribute private credentials. Do not share one reverse port between installations.

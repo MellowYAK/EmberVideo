@@ -1,0 +1,26 @@
+name: Windows installer build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [VERSION]
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build installer and source archive
+        shell: powershell
+        run: |
+          & .\scripts\build_windows_release.ps1 -OutputDirectory "$env:RUNNER_TEMP\ember-release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EmberVideo-Windows-Installer
+          path: |
+            ${{ runner.temp }}/ember-release/EmberVideo-Setup-*.exe
+            ${{ runner.temp }}/ember-release/EmberVideo-*-source.zip
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,6 @@
+# Install into the existing .tools/voice/venv runtime.
+python-bidi==0.6.6
+# PyAV, Pillow, soundfile and faster-whisper are shared with the audio engine.
+tzdata==2026.5
+yt-dlp[default]==2026.10.21
+imageio-ffmpeg==0.6.0

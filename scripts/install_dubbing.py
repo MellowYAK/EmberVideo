@@ -1,0 +1,40 @@
+"""Install isolated CPU dubbing dependencies and retain upstream model evidence."""
+import sys,json,subprocess,urllib.request,zipfile,tarfile,hashlib
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from ember_video.media import AUDIO_HOME
+base=AUDIO_HOME/'dubbing-venv';models=AUDIO_HOME/'models/dubbing';models.mkdir(parents=True,exist_ok=True)
+python=base/'Scripts/python.exe'
+if not python.exists():subprocess.run([sys.executable,'-m','venv',str(base)],check=True)
+(base/'Lib/site-packages/ember-voice.pth').write_text(str((AUDIO_HOME/'venv/Lib/site-packages').resolve())+'\n')
+subprocess.run([str(python),'-m','pip','install','sherpa-onnx==1.12.40','sentencepiece'],check=True)
+def fetch(url,name):
+ p=models/name
+ if not p.exists():
+  import shutil
+  tmp=p.with_suffix(p.suffix+'.part')
+  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=90) as response,tmp.open('wb') as output:shutil.copyfileobj(response,output)
+  tmp.replace(p)
+ return p
+index=json.load(urllib.request.urlopen('https://raw.githubusercontent.com/argosopentech/argospm-index/main/index.json'))
+evidence=[]
+for src,dst in [('ru','en'),('en','ru'),('he','en'),('en','he'),('ar','en')]:
+ row=next(r for r in index if r['from_code']==src and r['to_code']==dst)
+ p=fetch(row['links'][0],src+'-'+dst+'.argosmodel');target=models/(src+'-'+dst)
+ if not target.exists():
+  target.mkdir()
+  with zipfile.ZipFile(p) as z:
+   for member in z.infolist():
+    dest=(target/member.filename).resolve()
+    if not dest.is_relative_to(target.resolve()):raise ValueError('archive_path')
+   z.extractall(target)
+ evidence.append(dict(**row,sha256=hashlib.sha256(p.read_bytes()).hexdigest()))
+url='https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2'
+p=fetch(url,'segmentation.tar.bz2')
+with tarfile.open(p) as archive:archive.extractall(models,filter='data')
+evidence.append(dict(url=url,sha256=hashlib.sha256(p.read_bytes()).hexdigest()))
+url='https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx'
+p=fetch(url,'embedding.onnx');evidence.append(dict(url=url,sha256=hashlib.sha256(p.read_bytes()).hexdigest()))
+(models/'sources.json').write_text(json.dumps(evidence,indent=2),encoding='utf-8')
+print('ready')

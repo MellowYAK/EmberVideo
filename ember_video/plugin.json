@@ -1,0 +1,8 @@
+{
+  "name": "Ember Video",
+  "description_key": "server.video.plugin_description",
+  "mcp_url": "http://127.0.0.1:8893/mcp",
+  "authentication": "oauth",
+  "scope": "audio",
+  "phase": "audio"
+}

@@ -1,0 +1,8 @@
+{
+  "public_url": "https://your-relay.example/mcp",
+  "relay_host": "your-relay.example",
+  "relay_user": "REPLACE_WITH_AUTHORIZED_USER",
+  "identity_file": "REPLACE_WITH_LOCAL_PRIVATE_KEY",
+  "known_hosts": "REPLACE_WITH_PINNED_HOST_KEYS",
+  "video_relay_port": 18893
+}

@@ -1,0 +1,103 @@
+open	Open dashboard	Открыть панель
+exit	Stop all and exit	Остановить всё и выйти
+confirm_exit	Stop all Ember services and exit? Active jobs may be interrupted.	Остановить все службы Ember и выйти? Активные задачи могут быть прерваны.
+panel_error	Ember dashboard did not start in this session.	Панель Ember не запустилась в этой сессии.
+welcome	Your creative studio, ready to build.	Ваша творческая студия готова к работе.
+welcome_body	Install Ember Video with local voice, editing and connected AI tools. Choose your language and destination. Internet access is required for dependencies.	Установите Ember Video с локальным голосом, монтажом и подключаемыми ИИ-инструментами. Выберите язык и папку. Для загрузки зависимостей нужен интернет.
+hardware	Choose your hardware	Выберите оборудование
+hardware_body	NVIDIA: CUDA engines. AMD, Intel and Generic: Vulkan image generation where supported, CPU voice fallback. CPU: no GPU required. Video animation and training may be unavailable without CUDA. Drivers are not installed automatically.	NVIDIA: движки CUDA. AMD, Intel и Generic: изображения через Vulkan при наличии поддержки, голос через CPU. CPU: видеокарта не нужна. Анимация и обучение могут быть недоступны без CUDA. Драйверы автоматически не устанавливаются.
+components	Choose what to install	Выберите компоненты
+components_body	Recommended installs the core and compatible public engines. Core only is suitable for external AI tools and editing. Large model downloads can take time and disk space.	Рекомендуемая установка включает ядро и совместимые публичные движки. Только ядро подходит для внешних ИИ и монтажа. Загрузка моделей требует времени и места.
+finish	Ready to install	Всё готово к установке
+finish_body	The wizard installs into your selected folder. Existing Ember installations can be repaired in place; runtime data is preserved. Start Ember Video will appear on the desktop and Start menu. No app launch occurs after installation.	Мастер установит программу в выбранную папку. Существующие установки Ember можно восстановить без удаления данных. Ярлык Start Ember Video появится на рабочем столе и в меню Пуск. Программа не запустится автоматически.
+back	Back	Назад
+next	Next	Далее
+install	Install	Установить
+browse	Browse…	Обзор…
+cancel	Cancel	Отмена
+path	Installation folder or parent directory	Папка установки или родительская папка
+full	Recommended components	Рекомендуемые компоненты
+core	Core only	Только ядро
+exists	Choose an unused installation folder or resume using its Setup.cmd.	Выберите новую папку или продолжите через её Setup.cmd.
+running	Installing dependencies. See the live setup window.	Установка зависимостей. Следите за окном установки.
+success	Installation finished. See the installation receipt for omitted engines. Start Ember Video from your desktop.	Установка завершена. Список пропущенных движков в отчёте установки. Запустите Start Ember Video с рабочего стола.
+failed	Installation did not finish. Run Setup.cmd in the selected folder to retry.	Установка не завершена. Для повтора запустите Setup.cmd в выбранной папке.
+cpu	CPU only	Только CPU
+generic	Generic / Vulkan	Универсальный / Vulkan
+amd	AMD Radeon / Vulkan	AMD Radeon / Vulkan
+intel	Intel / Vulkan	Intel / Vulkan
+nvidia	NVIDIA / CUDA	NVIDIA / CUDA
+installing_title	Installing Ember Video	Установка Ember Video
+installing_body	Installation is running. Some packages take time to download. Watch the current step and live activity below.	Установка выполняется. Загрузка некоторых пакетов занимает время. Текущий этап и журнал показаны ниже.
+elapsed	Elapsed:	Прошло:
+working	Installation in progress	Установка выполняется
+stage_extract	Extracting application files	Распаковка файлов программы
+stage_prepare	Preparing installation	Подготовка установки
+stage_python	Installing Python runtime	Установка Python
+stage_vc	Installing Visual C++ runtime	Установка Visual C++
+stage_git	Preparing Git and source engines	Подготовка Git и движков
+stage_dependencies	Installing dependencies	Установка зависимостей
+stage_core	Installing core application packages	Установка основных пакетов
+stage_shared_audio	Downloading audio engine dependencies	Загрузка зависимостей звуковых движков
+stage_voice_engines	Installing voice engines and models	Установка голосовых движков и моделей
+stage_dubbing	Installing dubbing and speech recognition	Установка дубляжа и распознавания речи
+stage_video	Installing animation engine	Установка движка анимации
+stage_image	Installing image generation engine	Установка движка изображений
+stage_shortcuts	Creating shortcuts	Создание ярлыков
+stage_done	Installation process completed	Процесс установки завершён
+stage_failed	Installation interrupted by an error	Установка прервана из-за ошибки
+complete_title	Installation complete	Установка завершена
+failed_title	Installation incomplete	Установка не завершена
+close	Close	Закрыть
+open_log	Open installation log	Открыть журнал установки
+log_missing	Installation log is not available.	Журнал установки недоступен.
+detecting	Detecting hardware and installed components…	Определение оборудования и компонентов…
+unknown_gpu	No GPU information available. CPU is the safe default.	Нет сведений о видеокарте. По умолчанию используется CPU.
+recommended_profile	Recommended profile	Рекомендуемый профиль
+driver_unchanged	Existing drivers are never changed.	Существующие драйверы не изменяются.
+reuse	Reuse	Использовать
+will_install	Install if required	Установить при необходимости
+not_required	Not required	Не требуется
+isolated_env	Ember Python packages remain isolated.	Пакеты Python Ember изолированы.
+stage_detect	Detecting hardware and existing dependencies	Определение оборудования и зависимостей
+last_output	Last output:	Последний вывод:
+quiet_warning	No new output for over two minutes. The process may still be downloading or building. The log shows the last observed operation; this is not yet a confirmed failure.	Нет нового вывода более двух минут. Возможно, продолжается загрузка или сборка. В журнале указана последняя операция; сбой ещё не подтверждён.
+stop_install	Stop installation	Остановить установку
+confirm_stop_install	Stop installation? Completed files and logs will be kept. A native prerequisite may need to finish first.	Остановить установку? Файлы и журналы сохранятся. Возможно, потребуется завершить текущий системный установщик.
+stopping_install	Stop requested. Waiting for the current operation to reach a safe stopping point. Logs are preserved.	Запрошена остановка. Ожидание безопасной точки остановки. Журналы сохраняются.
+stopped_title	Installation stopped	Установка остановлена
+stopped_body	Completed files and diagnostic logs have been preserved. Installation is incomplete.	Готовые файлы и журналы диагностики сохранены. Установка не завершена.
+
+repair_needed	Missing or partial — repair	Отсутствует или частично — восстановить
+previous_complete	Previously completed — reuse compatible files	Ранее завершено — использовать совместимые файлы
+unsupported_component	Unavailable for selected hardware	Недоступно для выбранного оборудования
+confirm_repair	Update or repair this existing Ember installation? Data and compatible dependencies will be kept.	Обновить или восстановить существующую установку Ember? Данные и совместимые зависимости сохранятся.
+component_audio	Voice engines and models	Голосовые движки и модели
+component_dubbing	Dubbing and speech recognition	Дубляж и распознавание речи
+component_image	Local image generation	Локальная генерация изображений
+component_video	Local video animation	Локальная анимация видео
+component_training	Voice training	Обучение голоса
+
+stage_bridge	Configuring private secure bridge	Настройка частного защищённого моста
+
+service_stop_error	Could not stop an existing Ember service. See tray-lifecycle.log; no unrelated processes were stopped.	Не удалось остановить существующую службу Ember. См. tray-lifecycle.log; посторонние процессы не остановлены.
+stage_voice_espeech	Installing ESpeech	Установка ESpeech
+stage_voice_qwen	Installing Qwen voice	Установка Qwen
+stage_voice_cosyvoice	Installing CosyVoice	Установка CosyVoice
+stage_voice_enhance	Installing voice enhancement	Установка улучшения голоса
+
+component_bridge	Secure bridge	Защищённый мост
+bridge_existing	Existing local configuration	Существующая локальная конфигурация
+bridge_available	Private configuration available	Частная конфигурация доступна
+bridge_missing	Not configured — local MCP remains available	Не настроен — локальный MCP доступен
+partial_title	Repair required	Установлено с неполными компонентами
+partial_body	Core installation finished, but some components or final setup actions need attention. Open the log, then repair this same installation without deleting data.	Ядро установлено, но некоторые компоненты или завершающие действия требуют внимания. Откройте журнал и восстановите эту же установку без удаления данных.
+
+local_destination_required	Choose a folder on a local fixed disk (for example C:\EmberVideo). The installer may be run from a network share, but the application cannot be installed there.	Выберите папку на локальном диске (например C:\EmberVideo). Установщик можно запустить из сетевой папки, но приложение устанавливается только на локальный диск.
+eta_unknown	Total ETA: not yet known	До завершения: пока неизвестно
+eta_previous	Approx. total remaining (previous run):	Примерно осталось (предыдущий запуск):
+eta_operation	Operation ETA:	До конца операции:
+current_operation	Current operation:	Текущая операция:
+quiet_short	No recent output; process may still be working.	Нет нового вывода; процесс может продолжаться.
+failure_stage	Last stage:	Последний этап:
+see_diagnostic_log	See installation log for exact error and repair details.	См. журнал для точной ошибки и восстановления.
