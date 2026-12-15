@@ -1,0 +1,43 @@
+[
+  {
+    "name": "cudart-sd-bin-win-cu12-x64.zip",
+    "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1025-8ee08e3/cudart-sd-bin-win-cu12-x64.zip",
+    "sha256": "fe20366827d357c00797eebb58244dddab7fd9a348d70090c3871004c320f38d",
+    "size": 563452046,
+    "kind": "runtime"
+  },
+  {
+    "name": "sd-master-8ee08e3-bin-win-cuda12-x64.zip",
+    "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1025-8ee08e3/sd-master-8ee08e3-bin-win-cuda12-x64.zip",
+    "sha256": "a3eb814653bdd58e0ea0a60e162cb4de5896e898be61a36bce40b4b53e9594bc",
+    "size": 350895009,
+    "kind": "runtime"
+  },
+  {
+    "name": "z_image_turbo-Q5_0.gguf",
+    "url": "https://huggingface.co/leejet/Z-Image-Turbo-GGUF/resolve/c61c0e422dc8b541b7548cf33a4ef8302b0f8085/z_image_turbo-Q5_0.gguf",
+    "sha256": "12b4a5c064cf8a0fa45d665c5b399d43effbcbeb37748d028d0d0d0fc34c2255",
+    "size": 4542547904,
+    "kind": "model",
+    "repo": "leejet/Z-Image-Turbo-GGUF",
+    "revision": "c61c0e422dc8b541b7548cf33a4ef8302b0f8085"
+  },
+  {
+    "name": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+    "url": "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+    "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
+    "size": 2497281120,
+    "kind": "model",
+    "repo": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+    "revision": "a06e946bb6b655725eafa393f4a9745d460374c9"
+  },
+  {
+    "name": "ae.safetensors",
+    "url": "https://huggingface.co/Comfy-Org/z_image_turbo/resolve/6fc90a3b1b653e935a0d175e260736de25b84df5/split_files/vae/ae.safetensors",
+    "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+    "size": 335304388,
+    "kind": "model",
+    "repo": "Comfy-Org/z_image_turbo",
+    "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5"
+  }
+]

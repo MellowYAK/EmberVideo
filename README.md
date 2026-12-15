@@ -1,3 +1,6 @@
+# Windows release candidate 0.3.440-rc1
+Use Setup.cmd for the full online Windows installation; see docs/WINDOWS_RELEASE_0440.md. Clean-machine installation not verified.
+
 # Ember Video
 
 A local audio and video production studio with a browser interface and an MCP gateway for ChatGPT. Create narration, manage voice profiles, edit scenes and captions, render videos, and connect publishing workflows. Ember Video is a standalone product; optional game integration uses HTTP APIs only.

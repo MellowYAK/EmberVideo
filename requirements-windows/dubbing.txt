@@ -1,0 +1,3 @@
+pip==25.0.1
+sherpa-onnx-core==1.12.40
+sherpa_onnx==1.12.40
