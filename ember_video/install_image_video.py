@@ -6,6 +6,10 @@ HOME=(ROOT/'.tools/voice').resolve().parent/'i2v'
 SOURCE='4b2d053057623ddd4d0a1d3e9cd28890e9ef487f'
 
 def main():
+    import json
+    profile_path=Path(__file__).resolve().parents[1]/'.tools/setup/compute.json'
+    if profile_path.exists() and json.loads(profile_path.read_text(encoding='utf-8-sig')).get('profile')!='cuda':
+        raise SystemExit('Local video engine requires NVIDIA CUDA; skipped for this profile')
     HOME.mkdir(parents=True,exist_ok=True);(HOME/'tmp').mkdir(exist_ok=True)
     env=os.environ.copy();env.update(TEMP=str(HOME/'tmp'),TMP=str(HOME/'tmp'),PIP_CACHE_DIR=str(HOME/'pip-cache'),HF_HOME=str(HOME/'cache'))
     source=HOME/'source';base=ROOT/'.tools/voice/venv/Scripts/python.exe';py=HOME/'venv/Scripts/python.exe'

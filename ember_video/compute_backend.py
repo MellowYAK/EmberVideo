@@ -10,4 +10,4 @@ def torch_device():
     return 'cuda' if profile()=='cuda' and torch.cuda.is_available() else 'cpu'
 def clear_cuda():
     import torch
-    if torch.cuda.is_available():torch.cuda.empty_cache()
+    if profile()=='cuda' and torch.cuda.is_available():torch.cuda.empty_cache()

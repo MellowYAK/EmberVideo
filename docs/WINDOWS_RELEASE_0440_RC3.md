@@ -21,3 +21,6 @@ The supplied clean-machine CPU installation log shows successful core, Torch, to
 
 ## RC5 Dicta source correction
 The supplied VM log confirms successful Python, core, Torch CPU, docopt, Perth 1.0.1 and voice package installation, followed by HTTP 404 for the Dicta model. Use the publisher versioned model-files-v1.0 GitHub release URL documented in the Phonikud comparison scripts. The model download has not been executed in this release build. Record the source URL in the current-operation checkpoint.
+
+## RC6 public distribution
+Personal voice and sound catalog entries and personal training history are excluded from the customer release. Original private data and backups remain separate. Non-NVIDIA profiles use CPU Torch constraints in nested installers and disable CUDA visibility during provisioning. Optional overlay/dubbing failures are reported as omissions rather than preventing non-CUDA core installation. Local video and training remain CUDA-only. No installation or runtime test performed.

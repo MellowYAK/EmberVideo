@@ -98,7 +98,7 @@ def pip(py,*args,limit=7200):
     run(py,'-m','pip','--disable-pip-version-check','--no-input','--timeout','60','--retries','3','--log',STATE/'pip-detail.log','install','--progress-bar','off',*args,limit=limit)
     packages()
 def locks(py,name,skip=()):
-    excluded=set(skip)|{'pip','pytest','pytest-asyncio'}
+    excluded=set(skip)|{'pip','pytest','pytest-asyncio','torch','torchaudio','torchvision'}
     lines=[s for s in (LOCKS/(name+'.txt')).read_text(encoding='utf-8-sig').splitlines() if s.strip() and not s.lstrip().startswith('#') and s.split('==')[0].lower().replace('_','-') not in excluded]
     # docopt is a tiny legacy source-only distribution. Avoid its extra isolated
     # build environment by installing known build tools into the Ember venv first.
@@ -198,7 +198,7 @@ def image(compute):
             if f.is_file():shutil.copy2(f,binary_dir/f.name)
     (runtime/'installed.json').write_text(json.dumps({'executable':str(exe),'release':'master-1025-8ee08e3','backend':'cuda' if compute=='cuda' else 'vulkan','validated':False},indent=2),encoding='utf-8')
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--components',default='all');p.add_argument('--compute',choices=['cuda','amd','intel','generic','cpu'],default='cuda');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--components',default='all');p.add_argument('--compute',choices=['cuda','amd','intel','generic','cpu'],default='cpu');a=p.parse_args()
     selected=set(OPTIONS if a.components=='all' else [] if a.components=='core' else a.components.split(','))
     if not selected<=set(OPTIONS):p.error('Unknown components')
     if 'training' in selected:selected.add('audio')
@@ -214,6 +214,15 @@ def main():
     for key,path in {'PIP_CACHE_DIR':TOOLS/'cache/pip','HF_HOME':MODELS,'TORCH_HOME':TOOLS/'cache/torch','XDG_CACHE_HOME':TOOLS/'cache','TEMP':TOOLS/'tmp','TMP':TOOLS/'tmp','EMBER_VOICE_HOME':VOICE,'EMBER_VIDEO_HOME':TOOLS/'ember-video'}.items():
         path.mkdir(parents=True,exist_ok=True);os.environ[key]=str(path)
     os.environ['PYTHONUTF8']='1'
+    if a.compute!='cuda':
+        # Inherit constraints in every nested pip invocation, including overlay installers.
+        constraints=TOOLS/'setup'/'non-cuda-constraints.txt'
+        constraints.write_text('torch==2.6.0+cpu\ntorchaudio==2.6.0+cpu\ntorchvision==0.21.0+cpu\n',encoding='utf-8')
+        os.environ['PIP_CONSTRAINT']=str(constraints)
+        os.environ['PIP_EXTRA_INDEX_URL']='https://download.pytorch.org/whl/cpu'
+        os.environ['CUDA_VISIBLE_DEVICES']='-1'
+        os.environ['HIP_VISIBLE_DEVICES']='-1'
+
     state=TOOLS/'setup';state.mkdir(exist_ok=True);receipt=state/'online-install.json';completed=[]
     (state/'compute.json').write_text(json.dumps({'profile':a.compute,'voice_backend':'cuda' if a.compute=='cuda' else 'cpu','image_backend':'cuda' if a.compute=='cuda' else ('vulkan' if a.compute in ('amd','intel','generic') else 'external'),'unsupported':omitted},indent=2),encoding='utf-8')
     def step(name,fn):
@@ -239,8 +248,18 @@ def main():
     step('core',core)
     if selected&{'audio','dubbing','video'}:
         py=step('shared-audio',lambda:base_audio(a.compute=='cuda'))
-        if 'audio' in selected:step('voice-engines',lambda:voice_engines(py))
-        if 'dubbing' in selected:step('dubbing',lambda:dubbing(py))
+        if 'audio' in selected:
+            try:step('voice-engines',lambda:voice_engines(py))
+            except Exception as exc:
+                if a.compute=='cuda' or isinstance(exc,InterruptedError):raise
+                omitted['voice-engines']='Optional voice overlay provisioning incomplete: '+str(exc)
+                print(omitted['voice-engines'],flush=True)
+        if 'dubbing' in selected:
+            try:step('dubbing',lambda:dubbing(py))
+            except Exception as exc:
+                if a.compute=='cuda' or isinstance(exc,InterruptedError):raise
+                omitted['dubbing']=str(exc);selected.remove('dubbing')
+                print('Dubbing unavailable: '+str(exc),flush=True)
         if 'video' in selected:step('video',lambda:run(py,ROOT/'ember_video/install_image_video.py'))
     if 'image' in selected:
         try:step('image',lambda:image(a.compute))

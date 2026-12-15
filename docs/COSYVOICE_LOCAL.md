@@ -65,7 +65,6 @@ encoding after an interruption. Dataset clips are immutable during a queued run.
 ## Dataset and verification limits
 
 The personal combined session retains 18 original recordings and their supplied
-transcripts, including MICHAEL V2, subsequent MIKERU recordings and today's
 expressive speech/reactions. 474 clips are included; 24 mismatched clips remain
 excluded and preserved for review. Five short reaction recordings use supplied
 transcripts with approximate compatible native-event mappings; precise event

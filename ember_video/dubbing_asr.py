@@ -21,7 +21,8 @@ def model(name,home,check,report):
     import ctranslate2
     from faster_whisper import WhisperModel
     from scripts.local_gpu_slot import acquire,release
-    device='cuda' if ctranslate2.get_cuda_device_count() else 'cpu'
+    from ember_video.compute_backend import profile
+    device='cuda' if profile()=='cuda' and ctranslate2.get_cuda_device_count() else 'cpu'
     lease=None;loaded=None
     try:
         if device=='cuda':lease=acquire(timeout=1800,check=check)
