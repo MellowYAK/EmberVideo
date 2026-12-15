@@ -125,7 +125,7 @@ def locks(py,name,skip=()):
     # Whisper's legacy source build must not depend on the newest isolated setuptools.
     whisper=[line for line in lines if line.strip().lower()=='openai-whisper==20231117']
     if whisper:
-        pip(py,'--ignore-installed','setuptools==69.5.1','wheel==0.45.1',limit=900)
+        pip(py,'setuptools==80.9.0','wheel==0.45.1',limit=900)
         pip(py,'--no-deps','--no-build-isolation',*whisper,limit=900)
         lines=[line for line in lines if line not in whisper]
     file=TOOLS/'setup'/('requirements-'+name+'.txt')
@@ -288,6 +288,7 @@ def main():
                     omitted['voice-'+name]=str(exc)
                     print('Optional engine '+name+' incomplete: '+str(exc),flush=True)
             if all_voice_ok:completed.append('voice-engines')
+            else:selected.discard('audio')
         if 'dubbing' in selected:
             try:step('dubbing',lambda:dubbing(py))
             except Exception as exc:
