@@ -92,7 +92,7 @@ class Setup:Form {
    string dir;try{dir=Destination();}catch{dir=folder;}
    string[] ids={"audio","dubbing","image","video","training"};
    string[] stages={"voice-engines","dubbing","image","video","training"};
-   string[] markers={@".tools\voice\venv\Scripts\python.exe",@".tools\voice\dubbing-venv\Scripts\python.exe",@".tools\t2i\installed.json",@".tools\ember-video\image-video-settings.json",@".tools\voice\training"};
+   string[] markers={@".tools\voice\venv\Scripts\python.exe",@".tools\voice\dubbing-venv\Scripts\python.exe",@".tools\t2i\installed.json",@".tools\i2v\installed.json",@".tools\voice\training"};
    content.Controls.Add(new Label{Top=0,Width=520,Height=25,Text=L("core")+" — "+Receipt(dir,"core",@".venv\Scripts\python.exe")});
    for(int i=0;i<ids.Length;i++){
     string id=ids[i];bool supported=(id!="video"&&id!="training"||compute=="cuda")&&(id!="image"||compute!="cpu");
