@@ -1,0 +1,8 @@
+[
+  {
+    "name": "sd-master-8ee08e3-bin-win-vulkan-x64.zip",
+    "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1025-8ee08e3/sd-master-8ee08e3-bin-win-vulkan-x64.zip",
+    "sha256": "3b1903092271e5f46cd9b4316f942546eefe37bcdeb97812a14007750a68e7c3",
+    "kind": "runtime"
+  }
+]

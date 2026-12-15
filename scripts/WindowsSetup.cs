@@ -31,10 +31,10 @@ class Setup:Form {
   if(page==0){content.Controls.Add(new Label{Text=L("path"),Top=8,Width=510});path=new TextBox{Left=0,Top=38,Width=370,Text=folder};content.Controls.Add(path);var b=new Button{Text=L("browse"),Left=380,Top=35,Width=130,Height=32};b.Click+=delegate{using(var f=new FolderBrowserDialog()){f.SelectedPath=folder;if(f.ShowDialog()==DialogResult.OK)path.Text=f.SelectedPath;}};content.Controls.Add(b);}
   if(page==1){string[] ids={"cuda","amd","intel","generic","cpu"};string[] labels={"nvidia","amd","intel","generic","cpu"};for(int i=0;i<ids.Length;i++){string value=ids[i];var b=new RadioButton{Text=L(labels[i]),Left=3,Top=i*35,Width=510,Checked=compute==value};b.CheckedChanged+=delegate{if(b.Checked)compute=value;};content.Controls.Add(b);}}
   if(page==2){var a=new RadioButton{Text=L("full"),Width=510,Top=5,Checked=full};var b=new RadioButton{Text=L("core"),Width=510,Top=45,Checked=!full};a.CheckedChanged+=delegate{if(a.Checked)full=true;};b.CheckedChanged+=delegate{if(b.Checked)full=false;};content.Controls.AddRange(new Control[]{a,b});}
-  if(page==3){content.Controls.Add(new Label{Text=Path.Combine(folder,"EmberVideo-0.3.440-rc2")+"\n\n"+compute.ToUpperInvariant()+"  •  "+L(full?"full":"core"),Width=510,Height=150,Font=new Font("Segoe UI",12)});}
+  if(page==3){content.Controls.Add(new Label{Text=Path.Combine(folder,"EmberVideo-0.3.440-rc3")+"\n\n"+compute.ToUpperInvariant()+"  •  "+L(full?"full":"core"),Width=510,Height=150,Font=new Font("Segoe UI",12)});}
  }
  async void Install(){
-  string dir;try{dir=Path.GetFullPath(Path.Combine(folder,"EmberVideo-0.3.440-rc2"));if(Directory.Exists(dir)&&Directory.GetFileSystemEntries(dir).Length!=0){MessageBox.Show(L("exists"));return;}}catch(Exception e){MessageBox.Show(e.Message);return;}
+  string dir;try{dir=Path.GetFullPath(Path.Combine(folder,"EmberVideo-0.3.440-rc3"));if(Directory.Exists(dir)&&Directory.GetFileSystemEntries(dir).Length!=0){MessageBox.Show(L("exists"));return;}}catch(Exception e){MessageBox.Show(e.Message);return;}
   busy=true;back.Enabled=next.Enabled=cancel.Enabled=languages.Enabled=false;body.Text=L("running");
   try{result=await Task.Run(()=>ExtractAndInstall(dir));body.Text=L(result==0?"success":"failed");}
   catch(Exception e){result=1;body.Text=L("failed");MessageBox.Show(e.Message);}

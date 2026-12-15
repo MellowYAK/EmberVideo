@@ -1,0 +1,5 @@
+# Ember Video 0.3.440-rc3
+
+RC2 installer and tray features are retained. The Vulkan Windows x64 archive for AMD, Intel and generic GPU profiles is now pinned to the same upstream release as the CUDA runtime, master-1025-8ee08e3. The URL and SHA-256 were obtained from the official GitHub release expanded-assets HTML on 2026-12-15. The installer downloads directly and verifies the publisher-provided SHA-256 before extracting. No GitHub release API request is needed. The optional-engine omission behavior remains if the actual download fails.
+
+The source manifest is requirements-windows/vulkan-image-manifest.json. This release does not include downloaded runtime binaries or model weights. Drivers remain user-managed. Native ROCm/XPU voice acceleration and non-CUDA LTX/training are not implemented. No installation, inference or runtime test was performed. The original E: installation is unchanged. See WINDOWS_RELEASE_0440_RC2.md for all other features.

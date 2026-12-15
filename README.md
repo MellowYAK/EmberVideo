@@ -1,3 +1,6 @@
+# Windows 0.3.440-rc3
+Pinned Vulkan runtime URL and publisher SHA-256; no release API dependency. See docs/WINDOWS_RELEASE_0440_RC3.md.
+
 # Windows 0.3.440-rc2
 New bilingual installer, hardware profiles and notification-area lifecycle. See docs/WINDOWS_RELEASE_0440_RC2.md.
 

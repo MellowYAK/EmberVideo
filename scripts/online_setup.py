@@ -69,21 +69,10 @@ def dubbing(py):
     run(py,ROOT/'scripts/install_hebrew_asr.py');run(py,ROOT/'scripts/install_hebrew_asr.py','--full')
     run(py,ROOT/'scripts/install_dubbing.py')
 def vulkan_release():
-    # Keep the same upstream revision as the CUDA package, not arbitrary latest code.
+    # Publisher digest obtained from GitHub expanded-assets for master-1025-8ee08e3.
+    # No release API or mutable latest selection is needed during installation.
     local=LOCKS/'vulkan-image-manifest.json'
-    if local.is_file():return json.loads(local.read_text(encoding='utf-8-sig'))
-    tag='master-1025-8ee08e3'
-    api='https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/tags/'+tag
-    request=urllib.request.Request(api,headers={'User-Agent':'EmberVideo-Setup','Accept':'application/vnd.github+json'})
-    with urllib.request.urlopen(request,timeout=60) as stream: release=json.load(stream)
-    assets=[a for a in release.get('assets',[]) if 'vulkan' in a.get('name','').lower() and 'win' in a['name'].lower() and 'x64' in a['name'].lower() and a['name'].endswith('.zip')]
-    if not assets: raise RuntimeError('Pinned upstream release has no Windows Vulkan x64 runtime; use core/audio or CUDA profile')
-    result=[]
-    for a in assets:
-        digest=a.get('digest') or ''
-        if not digest.startswith('sha256:') or len(digest)!=71:raise RuntimeError('Vulkan release checksum unavailable: '+a['name'])
-        result.append({'kind':'runtime','name':a['name'],'url':a['browser_download_url'],'sha256':digest[7:]})
-    return result
+    return json.loads(local.read_text(encoding='utf-8-sig'))
 
 def image(compute):
     runtime=TOOLS/'t2i';runtime.mkdir(parents=True,exist_ok=True)
