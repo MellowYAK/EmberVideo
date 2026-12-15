@@ -55,6 +55,38 @@ def owned_children(name,parent):
             except psutil.NoSuchProcess:pass
     return [p for p in children if p.pid not in protected]
 
+def shutdown_owned():
+    """Explicit tray exit. Only service receipts belonging to this installation."""
+    errors=[]
+    for name in ('video_relay','video_gateway','text_image_service','voice_service','video_panel'):
+        try:
+            p=process(name)
+            if p is None:continue
+            expected=command(name)
+            actual=p.cmdline()
+            if len(actual)<2 or any(os.path.normcase(os.path.realpath(x))!=os.path.normcase(os.path.realpath(y)) for x,y in zip(actual[:2],expected[:2])):
+                raise ValueError('service ownership mismatch: '+name)
+            children=owned_children(name,p)
+            for child in reversed(children):
+                try:child.terminate()
+                except psutil.NoSuchProcess:pass
+            try:p.terminate()
+            except psutil.NoSuchProcess:pass
+            _,alive=psutil.wait_procs(children+[p],timeout=5)
+            for child in alive:
+                try:child.kill()
+                except psutil.NoSuchProcess:pass
+            _,alive=psutil.wait_procs(alive,timeout=5)
+            if alive:raise ValueError('service still running: '+name)
+        except (OSError,ValueError,psutil.Error) as exc:errors.append(str(exc))
+    try:
+        from ember_video.config import HOME
+        from ember_video.voice_job_io import write_json
+        write_json(HOME/'image-video-settings.json',dict(enabled=False))
+    except Exception as exc:errors.append(str(exc))
+    if errors:raise RuntimeError('; '.join(errors))
+    return status()
+
 def control(name,action):
     if name=='image_video_service' and action in ('start','stop'):
         from ember_video.config import HOME
