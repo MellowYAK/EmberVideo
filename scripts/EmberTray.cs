@@ -47,7 +47,7 @@ class EmberTray : ApplicationContext {
   try{
    Extended limit=new Extended();limit.basic.flags=0x2000;
    if(!SetInformationJobObject(job,9,ref limit,(uint)Marshal.SizeOf(typeof(Extended))))throw new System.ComponentModel.Win32Exception();
-   StopExisting(false);
+   if(Directory.Exists(Path.Combine(root,".tools","services"))&&Directory.GetFiles(Path.Combine(root,".tools","services"),"video_*.json").Length>0)StopExisting(false);
    StartPanel();
   }catch{CloseHandle(job);job=IntPtr.Zero;throw;}
   tray=new NotifyIcon();tray.Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);tray.Text="Ember Video";tray.Visible=true;
