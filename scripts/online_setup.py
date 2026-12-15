@@ -1,5 +1,5 @@
 """Online Windows installer; provisions dependencies, never starts Ember."""
-import argparse,hashlib,json,os,shutil,subprocess,sys,urllib.request,venv,zipfile
+import argparse,hashlib,json,os,shutil,subprocess,sys,urllib.request,venv,zipfile,time,threading,queue,datetime,importlib.metadata,traceback,re
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 TOOLS=ROOT/'.tools'
@@ -7,17 +7,106 @@ VOICE=TOOLS/'voice'
 MODELS=VOICE/'models'
 LOCKS=ROOT/'requirements-windows'
 OPTIONS=('audio','dubbing','image','video','training')
-def run(*args):
-    print('>', ' '.join(map(str,args)),flush=True)
-    subprocess.run([str(x) for x in args],cwd=ROOT,check=True)
+STATE=TOOLS/'setup'
+CURRENT_STAGE='initializing'
+CANCEL=STATE/'cancel.request'
+def utc():return datetime.datetime.now(datetime.timezone.utc).isoformat()
+def atomic(path,data):
+    path.parent.mkdir(parents=True,exist_ok=True)
+    tmp=path.with_name(path.name+'.tmp')
+    with tmp.open('w',encoding='utf-8') as f:
+        json.dump(data,f,indent=2,ensure_ascii=False);f.flush();os.fsync(f.fileno())
+    os.replace(tmp,path)
+def event(kind,**data):
+    STATE.mkdir(parents=True,exist_ok=True)
+    with (STATE/'install-events.jsonl').open('a',encoding='utf-8') as f:
+        f.write(json.dumps(dict(timestamp=utc(),stage=CURRENT_STAGE,event=kind,**data),ensure_ascii=False)+'\n');f.flush();os.fsync(f.fileno())
+def checkpoint(status,**data):
+    atomic(STATE/'current-operation.json',dict(timestamp=utc(),stage=CURRENT_STAGE,status=status,**data))
+def packages():
+    result={}
+    for folder in [ROOT/'.venv']+list(VOICE.glob('*venv')):
+        site=folder/'Lib/site-packages'
+        if not site.exists():continue
+        result[str(folder.relative_to(ROOT))]=sorted([{'name':d.metadata.get('Name','unknown'),'version':d.version} for d in importlib.metadata.distributions(path=[str(site)])],key=lambda x:x['name'].lower())
+    atomic(STATE/'installed-packages.json',dict(timestamp=utc(),note='Distribution metadata observed; not an inference or import test',environments=result))
+def check_cancel():
+    if CANCEL.exists():raise InterruptedError('Installation stop requested by user')
+def run(*args,limit=7200):
+    check_cancel()
+    args=[str(x) for x in args]
+    # Commands are local installer operations. Never persist credentials in URLs.
+    display=re.sub(r'(https?://)[^/\s@]+@',r'\1[redacted]@',subprocess.list2cmdline(args))
+    print('> '+display,flush=True);event('command_started',command=display,timeout_seconds=limit)
+    checkpoint('running',command=display,last_output=None)
+    start=last=time.monotonic();last_message=None;last_notice=0
+    proc=subprocess.Popen(args,cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',bufsize=1)
+    lines=queue.Queue()
+    def reader():
+        try:
+            for line in proc.stdout:lines.put(line.rstrip('\r\n'))
+        finally:lines.put(None)
+    threading.Thread(target=reader,daemon=True).start()
+    try:
+        while True:
+            check_cancel()
+            now=time.monotonic()
+            if now-start>limit:raise TimeoutError('Command exceeded '+str(limit)+' seconds: '+display)
+            try:line=lines.get(timeout=1)
+            except queue.Empty:
+                if now-last>=60 and now-last_notice>=30:
+                    last_notice=now;quiet=int(now-last)
+                    print('EMBER_WAIT: '+str(quiet)+'s without child output; process has not exited. Last: '+str(last_message or '(none)'),flush=True)
+                    checkpoint('waiting_for_output',command=display,seconds_without_output=quiet,last_output=last_message,pid=proc.pid)
+                    event('waiting_for_output',seconds=quiet,command=display,last_output=last_message)
+                continue
+            if line is None:
+                if proc.poll() is not None:break
+                while proc.poll() is None:
+                    check_cancel()
+                    if time.monotonic()-start>limit:raise TimeoutError('Command exceeded time limit: '+display)
+                    time.sleep(1)
+                break
+            print(line,flush=True)
+            if line.strip():
+                last=time.monotonic();last_message=line[-2000:]
+                checkpoint('running',command=display,last_output=last_message,pid=proc.pid)
+        if proc.returncode!=0:raise subprocess.CalledProcessError(proc.returncode,args)
+        event('command_completed',command=display,exit_code=proc.returncode,seconds=round(time.monotonic()-start,1))
+        checkpoint('completed',command=display,exit_code=proc.returncode)
+    except BaseException as exc:
+        if proc.poll() is None:
+            # Only the subprocess started here, and its descendants, are targeted.
+            subprocess.run(['taskkill','/PID',str(proc.pid),'/T','/F'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=False)
+            try:proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:proc.kill();proc.wait()
+        event('command_failed',command=display,error_type=type(exc).__name__,error=str(exc),exit_code=proc.returncode,last_output=last_message)
+        checkpoint('interrupted' if isinstance(exc,InterruptedError) else 'failed',command=display,error=str(exc),last_output=last_message,exit_code=proc.returncode)
+        try:packages()
+        except Exception as e:print('Package inventory unavailable: '+str(e),flush=True)
+        raise
 def env(folder):
     exe=folder/'Scripts/python.exe'
-    if not exe.is_file():venv.EnvBuilder(with_pip=True).create(folder)
+    check_cancel()
+    if not exe.is_file():
+        event('venv_creation_started',path=str(folder));checkpoint('creating_environment',path=str(folder))
+        venv.EnvBuilder(with_pip=True).create(folder)
+        event('venv_created',path=str(folder))
+    else:event('venv_reused',path=str(folder))
     return exe
-def pip(py,*args):run(py,'-m','pip','--disable-pip-version-check','install',*args)
+def pip(py,*args,limit=7200):
+    run(py,'-m','pip','--disable-pip-version-check','--no-input','--timeout','60','--retries','3','--log',STATE/'pip-detail.log','install','--progress-bar','off',*args,limit=limit)
+    packages()
 def locks(py,name,skip=()):
     excluded=set(skip)|{'pip','pytest','pytest-asyncio'}
     lines=[s for s in (LOCKS/(name+'.txt')).read_text(encoding='utf-8-sig').splitlines() if s.strip() and not s.lstrip().startswith('#') and s.split('==')[0].lower().replace('_','-') not in excluded]
+    # docopt is a tiny legacy source-only distribution. Avoid its extra isolated
+    # build environment by installing known build tools into the Ember venv first.
+    if any(re.match(r'^docopt==0[.]6[.]2$',line.strip(),re.I) for line in lines):
+        print('Preparing local build tools for docopt 0.6.2',flush=True)
+        pip(py,'setuptools==75.8.0','wheel==0.45.1',limit=900)
+        pip(py,'--no-deps','--no-build-isolation','docopt==0.6.2',limit=900)
+        lines=[line for line in lines if not re.match(r'^docopt==0[.]6[.]2$',line.strip(),re.I)]
     file=TOOLS/'setup'/('requirements-'+name+'.txt')
     file.write_text('\n'.join(lines)+'\n',encoding='utf-8')
     if lines:pip(py,'--no-deps','-r',file)
@@ -27,11 +116,24 @@ def fetch(url,dest,digest=None):
     dest.parent.mkdir(parents=True,exist_ok=True)
     def sha(p):
         with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
-    if dest.is_file() and (not digest or sha(dest)==digest):return dest
+    if dest.is_file() and (not digest or sha(dest)==digest):
+        event('download_reused',file=str(dest),bytes=dest.stat().st_size);return dest
     tmp=dest.with_name(dest.name+'.part')
-    with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'EmberVideo-Setup'}),timeout=120) as src,tmp.open('wb') as out:shutil.copyfileobj(src,out,1024*1024)
+    check_cancel();event('download_started',file=str(dest),url=url)
+    checkpoint('downloading',file=str(dest),bytes=0)
+    with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'EmberVideo-Setup'}),timeout=120) as src,tmp.open('wb') as out:
+        total=src.headers.get('Content-Length');done=0;last=time.monotonic()
+        while True:
+            check_cancel();chunk=src.read(1024*1024)
+            if not chunk:break
+            out.write(chunk);done+=len(chunk)
+            if time.monotonic()-last>=5:
+                print('Downloading '+dest.name+': '+str(done)+' / '+str(total or 'unknown')+' bytes',flush=True)
+                checkpoint('downloading',file=str(dest),bytes=done,total=total);last=time.monotonic()
+        out.flush();os.fsync(out.fileno())
+    event('download_received',file=str(dest),bytes=done,total=total)
     if digest and sha(tmp)!=digest:raise RuntimeError('Hash mismatch: '+dest.name)
-    os.replace(tmp,dest);return dest
+    os.replace(tmp,dest);event('download_completed',file=str(dest),bytes=done,hash_verified=bool(digest));return dest
 def snapshot(py,repo,revision=None,dest=None,cache=None,patterns=None):
     opts={'repo_id':repo}
     if revision:opts['revision']=revision
@@ -115,11 +217,25 @@ def main():
     state=TOOLS/'setup';state.mkdir(exist_ok=True);receipt=state/'online-install.json';completed=[]
     (state/'compute.json').write_text(json.dumps({'profile':a.compute,'voice_backend':'cuda' if a.compute=='cuda' else 'cpu','image_backend':'cuda' if a.compute=='cuda' else ('vulkan' if a.compute in ('amd','intel','generic') else 'external'),'unsupported':omitted},indent=2),encoding='utf-8')
     def step(name,fn):
+        global CURRENT_STAGE
+        CURRENT_STAGE=name
+        check_cancel()
         print('\n=== '+name+' ===',flush=True)
+        event('stage_started')
+        atomic(receipt,{'status':'installing','current_stage':name,'completed':completed,'requested':requested,'compute':a.compute,'unsupported':omitted,'timestamp':utc(),'verified':False})
+        checkpoint('running')
         try:r=fn()
-        except Exception as e:
-            receipt.write_text(json.dumps({'status':'failed','completed':completed,'failed':name,'error':str(e),'verified':False},indent=2),encoding='utf-8');raise
-        completed.append(name);return r
+        except BaseException as e:
+            status='interrupted' if isinstance(e,(InterruptedError,KeyboardInterrupt)) else 'failed'
+            event('stage_failed',error_type=type(e).__name__,error=str(e),traceback=traceback.format_exc())
+            atomic(receipt,{'status':status,'completed':completed,'failed':name,'error':str(e),'error_type':type(e).__name__,'requested':requested,'compute':a.compute,'timestamp':utc(),'verified':False})
+            try:packages()
+            except Exception as err:print('Package inventory unavailable: '+str(err),flush=True)
+            raise
+        completed.append(name)
+        event('stage_completed')
+        atomic(receipt,{'status':'installing','current_stage':None,'completed':completed,'requested':requested,'compute':a.compute,'unsupported':omitted,'timestamp':utc(),'verified':False})
+        packages();return r
     step('core',core)
     if selected&{'audio','dubbing','video'}:
         py=step('shared-audio',lambda:base_audio(a.compute=='cuda'))
@@ -129,10 +245,12 @@ def main():
     if 'image' in selected:
         try:step('image',lambda:image(a.compute))
         except Exception as exc:
-            if a.compute=='cuda':raise
+            if a.compute=='cuda' or isinstance(exc,InterruptedError):raise
             omitted['image']='Vulkan runtime unavailable: '+str(exc)
             selected.remove('image')
             print(omitted['image'],flush=True)
-    receipt.write_text(json.dumps({'status':'installed_with_omissions' if omitted else 'installed','requested':requested,'components':sorted(selected),'unsupported':omitted,'compute':a.compute,'completed':completed,'verified':False},indent=2),encoding='utf-8')
+    atomic(receipt,{'status':'installed_with_omissions' if omitted else 'installed','requested':requested,'components':sorted(selected),'unsupported':omitted,'compute':a.compute,'completed':completed,'timestamp':utc(),'verified':False})
+    event('provisioning_completed',completed=completed,omitted=omitted)
+    checkpoint('completed');packages()
     print('Installation actions completed. Ember was not started.',flush=True)
 if __name__=='__main__':main()

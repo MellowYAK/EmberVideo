@@ -60,3 +60,10 @@ will_install	Install if required	Установить при необходим�
 not_required	Not required	Не требуется
 isolated_env	Ember Python packages remain isolated.	Пакеты Python Ember изолированы.
 stage_detect	Detecting hardware and existing dependencies	Определение оборудования и зависимостей
+last_output	Last output:	Последний вывод:
+quiet_warning	No new output for over two minutes. The process may still be downloading or building. The log shows the last observed operation; this is not yet a confirmed failure.	Нет нового вывода более двух минут. Возможно, продолжается загрузка или сборка. В журнале указана последняя операция; сбой ещё не подтверждён.
+stop_install	Stop installation	Остановить установку
+confirm_stop_install	Stop installation? Completed files and logs will be kept. A native prerequisite may need to finish first.	Остановить установку? Файлы и журналы сохранятся. Возможно, потребуется завершить текущий системный установщик.
+stopping_install	Stop requested. Waiting for the current operation to reach a safe stopping point. Logs are preserved.	Запрошена остановка. Ожидание безопасной точки остановки. Журналы сохраняются.
+stopped_title	Installation stopped	Установка остановлена
+stopped_body	Completed files and diagnostic logs have been preserved. Installation is incomplete.	Готовые файлы и журналы диагностики сохранены. Установка не завершена.

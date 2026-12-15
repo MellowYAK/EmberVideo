@@ -1,7 +1,8 @@
 param(
  [ValidateSet('all','core','audio','dubbing','image','video','training')][string]$Components='all',
  [ValidateSet('auto','cuda','amd','intel','generic','cpu')][string]$Compute='auto',
- [ValidateSet('en','ru')][string]$Language='en'
+ [ValidateSet('en','ru')][string]$Language='en',
+ [switch]$Resume
 )
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
@@ -9,8 +10,34 @@ $ProgressPreference='SilentlyContinue'
 $OutputEncoding=[Console]::OutputEncoding
 $env:PYTHONUTF8='1'
 $env:PYTHONUNBUFFERED='1'
-function Stage([string]$Key){Write-Output ('EMBER_STAGE:'+ $Key)}
+function Stage([string]$Key){
+ $state=Join-Path $PSScriptRoot '.tools/setup'
+ New-Item -ItemType Directory -Force -Path $state|Out-Null
+ if(Test-Path -LiteralPath (Join-Path $state 'cancel.request')){throw 'Installation stop requested by user'}
+ Write-Output ('EMBER_STAGE:'+ $Key)
+ $line=(Get-Date -Format o)+' '+$Key+[Environment]::NewLine
+ $f=[IO.File]::Open((Join-Path $state 'setup-stages.log'),[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
+ try{$bytes=[Text.Encoding]::UTF8.GetBytes($line);$f.Write($bytes,0,$bytes.Length);$f.Flush($true)}finally{$f.Dispose()}
+}
 Set-Location -LiteralPath $PSScriptRoot
+$journalDir=Join-Path $PSScriptRoot '.tools/setup'
+New-Item -ItemType Directory -Force -Path $journalDir|Out-Null
+if($Resume){
+ $previous=Join-Path $journalDir 'attempt-options.json'
+ if(Test-Path -LiteralPath $previous){
+  $saved=Get-Content -LiteralPath $previous -Raw|ConvertFrom-Json
+  if(-not $PSBoundParameters.ContainsKey('Components')){$Components=$saved.components}
+  if(-not $PSBoundParameters.ContainsKey('Compute')){$Compute=$saved.compute}
+  if(-not $PSBoundParameters.ContainsKey('Language')){$Language=$saved.language}
+ }
+ $cancelMarker=Join-Path $journalDir 'cancel.request'
+ if(Test-Path -LiteralPath $cancelMarker){Remove-Item -LiteralPath $cancelMarker}
+}
+@{components=$Components;compute=$Compute;language=$Language}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $journalDir 'attempt-options.json') -Encoding UTF8
+# Source-only retry also gets its own console transcript; the EXE separately captures output.
+$transcript=Join-Path $journalDir ('setup-console-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff')+'.log')
+try{Start-Transcript -Path $transcript -ErrorAction Stop|Out-Null}catch{Write-Output ('Transcript unavailable: '+$_.Exception.Message)}
+
 $tools=Join-Path $PSScriptRoot '.tools'
 $downloads=Join-Path $tools 'downloads'
 $pythonHome=Join-Path $tools 'python312'
@@ -28,7 +55,7 @@ Write-Output ('Selected hardware profile: '+$Compute+'; graphics drivers unchang
 if($inventory.python.status -eq 'reuse'){$python=$inventory.python.path;Write-Output ('Reusing Python '+$inventory.python.version+' at '+$python)}
 
 function Fetch-Signed([string]$Url,[string]$Path,[string]$Publisher){
- if(-not (Test-Path -LiteralPath $Path)){Write-Output ('Downloading '+[IO.Path]::GetFileName($Path));Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile "$Path.part";Move-Item -LiteralPath "$Path.part" -Destination $Path -Force}
+ if(-not (Test-Path -LiteralPath $Path)){Write-Output ('Downloading '+[IO.Path]::GetFileName($Path));Invoke-WebRequest -UseBasicParsing -TimeoutSec 300 -Uri $Url -OutFile "$Path.part";Move-Item -LiteralPath "$Path.part" -Destination $Path -Force}
  Write-Output ('Checking publisher signature: '+[IO.Path]::GetFileName($Path))
  $sig=Get-AuthenticodeSignature -LiteralPath $Path
  if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch $Publisher){throw "Invalid installer signature: $Path"}
@@ -44,6 +71,7 @@ if($inventory.python.status -ne 'reuse'){
 $resolvedPython=Get-EmberPython $python
 if($resolvedPython.status -ne 'reuse'){throw 'Compatible Python 3.12 x64 with venv and ensurepip is required'}
 $python=$resolvedPython.path
+Write-Output ('COMPLETED Python '+$resolvedPython.version)
 Stage 'stage_vc'
 if($inventory.vc.status -eq 'reuse'){Write-Output ('Reusing Visual C++ '+$inventory.vc.version)}else{
 $vc=Join-Path $downloads 'vc_redist.x64.exe'
@@ -51,6 +79,7 @@ Fetch-Signed 'https://aka.ms/vc14/vc_redist.x64.exe' $vc 'Microsoft Corporation'
 $p=Start-Process -FilePath $vc -ArgumentList '/install /quiet /norestart' -Wait -PassThru
 if($p.ExitCode -notin @(0,1638,3010)){throw "VC++ runtime installation failed: $($p.ExitCode)"}
 }
+Write-Output 'COMPLETED Visual C++ prerequisite'
 Stage 'stage_git'
 if($Components -in @('all','audio','video','training')){
  if($inventory.git.status -eq 'reuse'){$env:Path=(Split-Path $inventory.git.path -Parent)+';'+$env:Path;Write-Output ('Reusing '+$inventory.git.version)}else{
@@ -62,9 +91,11 @@ if($Components -in @('all','audio','video','training')){
   $env:Path=(Split-Path $installedGit.path -Parent)+';'+$env:Path
  }
 }
+Write-Output 'COMPLETED Git prerequisite decision'
 Stage 'stage_dependencies'
 & $python 'scripts/online_setup.py' --components $Components --compute $Compute
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+Write-Output 'COMPLETED dependency provisioning'
 Stage 'stage_shortcuts'
 $setupDir=Join-Path $tools 'setup'
 New-Item -ItemType Directory -Force -Path $setupDir | Out-Null
@@ -89,3 +120,4 @@ foreach($location in @($desktop,$programs)){
 }
 Stage 'stage_done'
 Write-Host 'Ember Video installation completed. Application not started.'
+try{Stop-Transcript|Out-Null}catch{}

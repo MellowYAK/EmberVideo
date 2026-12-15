@@ -8,7 +8,7 @@ using System.Drawing;
 using System.Threading.Tasks;
 class Setup:Form {
  int page=0;string lang="en";string folder=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);string compute="cpu";bool manualCompute=false,detected=false; System.Collections.Generic.Dictionary<string,string> inventory=new System.Collections.Generic.Dictionary<string,string>();bool full=true,busy=false;int result=0;
- ProgressBar progress; Label stageLabel, elapsedLabel; RichTextBox liveLog; System.Windows.Forms.Timer activityTimer; System.Diagnostics.Stopwatch elapsed; string currentStage; PictureBox art;Panel content;ComboBox languages;Button back,next,cancel;Label heading,body,step;TextBox path;
+ ProgressBar progress; Label stageLabel, elapsedLabel; RichTextBox liveLog; System.Windows.Forms.Timer activityTimer; System.Diagnostics.Stopwatch elapsed; string currentStage; volatile bool stopRequested; long lastActivity; string installDir; Button stopButton; PictureBox art;Panel content;ComboBox languages;Button back,next,cancel;Label heading,body,step;TextBox path;
  string L(string key){return EmberBrand.L(key,lang);}
  [STAThread] static int Main(){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);using(var f=new Setup()){Application.Run(f);return f.result;}}
  Setup(){
@@ -21,7 +21,7 @@ class Setup:Form {
   body=new Label{Left=32,Top=165,Width=515,Height=130,ForeColor=Color.FromArgb(68,79,99),Font=new Font("Segoe UI",11)};right.Controls.Add(body);
   content=new Panel{Left=30,Top=295,Width=525,Height=220};right.Controls.Add(content);
   back=new Button{Left=30,Top=535,Width=110,Height=42,FlatStyle=FlatStyle.Flat};next=new Button{Left=390,Top=535,Width=150,Height=42,FlatStyle=FlatStyle.Flat,BackColor=EmberBrand.Ink,ForeColor=Color.White};cancel=new Button{Left=260,Top=535,Width=120,Height=42,FlatStyle=FlatStyle.Flat};
-  right.Controls.AddRange(new Control[]{back,next,cancel});back.Click+=delegate{SavePage();page--;DrawPage();};next.Click+=delegate{SavePage();if(page<3){page++;DrawPage();}else Install();};cancel.Click+=delegate{Close();};languages.SelectedIndexChanged+=delegate{SavePage();lang=languages.SelectedIndex==1?"ru":"en";DrawPage();};FormClosing+=delegate(object sender,FormClosingEventArgs e){if(busy)e.Cancel=true;};DrawPage();Shown+=delegate{DetectHardware();};
+  right.Controls.AddRange(new Control[]{back,next,cancel});back.Click+=delegate{SavePage();page--;DrawPage();};next.Click+=delegate{SavePage();if(page<3){page++;DrawPage();}else Install();};cancel.Click+=delegate{Close();};languages.SelectedIndexChanged+=delegate{SavePage();lang=languages.SelectedIndex==1?"ru":"en";DrawPage();};FormClosing+=delegate(object sender,FormClosingEventArgs e){if(busy){e.Cancel=true;RequestStop();}};DrawPage();Shown+=delegate{DetectHardware();};
  }
  string Found(string key){string v;return inventory.TryGetValue(key,out v)?v:"";}
  string Dependency(string key){return Found(key).Length>0?L("reuse")+" "+Found(key):L("will_install");}
@@ -76,10 +76,19 @@ class Setup:Form {
   else action();
  }
  void SetStage(string key){OnUI(delegate{currentStage=L(key);stageLabel.Text=currentStage;});}
+ void RequestStop(){
+  if(!busy||stopRequested)return;
+  if(MessageBox.Show(L("confirm_stop_install"),"Ember Video",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+  stopRequested=true;
+  if(stopButton!=null)stopButton.Enabled=false;
+  if(installDir!=null){try{string d=Path.Combine(installDir,".tools","setup");Directory.CreateDirectory(d);File.WriteAllText(Path.Combine(d,"cancel.request"),DateTime.UtcNow.ToString("o"));}catch(Exception e){AddLog(e.Message);}}
+  body.Text=L("stopping_install");
+ }
  void AddLog(string line){
   if(String.IsNullOrWhiteSpace(line))return;
   string clean=line.TrimEnd('\r','\n');
   string marker=clean.Trim();
+  if(!marker.StartsWith("EMBER_WAIT:"))System.Threading.Interlocked.Exchange(ref lastActivity,DateTime.UtcNow.Ticks);
   if(marker.StartsWith("EMBER_STAGE:")){SetStage(marker.Substring(12).Trim());return;}
   if(marker.StartsWith("===")&&marker.EndsWith("===")){
    string key=marker.Trim('=',' ').Replace('-','_');
@@ -101,22 +110,30 @@ class Setup:Form {
   liveLog=new RichTextBox{Left=0,Top=85,Width=510,Height=188,ReadOnly=true,BackColor=Color.FromArgb(25,32,48),ForeColor=Color.FromArgb(218,229,246),Font=new Font("Consolas",9),BorderStyle=BorderStyle.None,WordWrap=true,DetectUrls=false};
   content.Controls.AddRange(new Control[]{stageLabel,progress,elapsedLabel,liveLog});
   back.Visible=false;next.Visible=false;cancel.Visible=false;languages.Enabled=false;
+  stopButton=new Button{Left=385,Top=535,Width=155,Height=42,Text=L("stop_install"),FlatStyle=FlatStyle.Flat};
+  stopButton.Click+=delegate{RequestStop();};cancel.Parent.Controls.Add(stopButton);
+  System.Threading.Interlocked.Exchange(ref lastActivity,DateTime.UtcNow.Ticks);
   elapsed=System.Diagnostics.Stopwatch.StartNew();
   currentStage=L("stage_extract");stageLabel.Text=currentStage;
   activityTimer=new System.Windows.Forms.Timer{Interval=500};
-  activityTimer.Tick+=delegate{elapsedLabel.Text=L("elapsed")+" "+elapsed.Elapsed.ToString(@"hh\:mm\:ss")+"   |   "+L("working");};
+  activityTimer.Tick+=delegate{
+   var quiet=TimeSpan.FromTicks(Math.Max(0,DateTime.UtcNow.Ticks-System.Threading.Interlocked.Read(ref lastActivity)));
+   elapsedLabel.Text=L("elapsed")+" "+elapsed.Elapsed.ToString(@"hh\:mm\:ss")+"  |  "+L("last_output")+" "+quiet.ToString(@"hh\:mm\:ss");
+   elapsedLabel.ForeColor=quiet.TotalMinutes>=2?Color.FromArgb(175,83,20):Color.FromArgb(90,100,118);
+   body.Text=stopRequested?L("stopping_install"):quiet.TotalMinutes>=2?L("quiet_warning"):L("installing_body");
+  };
   activityTimer.Start();
  }
  async void Install(){
   if(busy)return;
   string dir;try{dir=Path.GetFullPath(Path.Combine(folder,"EmberVideo-0.3.440-rc3"));if(Directory.Exists(dir)&&Directory.GetFileSystemEntries(dir).Length!=0){MessageBox.Show(L("exists"));return;}}catch(Exception e){MessageBox.Show(e.Message);return;}
-  busy=true;ShowProgress();
+  installDir=dir;stopRequested=false;busy=true;ShowProgress();
   try{result=await Task.Run(()=>ExtractAndInstall(dir));}
   catch(Exception e){result=1;AddLog(e.ToString());}
   finally{
-   busy=false;activityTimer.Stop();activityTimer.Dispose();elapsed.Stop();
-   heading.Text=L(result==0?"complete_title":"failed_title");body.Text=L(result==0?"success":"failed");
-   stageLabel.Text=L(result==0?"stage_done":"stage_failed");
+   busy=false;if(stopButton!=null){stopButton.Dispose();stopButton=null;}activityTimer.Stop();activityTimer.Dispose();elapsed.Stop();
+   heading.Text=L(result==0?"complete_title":stopRequested?"stopped_title":"failed_title");body.Text=L(result==0?"success":stopRequested?"stopped_body":"failed");
+   stageLabel.Text=L(result==0?"stage_done":stopRequested?"stopped_title":"stage_failed");
    elapsedLabel.Text=L("elapsed")+" "+elapsed.Elapsed.ToString(@"hh\:mm\:ss");
    progress.Style=ProgressBarStyle.Continuous;progress.Value=result==0?100:0;
    cancel.Visible=true;cancel.Enabled=true;cancel.Text=L("close");
@@ -129,24 +146,29 @@ class Setup:Form {
   Directory.CreateDirectory(dir);
   string logDir=Path.Combine(dir,".tools","setup");Directory.CreateDirectory(logDir);
   string logPath=Path.Combine(logDir,"installer-live.log");
-  using(var log=new StreamWriter(logPath,false,new System.Text.UTF8Encoding(false))){
+  using(var file=new FileStream(logPath,FileMode.Append,FileAccess.Write,FileShare.ReadWrite))
+  using(var log=new StreamWriter(file,new System.Text.UTF8Encoding(false))){
    log.AutoFlush=true;object gate=new object();
-   Action<string> report=delegate(string line){if(line==null)return;lock(gate){log.WriteLine(DateTime.Now.ToString("HH:mm:ss")+" "+line);}AddLog(line);};
+   Action<string> report=delegate(string line){if(line==null)return;lock(gate){log.WriteLine(DateTime.Now.ToString("o")+" "+line);log.Flush();file.Flush(true);}AddLog(line);};
+   report("INSTALL_ATTEMPT_START profile="+compute+" components="+(full?"all":"core"));
+   try{
    report("EMBER_STAGE:stage_extract");
    using(Stream input=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberPayload"))
    using(var zip=new ZipArchive(input,ZipArchiveMode.Read)){
     int done=0,total=Math.Max(1,zip.Entries.Count);
     foreach(var entry in zip.Entries){
+     if(stopRequested)throw new OperationCanceledException("Stop requested during extraction");
      string p=Path.GetFullPath(Path.Combine(dir,entry.FullName));
      if(!p.StartsWith(dir+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
      if(String.IsNullOrEmpty(entry.Name))Directory.CreateDirectory(p);
      else{Directory.CreateDirectory(Path.GetDirectoryName(p));using(var src=entry.Open())using(var dst=new FileStream(p,FileMode.CreateNew))src.CopyTo(dst);}
-     done++;int percent=done*100/total;
+     done++;System.Threading.Interlocked.Exchange(ref lastActivity,DateTime.UtcNow.Ticks);int percent=done*100/total;
      if(done%20==0||done==total){int count=done;OnUI(delegate{progress.Value=percent;stageLabel.Text=L("stage_extract")+" — "+count+"/"+total;});}
     }
    }
    using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberTrayBinary"))using(var dst=File.Create(Path.Combine(dir,"EmberTray.exe")))input.CopyTo(dst);
    OnUI(delegate{progress.Style=ProgressBarStyle.Marquee;progress.MarqueeAnimationSpeed=25;});
+   if(stopRequested)throw new OperationCanceledException("Stop requested before dependency installation");
    report("EMBER_STAGE:stage_prepare");
    string args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+Path.Combine(dir,"Setup.ps1")+"\" -Components "+(full?"all":"core")+" -Compute "+compute+" -Language "+lang;
    var info=new ProcessStartInfo("powershell.exe",args){WorkingDirectory=dir,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=System.Text.Encoding.UTF8,StandardErrorEncoding=System.Text.Encoding.UTF8};
@@ -155,8 +177,11 @@ class Setup:Form {
     p.OutputDataReceived+=delegate(object sender,DataReceivedEventArgs e){report(e.Data);};
     p.ErrorDataReceived+=delegate(object sender,DataReceivedEventArgs e){report(e.Data);};
     if(!p.Start())throw new InvalidOperationException("Could not start installer");
-    p.BeginOutputReadLine();p.BeginErrorReadLine();p.WaitForExit();return p.ExitCode;
+    p.BeginOutputReadLine();p.BeginErrorReadLine();p.WaitForExit();int code=p.ExitCode;
+    report("INSTALL_ATTEMPT_END exit_code="+code+" stop_requested="+stopRequested);
+    return code;
    }
+   }catch(Exception ex){report("INSTALL_ATTEMPT_FAILED "+ex.ToString());throw;}
   }
  }
 }
