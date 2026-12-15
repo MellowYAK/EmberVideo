@@ -120,7 +120,7 @@ def fetch(url,dest,digest=None):
         event('download_reused',file=str(dest),bytes=dest.stat().st_size);return dest
     tmp=dest.with_name(dest.name+'.part')
     check_cancel();event('download_started',file=str(dest),url=url)
-    checkpoint('downloading',file=str(dest),bytes=0)
+    checkpoint('downloading',file=str(dest),url=url,bytes=0)
     with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'EmberVideo-Setup'}),timeout=120) as src,tmp.open('wb') as out:
         total=src.headers.get('Content-Length');done=0;last=time.monotonic()
         while True:
@@ -154,7 +154,7 @@ def base_audio(cuda):
     snapshot(py,'Systran/faster-whisper-small',cache=MODELS/'whisper')
     snapshot(py,'ResembleAI/chatterbox',patterns=['*.safetensors','*.pt','*.json','*.model','*.txt','README.md','LICENSE*'])
     fetch('https://huggingface.co/thewh1teagle/phonikud-onnx/resolve/b806189fe1fc0085b1012b7560ffb5e8ecfd72a2/phonikud-1.0.int8.onnx',MODELS/'phonikud-1.0.int8.onnx','113afb58d3140502aa1e7691cdc6b240b56cf97e5852fc870e1a7fb5a400dd62')
-    fetch('https://huggingface.co/thewh1teagle/dicta-onnx/resolve/main/dicta-1.0.int8.onnx',MODELS/'dicta-1.0.int8.onnx')
+    fetch('https://github.com/thewh1teagle/dicta-onnx/releases/download/model-files-v1.0/dicta-1.0.int8.onnx',MODELS/'dicta-1.0.int8.onnx')
     return py
 def voice_engines(py):
     base=VOICE/'venv/Lib/site-packages'

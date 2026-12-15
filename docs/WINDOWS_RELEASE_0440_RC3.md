@@ -18,3 +18,6 @@ Diagnostic files are stored in .tools/setup under the chosen installation: insta
 
 ## Python 3.12 Perth compatibility fix
 The supplied clean-machine CPU installation log shows successful core, Torch, torchaudio and docopt installation. The next voice lock failed because resemble-perth 1.1.0 requires Python 3.13 or newer. Pin 1.0.1, which the actual Python 3.12 pip resolver listed as available. No inference or installation test was run for this correction.
+
+## RC5 Dicta source correction
+The supplied VM log confirms successful Python, core, Torch CPU, docopt, Perth 1.0.1 and voice package installation, followed by HTTP 404 for the Dicta model. Use the publisher versioned model-files-v1.0 GitHub release URL documented in the Phonikud comparison scripts. The model download has not been executed in this release build. Record the source URL in the current-operation checkpoint.
