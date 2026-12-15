@@ -32,7 +32,7 @@ def css():return FileResponse(ROOT/'ember_video/voice_panel.css')
 def hub_css():return FileResponse(ROOT/'ember_video/hub.css')
 @app.get('/status')
 def status():
-    return dict(services={k:v for k,v in local_services.status().items() if k in SERVICES},pending=auth.pending(),url=PUBLIC+'/mcp',labels={k.removeprefix('server.video.'):v for k,v in catalog().items() if k.startswith('server.video.')})
+    return dict(services={k:v for k,v in local_services.status().items() if k in SERVICES},pending=auth.pending(),url=PUBLIC+'/mcp',install_root=str(ROOT),labels={k.removeprefix('server.video.'):v for k,v in catalog().items() if k.startswith('server.video.')})
 @app.post('/service/{name}/{action}')
 def service(name:str,action:str):
     if name not in SERVICES or action not in ('start','stop'):raise HTTPException(400,t('invalid'))
