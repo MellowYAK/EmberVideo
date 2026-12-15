@@ -122,6 +122,12 @@ def locks(py,name,skip=()):
         pip(py,'setuptools==78.1.0','wheel==0.45.1',limit=900)
         pip(py,'--no-deps','--no-build-isolation','docopt==0.6.2',limit=900)
         lines=[line for line in lines if not re.match(r'^docopt==0[.]6[.]2$',line.strip(),re.I)]
+    # Whisper's legacy source build must not depend on the newest isolated setuptools.
+    whisper=[line for line in lines if line.strip().lower()=='openai-whisper==20231117']
+    if whisper:
+        pip(py,'--ignore-installed','setuptools==69.5.1','wheel==0.45.1',limit=900)
+        pip(py,'--no-deps','--no-build-isolation',*whisper,limit=900)
+        lines=[line for line in lines if line not in whisper]
     file=TOOLS/'setup'/('requirements-'+name+'.txt')
     file.write_text('\n'.join(lines)+'\n',encoding='utf-8')
     if lines:pip(py,'--no-deps','-r',file)
@@ -176,11 +182,14 @@ def base_audio(cuda):
     fetch('https://huggingface.co/thewh1teagle/phonikud-onnx/resolve/b806189fe1fc0085b1012b7560ffb5e8ecfd72a2/phonikud-1.0.int8.onnx',MODELS/'phonikud-1.0.int8.onnx','113afb58d3140502aa1e7691cdc6b240b56cf97e5852fc870e1a7fb5a400dd62')
     fetch('https://github.com/thewh1teagle/dicta-onnx/releases/download/model-files-v1.0/dicta-1.0.int8.onnx',MODELS/'dicta-1.0.int8.onnx')
     return py
-def voice_engines(py):
+def voice_engine(py,name):
     base=VOICE/'venv/Lib/site-packages'
-    for name,paths in [('espeech',[base]),('cosyvoice',[VOICE/'espeech-venv/Lib/site-packages',base]),('qwen',[base]),('enhance',[VOICE/'espeech-venv/Lib/site-packages',base,VOICE/'resemble-runtime'])]:
-        exe=env(VOICE/(name+'-venv'));link(exe,paths);locks(exe,name)
-    for name in ('espeech','qwen','enhance'):run(py,ROOT/('ember_video/install_'+name+'.py'))
+    paths={'espeech':[base],'cosyvoice':[VOICE/'espeech-venv/Lib/site-packages',base],
+           'qwen':[base],'enhance':[VOICE/'espeech-venv/Lib/site-packages',base,VOICE/'resemble-runtime']}
+    exe=env(VOICE/(name+'-venv'));link(exe,paths[name]);locks(exe,name)
+    if name!='cosyvoice':
+        run(py,ROOT/('ember_video/install_'+name+'.py'))
+        return
     folder=VOICE/'cosyvoice-source'
     if not folder.exists():run('git','clone','--no-checkout','https://github.com/QwenAudio/CosyVoice.git',folder)
     run('git','-C',folder,'checkout','--detach','074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc')
@@ -222,7 +231,7 @@ def main():
     selected=set(OPTIONS if a.components=='all' else [] if a.components=='core' else a.components.split(','))
     if not selected<=set(OPTIONS):p.error('Unknown components')
     if 'training' in selected:selected.add('audio')
-    if 'dubbing' in selected:selected.add('audio')
+    # Dubbing requires shared audio but not all optional voice overlays.
     requested=sorted(selected)
     omitted={}
     if a.compute!='cuda':
@@ -270,11 +279,15 @@ def main():
     if selected&{'audio','dubbing','video'}:
         py=step('shared-audio',lambda:base_audio(a.compute=='cuda'))
         if 'audio' in selected:
-            try:step('voice-engines',lambda:voice_engines(py))
-            except Exception as exc:
-                if a.compute=='cuda' or isinstance(exc,InterruptedError):raise
-                omitted['voice-engines']='Optional voice overlay provisioning incomplete: '+str(exc)
-                print(omitted['voice-engines'],flush=True)
+            all_voice_ok=True
+            for name in ('espeech','qwen','cosyvoice','enhance'):
+                try:step('voice-'+name,lambda name=name:voice_engine(py,name))
+                except Exception as exc:
+                    if isinstance(exc,InterruptedError):raise
+                    all_voice_ok=False
+                    omitted['voice-'+name]=str(exc)
+                    print('Optional engine '+name+' incomplete: '+str(exc),flush=True)
+            if all_voice_ok:completed.append('voice-engines')
         if 'dubbing' in selected:
             try:step('dubbing',lambda:dubbing(py))
             except Exception as exc:
@@ -282,6 +295,9 @@ def main():
                 omitted['dubbing']=str(exc);selected.remove('dubbing')
                 print('Dubbing unavailable: '+str(exc),flush=True)
         if 'video' in selected:step('video',lambda:run(py,ROOT/'ember_video/install_image_video.py'))
+        if 'training' in selected:
+            omitted['training']='Training capability must be validated in the installed voice engine; no separate training installer available'
+            selected.remove('training')
     if 'image' in selected:
         try:step('image',lambda:image(a.compute))
         except Exception as exc:
