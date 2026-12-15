@@ -2,6 +2,8 @@ param([Parameter(Mandatory=$true)][string]$OutputDirectory)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 Set-Location -LiteralPath $root
+$version=(Get-Content -LiteralPath (Join-Path $root VERSION) -Raw).Trim()
+if($version -notmatch '^\d+\.\d+\.\d+(?:-rc\d+)?$'){throw 'Invalid VERSION'}
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if(-not (Test-Path $compiler)){throw 'C# compiler unavailable'}
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
@@ -17,10 +19,10 @@ $tray=Join-Path $out 'EmberTray.exe'
 & $compiler /nologo /codepage:65001 /main:EmberTray /target:winexe /platform:x64 "/out:$tray" "/win32icon:$assets\ember.ico" "/resource:$root\scripts\setup-strings.tsv,EmberStrings" /reference:System.Drawing.dll /reference:System.Windows.Forms.dll "$root\scripts\EmberBrand.cs" "$root\scripts\EmberTray.cs"
 if($LASTEXITCODE -ne 0){throw 'Tray compiler failed'}
 # The ZIP is created from the committed source. Artwork is versioned as release assets.
-$zip=Join-Path $out 'EmberVideo-0.3.440-rc3-source.zip'
+$zip=Join-Path $out ("EmberVideo-$version-source.zip")
 & git archive --format=zip -o $zip HEAD
 if($LASTEXITCODE -ne 0){throw 'Source archive failed'}
-$setup=Join-Path $out 'EmberVideo-Setup-0.3.440-rc3.exe'
-& $compiler /nologo /codepage:65001 /main:Setup /target:winexe /platform:x64 "/out:$setup" "/win32icon:$assets\ember.ico" "/resource:$root\scripts\setup-strings.tsv,EmberStrings" "/resource:$root\scripts\windows_preflight.ps1,EmberPreflight" "/resource:$zip,EmberPayload" "/resource:$tray,EmberTrayBinary" /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$root\scripts\EmberBrand.cs" "$root\scripts\WindowsSetup.cs"
+$setup=Join-Path $out ("EmberVideo-Setup-$version.exe")
+& $compiler /nologo /codepage:65001 /main:Setup /target:winexe /platform:x64 "/out:$setup" "/win32icon:$assets\ember.ico" "/resource:$root\scripts\setup-strings.tsv,EmberStrings" "/resource:$root\scripts\windows_preflight.ps1,EmberPreflight" "/resource:$root\VERSION,EmberVersion" "/resource:$zip,EmberPayload" "/resource:$tray,EmberTrayBinary" /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$root\scripts\EmberBrand.cs" "$root\scripts\WindowsSetup.cs"
 if($LASTEXITCODE -ne 0){throw 'Setup compiler failed'}
 Get-Item $setup,$zip,$tray|Select-Object FullName,Length

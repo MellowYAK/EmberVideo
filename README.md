@@ -1,3 +1,6 @@
+# Windows 0.3.440-rc4
+Installer filenames and default installation folder derive from VERSION. Keep the distribution workspace fixed; bump VERSION for every new installer release. Private backups are not included.
+
 # Windows 0.3.440-rc3
 Pinned Vulkan runtime URL and publisher SHA-256; no release API dependency. See docs/WINDOWS_RELEASE_0440_RC3.md.
 

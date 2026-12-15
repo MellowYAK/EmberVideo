@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 class Setup:Form {
  int page=0;string lang="en";string folder=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);string compute="cpu";bool manualCompute=false,detected=false; System.Collections.Generic.Dictionary<string,string> inventory=new System.Collections.Generic.Dictionary<string,string>();bool full=true,busy=false;int result=0;
  ProgressBar progress; Label stageLabel, elapsedLabel; RichTextBox liveLog; System.Windows.Forms.Timer activityTimer; System.Diagnostics.Stopwatch elapsed; string currentStage; volatile bool stopRequested; long lastActivity; string installDir; Button stopButton; PictureBox art;Panel content;ComboBox languages;Button back,next,cancel;Label heading,body,step;TextBox path;
+ static string ReleaseVersion(){using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberVersion"))using(var reader=new StreamReader(stream))return reader.ReadToEnd().Trim();}
  string L(string key){return EmberBrand.L(key,lang);}
  [STAThread] static int Main(){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);using(var f=new Setup()){Application.Run(f);return f.result;}}
  Setup(){
@@ -68,7 +69,7 @@ class Setup:Form {
    var summary=new TextBox{Left=0,Top=75,Width=510,Height=130,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,Text=!detected?L("detecting"):"Python 3.12 x64: "+Dependency("python")+"\r\nGit: "+(full?Dependency("git"):L("not_required"))+"\r\nVisual C++: "+Dependency("vc")+"\r\n"+L("isolated_env")};
    content.Controls.Add(summary);
   }
-  if(page==3){content.Controls.Add(new Label{Text=Path.Combine(folder,"EmberVideo-0.3.440-rc3")+"\n\n"+compute.ToUpperInvariant()+"  •  "+L(full?"full":"core"),Width=510,Height=150,Font=new Font("Segoe UI",12)});}
+  if(page==3){content.Controls.Add(new Label{Text=Path.Combine(folder,"EmberVideo-"+ReleaseVersion())+"\n\n"+compute.ToUpperInvariant()+"  •  "+L(full?"full":"core"),Width=510,Height=150,Font=new Font("Segoe UI",12)});}
  }
  void OnUI(Action action){
   if(IsDisposed||Disposing)return;
@@ -126,7 +127,7 @@ class Setup:Form {
  }
  async void Install(){
   if(busy)return;
-  string dir;try{dir=Path.GetFullPath(Path.Combine(folder,"EmberVideo-0.3.440-rc3"));if(Directory.Exists(dir)&&Directory.GetFileSystemEntries(dir).Length!=0){MessageBox.Show(L("exists"));return;}}catch(Exception e){MessageBox.Show(e.Message);return;}
+  string dir;try{dir=Path.GetFullPath(Path.Combine(folder,"EmberVideo-"+ReleaseVersion()));if(Directory.Exists(dir)&&Directory.GetFileSystemEntries(dir).Length!=0){MessageBox.Show(L("exists"));return;}}catch(Exception e){MessageBox.Show(e.Message);return;}
   installDir=dir;stopRequested=false;busy=true;ShowProgress();
   try{result=await Task.Run(()=>ExtractAndInstall(dir));}
   catch(Exception e){result=1;AddLog(e.ToString());}
