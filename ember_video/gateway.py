@@ -1,0 +1,1093 @@
+"""Media MCP surface. Never exposes game, filesystem or service controls."""
+import sys,json,time,secrets,hmac,hashlib,html
+from pathlib import Path
+from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from ember_video.config import HOME,PUBLIC,t
+from ember_video import auth,audio_client
+from fastapi import FastAPI,Request,HTTPException
+from fastapi.responses import HTMLResponse,RedirectResponse,Response,JSONResponse
+from mcp.server.fastmcp import FastMCP
+from ember_video.mcp_diagnostics import ObservedFastMCP
+from mcp.server.auth.settings import AuthSettings,ClientRegistrationOptions,RevocationOptions
+from mcp.server.transport_security import TransportSecuritySettings
+from mcp.types import ToolAnnotations
+from pydantic import BaseModel, ConfigDict, Field
+from typing import Literal
+
+READ=ToolAnnotations(readOnlyHint=True,destructiveHint=False,openWorldHint=False)
+WRITE=ToolAnnotations(readOnlyHint=False,destructiveHint=False,openWorldHint=False)
+EXTERNAL_WRITE=ToolAnnotations(readOnlyHint=False,destructiveHint=False,openWorldHint=True)
+mcp=ObservedFastMCP('Ember Video',instructions=t('avoid_guide')+'\n\n'+t('recovery_guide')+'\n\n'+t('activity_tool')+'\n\n'+t('download_guide')+'\n\n'+t('social_guide')+'\n\n'+t('stock_guide')+'\n\n'+t('scene_image_workflow')+'\n\n'+t('project_video_workflow')+'\n\n'+t('instructions'),stateless_http=True,json_response=True,
+    auth_server_provider=auth.provider,
+    auth=AuthSettings(issuer_url=PUBLIC,resource_server_url=PUBLIC+'/mcp',validate_token_resource=True,required_scopes=['audio'],client_registration_options=ClientRegistrationOptions(enabled=True,valid_scopes=['audio'],default_scopes=['audio']),revocation_options=RevocationOptions(enabled=True)),
+    transport_security=TransportSecuritySettings(allowed_hosts=[urlsplit(PUBLIC).netloc,'127.0.0.1:8893','testserver'],allowed_origins=[PUBLIC]))
+
+def receipt(jid):
+    import re
+    if not re.fullmatch('[a-f0-9]{24}',jid):raise ValueError(t('missing'))
+    path=HOME/'jobs'/f'{jid}.json'
+    if not path.is_file():raise ValueError(t('missing'))
+    return json.loads(path.read_text(encoding='utf-8'))
+def signing_key():
+    from ember_video.media_signing import signing_key as shared_key
+    return shared_key(HOME)
+def signature(jid,expires):return hmac.new(signing_key(),f'{jid}:{expires}'.encode(),hashlib.sha256).hexdigest()
+
+@mcp.tool(description=t('capabilities'),annotations=READ)
+def get_media_capabilities()->dict:
+    from scripts.speech_director import STYLES
+    guide=dict(supported_tags=list(STYLES),pause_seconds=dict(min=0,max=2),syntax=t('delivery'),writing=t('writing'),pronunciation=t('pronunciation'),limitations=t('acting_limits'),examples={lang:t('example_'+lang) for lang in ('he','ru','en')})
+    guide['transcription']=t('transcribe_tool')
+    guide['dubbing']=dict(capabilities=audio_client.request('/dubbing/capabilities'),workflow=t('dub_create_tool'),editing=t('dub_edit_tool'),export=t('dub_action_tool'))
+    return dict(scene_transitions=['dissolve','page_turn'],scene_transitions_guide=t('page_turn_guide'),audio_batch_guide=t('audio_batch_tool'),voice_engine_control=audio_client.request('/engines/control'),voice_engine_control_guide=t('engine_control_tool'),dubbing=guide['dubbing'],tiktok_downloads=True,source_platforms=['youtube','tiktok'],image_to_video=audio_client.request("/image-video/capabilities"),music_timeline=True,music_timeline_guide=t('music_timeline_tool'),animation_guide=t('animation_guide'),youtube_downloads=True,youtube_download_guide=t('download_guide'),stock_videos=True,stock_visual_review=True,stock_video_guide=t('stock_guide'),scene_image_workflow=t("scene_image_workflow"),project_video_workflow=t("project_video_workflow"),audio=True,images=True,image_generation=audio_client.request("/text-image/capabilities"),video=True,music=True,sound_effects=True,sound_effects_guide=t("sfx_guide"),youtube=any(row.get("connected") and row.get("platform")=="youtube" for row in audio_client.request("/social/connections")),social=audio_client.request('/social/connections'),formats=audio_client.request('/media/formats'),music_guide=t('music_guide'),social_guide=t('social_guide'),media_guide=t('media_guide'),languages=['he','ru','en'],models=audio_client.request('/models'),model_guidance=t('model_guidance'),voice_script_guide=t('voice_script_guide'),dialogue_guide=t('dialogue_guide'),instructions=t('instructions'),delivery=t('delivery'),speech_guide=guide,processing=audio_client.request('/processing'))
+
+@mcp.tool(description=t('engine_control_tool'),annotations=WRITE)
+def control_voice_engine(action:Literal['status','load','select','release','configure']='status',model:Literal['chatterbox','espeech_ru','cosyvoice3','qwen3_1_7b']|None=None,keep_warm:bool|None=None,voice_id:str|None=None,language:Literal['he','ru','en']='he',allow_multiple:bool|None=None)->dict:
+    if action=='status':return audio_client.request('/engines/control')
+    if voice_id:voice_id=selection_id(voice_id,language,model)
+    return audio_client.request('/engines/control',dict(action=action,model=model,keep_warm=keep_warm,allow_multiple=allow_multiple,voice_id=voice_id,language=language))
+
+def selection_id(value,language=None,model=None):
+    from ember_video.voice_selection import select_voice
+    try:
+        return select_voice(value,audio_client.request('/voices'),language,model)
+    except ValueError as error:
+        raise ValueError(t('missing')) from error
+
+@mcp.tool(description=t('voices'),annotations=READ)
+def list_voices(language:Literal['all','he','ru','en']='all',gender:Literal['all','male','female','unknown']='all')->dict:
+    voices=audio_client.request('/voices')
+    return {'voices':[{k:v for k,v in row.items() if k in ('id','name','label_key','language','gender','category','source_voice_id','source_name','reference_revision','selection_aliases','training_engine')} for row in voices if (language=='all' or row.get('language')==language) and (gender=='all' or row.get('gender','unknown')==gender)]}
+
+@mcp.tool(description=t('create'),annotations=WRITE)
+def create_audio(request_id:str,text:str,voice_id:str,language:Literal['he','ru','en'],use_saved:bool=True,quality:Literal['quality','fast','super_fast','ultra_fast']='quality',speed:float|None=None,expression:float=.5,pronunciations:dict[str,str]|None=None,delivery_settings:dict|None=None,model:Literal['chatterbox','qwen3_1_7b','espeech_ru','cosyvoice3']|None=None,letter_rules:dict[str,str]|None=None,voice_script:str|None=None,cleanup:Literal['off','resemble']|None=None,project_id:str='')->dict:
+    import re
+    if not re.fullmatch('[a-zA-Z0-9_-]{8,100}',request_id) or not 1<=len(text)<=20000 or (speed is not None and not .7<=speed<=1.5) or not 0<=expression<=1:raise ValueError(t('invalid'))
+    voice_id=selection_id(voice_id,language,model)
+    spec=dict(mode='tts',text=text,voice=voice_id,language=language,use_saved=use_saved,quality=quality,speed=1 if speed is None else speed,expression=expression,pronunciations=pronunciations or {},letter_rules=letter_rules or {})
+    if speed is not None:spec['speed_override']=speed
+    if cleanup is not None:spec['cleanup_override']=cleanup
+    if delivery_settings is not None or model is not None or voice_script is not None:
+        from ember_video.voice_processing import Processing
+        delivery_settings=delivery_settings or {}
+        allowed={'expression','sentence_pause','comma_pause','auto_pause_scale','paragraph_pause','question_pause','phrasing'}
+        if not set(delivery_settings)<=allowed:raise ValueError(t('invalid'))
+        saved=audio_client.request('/processing') if use_saved else {}
+        base={**saved.get('global',{}),**saved.get('voices',{}).get(voice_id,{})} if use_saved else {k:spec[k] for k in ('quality','speed','expression')}
+        settings=Processing(**{**base,**delivery_settings,**({'model':model} if model is not None else {})}).model_dump()
+        spec.update(settings,use_saved=False)
+        spec['pronunciations']={**settings['pronunciations'],**(pronunciations or {})}
+        spec['letter_rules']={**settings['letter_rules'],**(letter_rules or {})}
+        if voice_script is not None:
+            from ember_video.voice_script import parse
+            parse(voice_script)
+            spec['voice_script']=voice_script
+    if project_id:audio_client.request('/projects/'+media_id(project_id))
+    fingerprint=hashlib.sha256(json.dumps(dict(spec,**({'project_id':project_id} if project_id else {})),sort_keys=True).encode()).hexdigest()
+    # Serialize deduplication before submission, including simultaneous retries.
+    with auth.db() as c:
+        c.execute('BEGIN IMMEDIATE');old=auth.get(c,'job_request',request_id)
+        if old:
+            if old['fingerprint']!=fingerprint:raise ValueError(t('conflict'))
+            if project_id:attach_project_media(project_id,'audio',old['job_id'])
+            return dict(job_id=old['job_id'],reused=True,project_id=project_id,monitor_url=activity_link(project_id))
+        job=audio_client.request('/jobs',spec,form=True);jid=job['id']
+        folder=HOME/'jobs';folder.mkdir(parents=True,exist_ok=True)
+        (folder/f'{jid}.json').write_text(json.dumps(dict(job_id=jid,created_at=time.time())),encoding='utf-8')
+        auth.put(c,'job_request',request_id,dict(job_id=jid,fingerprint=fingerprint))
+    if project_id:attach_project_media(project_id,'audio',jid)
+    return dict(job_id=jid,status='queued',project_id=project_id,monitor_url=activity_link(project_id))
+
+@mcp.tool(description=t('audio_batch_tool'),annotations=WRITE)
+def create_audio_batch(request_id:str,items:list[dict])->dict:
+    result=audio_client.request('/jobs/batch',dict(request_id=request_id,items=items))
+    for item in result['items']:
+        folder=HOME/'jobs';folder.mkdir(parents=True,exist_ok=True)
+        (folder/(item['id']+'.json')).write_text(json.dumps(dict(job_id=item['id'],created_at=time.time())),encoding='utf-8')
+    return dict(items=result['items'],monitor_url=activity_link())
+
+@mcp.tool(description=t('job'),annotations=READ)
+def get_audio_job(job_id:str)->dict:
+    receipt(job_id);state=audio_client.request('/jobs/'+job_id)
+    if state['status']=='ready':
+        expires=int(time.time())+3600
+        state['audio_url']=PUBLIC+f'/audio/{job_id}?expires={expires}&signature={signature(job_id,expires)}'
+        if state.get('original_audio'):state['original_audio_url']=PUBLIC+f'/audio/{job_id}?original=true&expires={expires}&signature={signature(job_id+"-original",expires)}'
+    state['monitor_url']=activity_link()
+    return state
+
+@mcp.tool(description=t('settings'),annotations=READ)
+def get_voice_settings()->dict:return audio_client.request('/processing')
+
+@mcp.tool(description=t('save_settings'),annotations=WRITE)
+def save_voice_settings(voice_id:str,settings:dict)->dict:
+    if voice_id not in {v['id'] for v in audio_client.request('/voices')}:raise ValueError(t('missing'))
+    return audio_client.request('/processing',dict(scope=voice_id,settings=settings))
+
+@mcp.tool(description=t('voice_favorite_tool'),annotations=WRITE)
+def set_voice_favorite(voice_id:str,favorite:bool)->dict:
+    if voice_id not in {v['id'] for v in audio_client.request('/voices')}:raise ValueError(t('missing'))
+    return audio_client.request('/voice-designer/favorites/'+voice_id,dict(favorite=favorite))
+
+def activity_link(project_id=''):
+    expires=int(time.time())+3600
+    return PUBLIC+f'/activity?expires={expires}&signature={signature("activity",expires)}'+('&view=projects&project_id='+media_id(project_id) if project_id else '')
+
+@mcp.tool(description=t('activity_tool'),annotations=READ)
+def get_activity_monitor(limit:int=20,project_id:str='')->dict:
+    if not 1<=limit<=50:raise ValueError(t('invalid'))
+    expires=int(time.time())+3600
+    sig=signature('activity',expires)
+    result=audio_client.request(f'/activity/data?offset=0&limit={limit}'+('&project_id='+media_id(project_id) if project_id else ''))
+    result['events']=result['events'][:20]
+    if 'projects' in result:
+        result['projects']=[p for p in result['projects'] if p['id']==project_id] if project_id else result['projects'][:limit]
+    for row in result['jobs']:
+        if row.get('result'):
+            if row['source']=='dubbing':row['result']['url']=dubbing_links({'id':row['id'],'output_run':True})['video_url']
+            else:row['result']['url']=PUBLIC+f'/activity-file/{row["source"]}/{row["id"]}?expires={expires}&signature={sig}'
+    sign_project_results(result,expires,sig)
+    return dict(result,monitor_url=activity_link(project_id),expires_at=expires,guide=t('activity_tool'))
+
+def sign_project_results(result,expires,sig):
+    for project in result.get('projects',[]):
+        for row in project.get('videos',[])+project.get('active',[]):
+            if row.get('result'):row['result']['url']=PUBLIC+f'/activity-file/{row["source"]}/{row["id"]}?expires={expires}&signature={sig}'
+
+@mcp.tool(description=t('tracking_guide'),annotations=READ)
+def get_project_tracking(project_id:str)->dict:
+    return dict(audio_client.request('/projects/'+media_id(project_id)+'/tracking'),monitor_url=activity_link(project_id))
+
+@mcp.tool(description=t('avoid_guide'),annotations=READ)
+def get_word_avoidance()->dict:
+    return audio_client.request('/word-avoidance/policy')
+
+@mcp.tool(description=t('avoid_save_tool'),annotations=WRITE)
+def save_word_avoidance(revision:int,rules:list[dict],enabled:bool=True)->dict:
+    from ember_video.word_avoidance import Policy
+    body=Policy(revision=revision,rules=rules,enabled=enabled)
+    return audio_client.request('/word-avoidance/policy',body.model_dump())
+
+@mcp.tool(description=t('avoid_preview_tool'),annotations=READ)
+def preview_word_avoidance(text:str,language:Literal['ru','he','en','ar']='ru')->dict:
+    return audio_client.request('/word-avoidance/preview',dict(text=text,language=language))
+
+@mcp.tool(description=t('recovery_guide'),annotations=READ)
+def get_chat_recovery(channel:str='',series:str='',project_id:str='',offset:int=0,limit:int=20)->dict:
+    from urllib.parse import urlencode
+    if offset<0 or not 1<=limit<=50 or len(channel)>120 or len(series)>120:raise ValueError(t('invalid'))
+    if project_id:media_id(project_id)
+    result=audio_client.request('/recovery/context?'+urlencode(dict(channel=channel,series=series,project_id=project_id,offset=offset,limit=limit)))
+    pid=result.get('current',{}).get('project_id')
+    if pid:result['monitor_url']=activity_link(pid)
+    return result
+
+@mcp.tool(description=t('recovery_save_guide'),annotations=WRITE)
+def save_chat_recovery(channel:str,revision:int,series:str='',aliases:list[str]|None=None,recipe:str='',project_id:str='',pending_request:str='')->dict:
+    from ember_video.chat_recovery import Save
+    body=Save(channel=channel,revision=revision,series=series,aliases=aliases or [],recipe=recipe,project_id=project_id,pending_request=pending_request)
+    return audio_client.request('/recovery/profile',body.model_dump())
+
+@mcp.tool(description=t('tracking_guide'),annotations=WRITE)
+def set_project_tracking(project_id:str,revision:int,tasks:list[dict]|None=None,labels:list[dict]|None=None)->dict:
+    from ember_video.project_tracking import Update
+    body=Update(revision=revision,tasks=tasks,labels=labels)
+    return dict(audio_client.request('/projects/'+media_id(project_id)+'/tracking',body.model_dump()),monitor_url=activity_link(project_id))
+
+@mcp.tool(description=t('training_guide'),annotations=READ)
+def get_voice_training(session_id:str='',offset:int=0,limit:int=50)->dict:
+    if session_id:validate_training_id(session_id)
+    if offset<0 or not 1<=limit<=100:raise ValueError(t('invalid'))
+    data=audio_client.request('/voice-training/sessions'+('/'+session_id+f'?offset={offset}&limit={limit}' if session_id else ''))
+    if session_id:
+        expires=int(time.time())+3600
+        for clip in data.get('clips',[]):
+            cid=clip['id'];sig=media_signature(session_id,'training-'+cid,expires)
+            clip['audio_url']=PUBLIC+f'/training-clip/{session_id}/{cid}?expires={expires}&signature={sig}'
+    return dict(data=data,guide=t('training_guide'))
+
+@mcp.tool(description=t('training_guide'),annotations=WRITE)
+def create_voice_training(request_id:str,name:str,language:Literal['he','ru'],voice_id:str='',accent:str='',engine:Literal['auto','chatterbox','espeech_ru','cosyvoice3']='auto')->dict:
+    from ember_video.voice_training import Create
+    body=Create(name=name,language=language,voice_id=voice_id,accent=accent,engine=engine)
+    return media_request(request_id,'/voice-training/sessions',body.model_dump())
+
+@mcp.tool(description=t('training_guide'),annotations=WRITE)
+def review_voice_training(session_id:str,revision:int,clips:list[dict],partial:bool=True)->dict:
+    from ember_video.voice_training import Review
+    validate_training_id(session_id);body=Review(revision=revision,clips=clips,partial=partial)
+    return audio_client.request('/voice-training/sessions/'+session_id+'/review',body.model_dump())
+
+@mcp.tool(description=t('training_guide'),annotations=WRITE)
+def control_voice_training(session_id:str,action:Literal['prepare','train','cancel','retry','register'],revision:int=0,steps:int=500,max_minutes:int=60)->dict:
+    from ember_video.voice_training import Train
+    validate_training_id(session_id)
+    body=Train(revision=revision,steps=steps,max_minutes=max_minutes).model_dump() if action=='train' else {}
+    return dict(audio_client.request('/voice-training/sessions/'+session_id+'/'+action,body,timeout=60),monitor_url=activity_link())
+
+def validate_training_id(value):
+    import re
+    if not re.fullmatch('[a-f0-9]{24}',value):raise ValueError(t('missing'))
+
+@mcp.tool(description=t('voice_design_tool'),annotations=WRITE)
+def create_blended_voice(request_id:str,name:str,sources:list[dict],language:Literal['ru','en']='ru',gender:Literal['male','female','unknown']='male',bass:float=0,mid:float=0,treble:float=0)->dict:
+    from ember_video.voice_designer import Design
+    body=Design(name=name,sources=sources,language=language,gender=gender,bass=bass,mid=mid,treble=treble)
+    return media_request(request_id,'/voice-designer/jobs',body.model_dump())
+
+@mcp.tool(description=t('voice_upload_tool'),annotations=WRITE)
+def prepare_voice_upload(name:str,language:Literal['he','ru','en']='ru',gender:Literal['male','female','unknown']='unknown')->dict:
+    if not 1<=len(name.strip())<=100:raise ValueError(t('invalid'))
+    token=secrets.token_urlsafe(32);expires=int(time.time())+900
+    with auth.db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        c.execute("DELETE FROM records WHERE kind='voice_upload' AND expires<?",(time.time(),))
+        if c.execute("SELECT count(*) FROM records WHERE kind='voice_upload'").fetchone()[0]>=100:raise ValueError(t('media_busy'))
+        auth.put(c,'voice_upload',auth.digest(token),dict(name=name,language=language,gender=gender),expires)
+    return dict(upload_url=PUBLIC+'/voice-upload/'+token,method='PUT',expires_at=expires,max_bytes=20*1024*1024,instructions=t('voice_upload_instructions'))
+
+@mcp.tool(description=t('voice_design_status_tool'),annotations=READ)
+def get_voice_design(job_id:str)->dict:
+    import re
+    if not re.fullmatch('[a-f0-9]{24}',job_id):raise ValueError(t('missing'))
+    return audio_client.request('/voice-designer/jobs/'+job_id)
+
+@mcp.tool(description=t('voice_download_tool'),annotations=WRITE)
+def create_voice_from_download(download_id:str,name:str,language:Literal['he','ru','en']='ru',gender:Literal['male','female','unknown']='unknown')->dict:
+    return audio_client.request('/voice-designer/downloads/'+media_id(download_id),dict(name=name,language=language,gender=gender))
+
+@mcp.tool(description=t('variant_create'),annotations=WRITE)
+def create_voice_variant(source_voice_id:str,name:str,settings:dict|None=None,project_id:str='')->dict:
+    if source_voice_id not in {v['id'] for v in audio_client.request('/voices')}:raise ValueError(t('missing'))
+    return audio_client.request('/voices/'+source_voice_id+'/variant',dict(name=name,settings=settings))
+
+@mcp.tool(description=t('media_list'),annotations=READ)
+def list_media_workspace(offset:int=0,limit:int=20,query:str='')->dict:
+    from ember_video.mcp_workspace import compact_workspace
+    if offset<0 or not 1<=limit<=50:raise ValueError(t('invalid'))
+    return compact_workspace(dict(workflow=t('project_video_workflow'),projects=audio_client.request('/projects'),images=audio_client.request('/media/assets'),audio=audio_client.request('/jobs'),videos=audio_client.request('/media/renders')),offset,limit,query)
+
+@mcp.tool(description=t('project_workspace_tool'),annotations=READ)
+def get_media_project(project_id:str,history_offset:int=0,history_limit:int=20,version_revision:int|None=None)->dict:
+    from ember_video.mcp_workspace import compact_project
+    if history_offset<0 or not 1<=history_limit<=50:raise ValueError(t('invalid'))
+    result=audio_client.request('/projects/'+media_id(project_id)+'/workspace')
+    result=compact_project(result,history_offset,history_limit,version_revision)
+    return dict(result,tracking=audio_client.request('/projects/'+project_id+'/tracking'),monitor_url=activity_link(project_id))
+
+@mcp.tool(description=t('editor_templates_tool'),annotations=READ)
+def list_video_effect_templates()->list:
+    return audio_client.request('/scene-builder/templates')
+
+@mcp.tool(description=t('project_archive_tool'),annotations=ToolAnnotations(readOnlyHint=False,destructiveHint=True,openWorldHint=False))
+def archive_media_projects(revisions:dict[str,int])->dict:
+    if not 1<=len(revisions)<=100 or any(type(v) is not int or v<1 for v in revisions.values()):
+        raise ValueError(t('invalid'))
+    for pid in revisions:media_id(pid)
+    return audio_client.request('/projects/archive/selected',dict(revisions=revisions))
+
+@mcp.tool(description=t('editor_apply_tool'),annotations=WRITE)
+def apply_video_effect_template(project_id:str,revision:int,scene_id:str,template_id:str,text:str='',image_id:str='',start:float=0,duration:float=3)->dict:
+    return audio_client.request('/projects/'+media_id(project_id)+'/apply-template',dict(revision=revision,scene_id=scene_id,template_id=template_id,text=text,image_id=image_id,start=start,duration=duration))
+
+@mcp.tool(description=t('editor_patch_tool'),annotations=WRITE)
+def edit_video_scene(project_id:str,revision:int,scene_id:str,changes:dict,layer_index:int|None=None,shot_index:int|None=None)->dict:
+    return audio_client.request('/projects/'+media_id(project_id)+'/edit-scene',dict(revision=revision,scene_id=scene_id,changes=changes,layer_index=layer_index,shot_index=shot_index))
+
+@mcp.tool(description=t('framing_preview_tool'),annotations=READ)
+def preview_video_scene(project_id:str,scene_id:str,seconds:float=0):
+    import base64,math
+    from mcp.types import CallToolResult,TextContent,ImageContent
+    if not math.isfinite(seconds) or not 0<=seconds<=600:raise ValueError(t('invalid'))
+    workspace=audio_client.request('/scene-builder/project/'+media_id(project_id))
+    project=workspace['project']
+    scene=next((dict(s) for s in project['scenes'] if s['id']==media_id(scene_id)),None)
+    if scene is None:raise ValueError(t('missing'))
+    scene['duration']=workspace.get('durations',{}).get(scene_id,scene['duration'])
+    seconds=min(seconds,max(0,scene['duration']-1/240))
+    frame=audio_client.request('/scene-builder/frame',dict(scene=scene,seconds=seconds,orientation=project['output']['orientation']),binary=True,timeout=180)
+    return CallToolResult(content=[TextContent(type='text',text=json.dumps(dict(project_id=project_id,revision=project['revision'],scene_id=scene_id,seconds=seconds))),ImageContent(type='image',mimeType='image/jpeg',data=base64.b64encode(frame).decode())])
+
+@mcp.tool(description=t('region_split_tool'),annotations=WRITE)
+def split_video_edit_region(project_id:str,revision:int,scene_id:str,seconds:float)->dict:
+    return audio_client.request('/projects/'+media_id(project_id)+'/split-region',dict(revision=revision,scene_id=media_id(scene_id),seconds=seconds))
+
+@mcp.tool(description=t('stock_search_tool'),annotations=READ)
+def search_stock_videos(query:str,orientation:Literal['all','portrait','landscape','square']='all',page:int=1)->dict:
+    from urllib.parse import urlencode
+    return audio_client.request('/stock/search?'+urlencode(dict(query=query,orientation=orientation,page=page)))
+
+@mcp.tool(description=t('stock_import_tool'),annotations=EXTERNAL_WRITE)
+def import_stock_video(provider_id:int,project_id:str='')->dict:
+    return audio_client.request('/stock/import',dict(provider_id=provider_id,project_id=project_id),timeout=180)
+
+@mcp.tool(description=t('stock_inspect_tool'),annotations=READ)
+def inspect_stock_video(clip_id:str,start:float=0,end:float|None=None):
+    import base64
+    from urllib.parse import urlencode
+    from mcp.types import CallToolResult,TextContent,ImageContent
+    params={'start':start}
+    if end is not None:params['end']=end
+    image=audio_client.request('/stock-review/'+media_id(clip_id)+'/sheet?'+urlencode(params),binary=True,timeout=180)
+    return CallToolResult(content=[TextContent(type='text',text=t('stock_review_guide')),ImageContent(type='image',mimeType='image/jpeg',data=base64.b64encode(image).decode())])
+
+@mcp.tool(description=t('stock_feedback_tool'),annotations=WRITE)
+def record_stock_video_review(clip_id:str,expected:str,observed:str,decision:Literal['accepted','rejected','uncertain'],start:float=0,end:float|None=None,context_status:Literal['unverified','corroborated','illustrative','contradicted']='unverified',context_note:str='',evidence_urls:list[str]|None=None)->dict:
+    return audio_client.request('/stock-review/'+media_id(clip_id)+'/feedback',dict(expected=expected,observed=observed,decision=decision,start=start,end=end,context_status=context_status,context_note=context_note,evidence_urls=evidence_urls or []),timeout=180)
+
+@mcp.tool(description=t('footage_place_tool'),annotations=WRITE)
+def place_reviewed_video(clip_id:str,project_id:str,revision:int,scene_id:str,start:float,end:float,speed:float=1,volume:float=0,preset:Literal['keep','youtube','youtube_shorts']='keep')->dict:
+    return audio_client.request('/stock-review/'+media_id(clip_id)+'/place',dict(project_id=project_id,revision=revision,scene_id=scene_id,start=start,end=end,speed=speed,volume=volume,preset=preset))
+
+@mcp.tool(description=t('project_approve_video_tool'),annotations=WRITE)
+def approve_project_video(project_id:str,video_job_id:str)->dict:
+    return audio_client.request('/projects/'+media_id(project_id)+'/approve-video',dict(video_job_id=media_id(video_job_id)))
+
+@mcp.tool(description=t('project_restore_tool'),annotations=WRITE)
+def restore_media_project(project_id:str,version:int,current_revision:int)->dict:
+    return audio_client.request('/projects/'+media_id(project_id)+'/restore',dict(version=version,revision=current_revision))
+
+@mcp.tool(description=t('project_attach_tool'),annotations=WRITE)
+def attach_project_media(project_id:str,kind:Literal['image','audio','clip','download'],asset_id:str)->dict:
+    return audio_client.request('/projects/'+media_id(project_id)+'/assets',dict(kind=kind,asset_id=asset_id))
+
+@mcp.tool(description=t('media_import'),annotations=ToolAnnotations(readOnlyHint=False,destructiveHint=False,openWorldHint=True))
+def import_storyboard_image(download_url:str,name:str,project_id:str='')->dict:
+    if project_id:audio_client.request('/projects/'+media_id(project_id))
+    result=audio_client.request('/media/assets/import',dict(url=download_url,name=name))
+    if project_id:attach_project_media(project_id,'image',result['id'])
+    return result
+
+@mcp.tool(description=t('image_upload_tool'),annotations=WRITE)
+def prepare_image_upload(project_id:str,name:str)->dict:
+    audio_client.request('/projects/'+media_id(project_id))
+    token=secrets.token_urlsafe(32)
+    expires=int(time.time())+900
+    with auth.db() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        connection.execute("DELETE FROM records WHERE kind='image_upload' AND expires<?",(time.time(),))
+        if connection.execute("SELECT count(*) FROM records WHERE kind='image_upload'").fetchone()[0]>=100:
+            raise ValueError(t('media_busy'))
+        auth.put(connection,'image_upload',auth.digest(token),dict(project_id=project_id,name=name[:200]),expires)
+    return dict(upload_url=PUBLIC+'/image-upload/'+token,method='PUT',expires_at=expires,max_bytes=20*1024*1024,instructions=t('image_upload_instructions'))
+
+class ChatImageFile(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    download_url: str = Field(min_length=1,max_length=8000)
+    file_id: str = Field(min_length=1,max_length=500)
+    mime_type: str = ''
+    file_name: str = ''
+
+def send_chat_audio(file,path,data=None):
+    import tempfile,httpx
+    from ember_video.config import AUDIO
+    from ember_video.media_download import download
+    with tempfile.TemporaryDirectory() as tmp:
+        source=Path(tmp)/'audio'
+        download(file.download_url,destination=source,limit=256*1024*1024)
+        with source.open('rb') as stream:
+            result=httpx.post(AUDIO+path,data=data,files={'file':(file.file_name or 'audio',stream)},headers={'X-Ember-Request':'1'},timeout=120)
+        if result.is_error:raise ValueError(t('request_failed'))
+        return result.json()
+
+@mcp.tool(description=t('enhance_chat_recording'),annotations=EXTERNAL_WRITE,meta={'openai/fileParams':['file']})
+def enhance_chat_recording(file:ChatImageFile,method:Literal['denoise','enhance']='denoise',strength:float=.65,denoise:float=.5,steps:Literal[32,64,128]=64,gain:float=1)->dict:
+    from ember_video.enhance_options import EnhanceOptions
+    settings=EnhanceOptions(enhance_method=method,enhance_strength=strength,enhance_denoise=denoise,enhance_steps=steps,enhance_gain=gain).model_dump()
+    key=hashlib.sha256(json.dumps([file.file_id,settings],sort_keys=True).encode()).hexdigest()
+    with auth.db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        old=auth.get(c,'recording_enhancement',key)
+        if old:return old
+        job=send_chat_audio(file,'/jobs',{'spec':json.dumps(dict(mode='enhance',use_saved=False,**settings))})
+        jid=job['id']
+        folder=HOME/'jobs';folder.mkdir(parents=True,exist_ok=True)
+        (folder/f'{jid}.json').write_text(json.dumps(dict(job_id=jid,created_at=time.time())),encoding='utf8')
+        result=dict(job_id=jid,monitor_url=activity_link())
+        auth.put(c,'recording_enhancement',key,result)
+        return result
+
+@mcp.tool(description=t('enhance_cancel'),annotations=WRITE)
+def cancel_recording_enhancement(job_id:str)->dict:
+    receipt(job_id)
+    return audio_client.request('/jobs/'+job_id+'/cancel',{})
+
+@mcp.tool(description=t('enhance_adjust'),annotations=WRITE)
+def adjust_recording_enhancement(job_id:str,request_id:str,method:Literal['denoise','enhance']='denoise',strength:float=.65,denoise:float=.5,steps:Literal[32,64,128]=64,gain:float=1)->dict:
+    receipt(job_id)
+    if not 8<=len(request_id)<=100:raise ValueError(t('invalid'))
+    from ember_video.enhance_options import EnhanceOptions
+    settings=EnhanceOptions(enhance_method=method,enhance_strength=strength,enhance_denoise=denoise,enhance_steps=steps,enhance_gain=gain).model_dump()
+    key=hashlib.sha256(json.dumps([job_id,request_id,settings],sort_keys=True).encode()).hexdigest()
+    with auth.db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        old=auth.get(c,'enhancement_adjust',key)
+        if old:return old
+        job=audio_client.request('/enhance/reprocess',dict(job_id=job_id,**settings))
+        jid=job['id']
+        (HOME/'jobs'/f'{jid}.json').write_text(json.dumps(dict(job_id=jid,created_at=time.time())),encoding='utf8')
+        result=dict(job_id=jid,monitor_url=activity_link())
+        auth.put(c,'enhancement_adjust',key,result)
+        return result
+
+@mcp.tool(description=t('convert_chat_performance'),annotations=EXTERNAL_WRITE,meta={'openai/fileParams':['file']})
+def convert_chat_performance(file:ChatImageFile,voice_id:str,steps:int=32)->dict:
+    if not 1<=steps<=128:raise ValueError(t('invalid'))
+    key=hashlib.sha256(json.dumps([file.file_id,voice_id,steps]).encode()).hexdigest()
+    with auth.db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        old=auth.get(c,'performance_conversion',key)
+        if old:return old
+        spec=dict(mode='convert',voice=voice_id,use_saved=False,conversion_steps=steps)
+        job=send_chat_audio(file,'/jobs',{'spec':json.dumps(spec)})
+        jid=job['id']
+        folder=HOME/'jobs';folder.mkdir(parents=True,exist_ok=True)
+        (folder/f'{jid}.json').write_text(json.dumps(dict(job_id=jid,created_at=time.time())),encoding='utf8')
+        result=dict(job_id=jid,monitor_url=activity_link())
+        auth.put(c,'performance_conversion',key,result)
+        return result
+
+@mcp.tool(description=t('training_chat_source'),annotations=EXTERNAL_WRITE,meta={'openai/fileParams':['file']})
+def add_chat_training_recording(session_id:str,file:ChatImageFile)->dict:
+    validate_training_id(session_id)
+    key=hashlib.sha256(json.dumps([session_id,file.file_id]).encode()).hexdigest()
+    with auth.db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        old=auth.get(c,'training_chat_source',key)
+        if old:return old
+        row=send_chat_audio(file,'/voice-training/sessions/'+session_id+'/sources')
+        result=dict(session_id=session_id,revision=row['revision'])
+        auth.put(c,'training_chat_source',key,result)
+        return result
+
+@mcp.tool(description=t('manage_chat_voice'),annotations=ToolAnnotations(readOnlyHint=False,destructiveHint=True,openWorldHint=False))
+def manage_chat_voice(voice_id:str,action:Literal['rename','archive'],name:str='')->dict:
+    voice=next((v for v in audio_client.request('/voices') if v['id']==voice_id and voice_id!='general'),None)
+    if not voice:raise ValueError(t('missing'))
+    path='/voices/'+voice_id
+    if action=='archive':return audio_client.request(path+'/archive',{})
+    if not name.strip():raise ValueError(t('invalid'))
+    fields={k:voice[k] for k in ('category','language','gender') if voice.get(k)}
+    audio_client.request(path,dict(fields,name=name.strip()))
+    return dict(id=voice_id,name=name.strip())
+
+def dubbing_links(row):
+    expires=int(time.time())+3600;ident=media_id(row['id']);token=signature('dubbing:'+ident,expires)
+    row['monitor_url']=activity_link()
+    row['tracking_url']=row['monitor_url']
+    row['editor_url']='http://127.0.0.1:8890/dubbing-studio?id='+ident
+    row['source_url']=PUBLIC+f'/dubbing-file/{ident}/source?expires={expires}&signature={token}'
+    row['expires_at']=expires
+    row['delivery_instruction']=t('dub_deliver')
+    row['continuation_instruction']=t('dub_continue_tool')
+    row['auto_correct']=row.get('auto_correct',True)
+    row['next_action']='deliver' if row.get('status')=='ready' else 'poll' if row.get('status') in ('queued','running') else 'review_correct_render' if row.get('auto_correct') else 'assign_render'
+    if row.get('output_run') and row.get('status','ready')=='ready':
+        row['video_url']=PUBLIC+f'/dubbing-file/{ident}/output?expires={expires}&signature={token}'
+        row['download_url']=row['video_url']
+        row['result']=dict(type='video',url=row['video_url'],download_url=row['video_url'])
+        row['subtitles_url']=PUBLIC+f'/dubbing-file/{ident}/subtitles?expires={expires}&signature={token}'
+    return row
+
+@mcp.tool(description=t('dub_create_tool'),annotations=WRITE)
+def create_dubbing_project(request_id:str,name:str,target_language:Literal['he','ru','en'],youtube_url:str='',clip_id:str='',source_language:Literal['auto','he','ru','en','ar']='auto',speaker_count:int=0,min_speed_percent:float=105,auto_correct:bool=True,source_languages:list[Literal['he','ru','en','ar']]|None=None,language_hint:str='')->dict:
+    row=audio_client.request('/dubbing',dict(request_id=request_id,name=name,target_language=target_language,youtube_url=youtube_url,clip_id=clip_id,source_language=source_language,speaker_count=speaker_count,min_speed_percent=min_speed_percent,auto_correct=auto_correct,source_languages=source_languages or [],language_hint=language_hint))
+    return dubbing_links(row)
+
+@mcp.tool(description=t('dub_upload_tool'),annotations=WRITE,meta={'openai/fileParams':['file']})
+def import_chat_dubbing_video(request_id:str,file:ChatImageFile,name:str,target_language:Literal['he','ru','en'],source_language:Literal['auto','he','ru','en','ar']='auto',speaker_count:int=0,min_speed_percent:float=105,auto_correct:bool=True,source_languages:list[Literal['he','ru','en','ar']]|None=None,language_hint:str='')->dict:
+    row=audio_client.request('/dubbing',dict(request_id=request_id,name=name,target_language=target_language,download_url=file.download_url,source_language=source_language,speaker_count=speaker_count,min_speed_percent=min_speed_percent,auto_correct=auto_correct,source_languages=source_languages or [],language_hint=language_hint))
+    return dubbing_links(row)
+
+@mcp.tool(description=t('dub_read_tool'),annotations=READ)
+def get_dubbing_project(project_id:str='',offset:int=0,limit:int=40)->dict:
+    if not project_id:return {'projects':[dubbing_links(row) for row in audio_client.request('/dubbing')]}
+    if offset<0 or not 1<=limit<=100:raise ValueError(t('invalid'))
+    row=audio_client.request('/dubbing/'+media_id(project_id));segments=row.pop('segments');row.update(segments=segments[offset:offset+limit],total_segments=len(segments),next_offset=offset+limit if offset+limit<len(segments) else None)
+    row['caption_evidence']={sid:items for sid,items in row.get('caption_evidence',{}).items() if sid in {s['id'] for s in row['segments']}}
+    row['caption_evidence_instruction']=t('dub_caption_guide')
+    return dubbing_links(row)
+
+@mcp.tool(description=t('dub_edit_tool'),annotations=WRITE)
+def edit_dubbing_project(project_id:str,revision:int,segments:list[dict]|None=None,speakers:list[dict]|None=None,settings:dict|None=None)->dict:
+    from ember_video.dubbing import Patch
+    body=Patch(revision=revision,segments=segments or [],speakers=speakers,settings=settings or {})
+    import urllib.request
+    from ember_video.config import AUDIO
+    req=urllib.request.Request(AUDIO+'/dubbing/'+media_id(project_id),data=body.model_dump_json().encode(),method='PATCH',headers={'Content-Type':'application/json','X-Ember-Request':'1'})
+    with urllib.request.urlopen(req,timeout=30) as response:row=json.load(response)
+    return dict(id=row['id'],revision=row['revision'],status=row['status'],monitor_url=activity_link())
+
+@mcp.tool(description=t('dub_action_tool'),annotations=WRITE)
+def run_dubbing_project(project_id:str,revision:int,action:Literal['analyze','translate','render','subtitles'],segment_ids:list[str]|None=None)->dict:
+    row=audio_client.request('/dubbing/'+media_id(project_id)+'/actions',dict(revision=revision,action=action,segment_ids=segment_ids or []))
+    row['total_segments']=len(row.pop('segments',[]));return dubbing_links(row)
+
+@mcp.tool(description=t('dub_cancel_tool'),annotations=WRITE)
+def cancel_dubbing_project(project_id:str)->dict:
+    return audio_client.request('/dubbing/'+media_id(project_id)+'/cancel',{})
+
+@mcp.tool(description=t('voice_chat_tool'),annotations=EXTERNAL_WRITE,meta={'openai/fileParams':['file']})
+def import_chat_voice(file:ChatImageFile,name:str,language:Literal['he','ru','en']='ru',gender:Literal['male','female','unknown']='unknown')->dict:
+    key=hashlib.sha256(json.dumps([file.file_id,name,language,gender]).encode()).hexdigest()
+    with auth.db() as c:
+        c.execute('BEGIN IMMEDIATE');old=auth.get(c,'chat_voice_import',key)
+        if old:return dict(old,reused=True)
+        result=audio_client.request('/voice-designer/chat-file',dict(download_url=file.download_url,name=name,language=language,gender=gender),timeout=120)
+        auth.put(c,'chat_voice_import',key,result);return result
+
+@mcp.tool(description=t('chat_image_import_tool'),annotations=EXTERNAL_WRITE,meta={'openai/fileParams':['file']})
+def import_chat_image(project_id:str,file:ChatImageFile)->dict:
+    project_id=media_id(project_id)
+    audio_client.request('/projects/'+project_id)
+    key=hashlib.sha256((project_id+'\n'+file.file_id).encode()).hexdigest()
+    # File IDs are stable while signed URLs rotate. Keep the URL out of receipts.
+    with auth.db() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        existing=auth.get(connection,'chat_image_import',key)
+        if existing:return dict(existing,reused=True)
+        result=import_storyboard_image(file.download_url,file.file_name or file.file_id,project_id)
+        result=dict(result,project_id=project_id)
+        auth.put(connection,'chat_image_import',key,result)
+    return result
+
+@mcp.tool(description=t('media_save'),annotations=WRITE)
+def save_storyboard(project:dict,project_id:str|None=None)->dict:
+    from ember_video.projects import Project
+    import re
+    if project_id and not re.fullmatch('[a-f0-9]{32}',project_id):raise ValueError(t('invalid'))
+    result=audio_client.request('/projects'+('/'+project_id if project_id else ''),Project(**project).model_dump())
+    return dict(result,monitor_url=activity_link(result['id']))
+
+def media_request(request_id,path,body):
+    import re
+    if not re.fullmatch('[a-zA-Z0-9_-]{8,100}',request_id):raise ValueError(t('invalid'))
+    fingerprint=hashlib.sha256(json.dumps([path,body],sort_keys=True).encode()).hexdigest()
+    with auth.db() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        old=auth.get(connection,'media_request',request_id)
+        if old:
+            if old['fingerprint']!=fingerprint:raise ValueError(t('conflict'))
+            return dict(old.get('receipt',{'id':old['id']}),reused=True,monitor_url=activity_link(body.get('project_id','')))
+        result=audio_client.request(path,body)
+        auth.put(connection,'media_request',request_id,dict(id=result['id'],fingerprint=fingerprint,receipt=result))
+        return dict(result,monitor_url=activity_link(body.get('project_id','')))
+
+@mcp.tool(description=t('t2i_guide'),annotations=WRITE)
+def create_text_image(request_id:str,name:str,prompt:str,orientation:Literal['portrait','landscape','square']='portrait',quality:Literal['fast','quality']='fast',seed:int=42,project_id:str='')->dict:
+    from ember_video.text_image import Generate
+    body=Generate(request_id=request_id,name=name,prompt=prompt,orientation=orientation,quality=quality,seed=seed,project_id=project_id)
+    return media_request(request_id,'/text-image/jobs',body.model_dump())
+
+@mcp.tool(description=t('t2i_status_tool'),annotations=READ)
+def get_text_image_job(job_id:str)->dict:
+    result=audio_client.request('/text-image/jobs/'+media_id(job_id))
+    result['monitor_url']=activity_link(result.get('project_id',''))
+    if result.get('status')=='ready':result['image_url']=activity_link().replace('/activity?', '/activity-file/text_image/'+job_id+'?')
+    return result
+
+@mcp.tool(description=t('t2i_cancel_tool'),annotations=WRITE)
+def cancel_text_image_job(job_id:str)->dict:
+    return audio_client.request('/text-image/jobs/'+media_id(job_id)+'/cancel',{})
+
+@mcp.tool(description=t('i2v_guide'),annotations=WRITE)
+def create_image_video(request_id:str,image_id:str,name:str,prompt:str,orientation:Literal['landscape','portrait','square']='landscape',frames:Literal[25,49,73,97]=49,seed:int=42,project_id:str='',quality:Literal['standard','hd_fast','hd']='hd_fast')->dict:
+    from ember_video.image_video import Generate
+    body=Generate(image_id=image_id,name=name,prompt=prompt,orientation=orientation,frames=frames,seed=seed,project_id=project_id,quality=quality)
+    return media_request(request_id,'/image-video/jobs',body.model_dump())
+
+@mcp.tool(description=t('i2v_continue_guide'),annotations=WRITE)
+def continue_image_video(request_id:str,source_kind:Literal['clip','video'],source_id:str,name:str,prompt:str,orientation:Literal['landscape','portrait','square']='landscape',frames:Literal[25,49,73,97]=49,seed:int=42,project_id:str='',quality:Literal['standard','hd_fast','hd']='hd_fast')->dict:
+    from ember_video.image_video import Generate
+    body=Generate(source_kind=source_kind,source_id=source_id,name=name,prompt=prompt,orientation=orientation,frames=frames,seed=seed,project_id=project_id,quality=quality)
+    return media_request(request_id,'/image-video/jobs',body.model_dump())
+
+@mcp.tool(description=t('i2v_append_guide'),annotations=WRITE)
+def append_video_clip(request_id:str,clip_id:str,project_id:str='',revision:int=0)->dict:
+    from ember_video.image_video import Append
+    body=Append(clip_id=clip_id,project_id=project_id,revision=revision)
+    return media_request(request_id,'/image-video/append',body.model_dump())
+
+@mcp.tool(description=t('i2v_status_tool'),annotations=READ)
+def get_image_video_job(job_id:str)->dict:
+    result=audio_client.request('/image-video/jobs/'+media_id(job_id))
+    result['monitor_url']=activity_link()
+    if result.get('status')=='ready':
+        result['video_url']=result['monitor_url'].replace('/activity?', '/activity-file/image_video/'+job_id+'?')
+    return result
+
+@mcp.tool(description=t('i2v_cancel_tool'),annotations=WRITE)
+def cancel_image_video_job(job_id:str)->dict:
+    return audio_client.request('/image-video/jobs/'+media_id(job_id)+'/cancel',{})
+
+@mcp.tool(description=t('media_align'),annotations=WRITE)
+def align_storyboard_audio(request_id:str,project_id:str,revision:int)->dict:
+    return media_request(request_id,'/media/align',dict(project_id=project_id,revision=revision))
+
+@mcp.tool(description=t('review_tool'),annotations=READ)
+def review_storyboard(project_id:str,revision:int)->dict:
+    return audio_client.request('/media/review',dict(project_id=media_id(project_id),revision=revision))
+
+@mcp.tool(description=t('approve_tool'),annotations=WRITE)
+def approve_storyboard(project_id:str,revision:int)->dict:
+    return audio_client.request('/media/approve',dict(project_id=media_id(project_id),revision=revision))
+
+@mcp.tool(description=t('media_words'),annotations=READ)
+def get_subtitle_words(alignment_id:str)->dict:
+    return audio_client.request('/media/jobs/'+media_id(alignment_id)+'/words')
+
+@mcp.tool(description=t('transcribe_tool'),annotations=WRITE)
+def transcribe_media(request_id:str,asset_id:str,source_kind:Literal['download','audio']='download',language:Literal['he','ru','en']='he')->dict:
+    return media_request(request_id,'/media/transcribe',dict(asset_id=asset_id,source_kind=source_kind,language=language))
+
+@mcp.tool(description=t('caption_effect_tool'),annotations=WRITE)
+def set_subtitle_effect(alignment_id:str,revision:int,scope:Literal['all','caption','word','range'],caption:dict,index:int=0,end_index:int|None=None,mode:Literal['word','phrase']='phrase')->dict:
+    return audio_client.request('/media/jobs/'+media_id(alignment_id)+'/caption-effect',dict(revision=revision,scope=scope,caption=caption,index=index,end_index=end_index,mode=mode))
+
+@mcp.tool(description=t('caption_groups_tool'),annotations=READ)
+def get_subtitle_groups(alignment_id:str,mode:Literal['word','phrase']='phrase')->dict:
+    return audio_client.request('/media/jobs/'+media_id(alignment_id)+'/caption-groups?mode='+mode)
+
+@mcp.tool(description=t('media_edit_words'),annotations=WRITE)
+def save_subtitle_words(alignment_id:str,revision:int,words:list[dict])->dict:
+    return audio_client.request('/media/jobs/'+media_id(alignment_id)+'/words',dict(revision=revision,words=words))
+
+@mcp.tool(description=t('media_render'),annotations=WRITE)
+def render_storyboard(request_id:str,alignment_id:str,words_revision:int,subtitles:Literal['word','phrase','none']|None=None,position:Literal['top','middle','bottom']|None=None,orientation:Literal['landscape','portrait','square']|None=None,font_size:int|None=None,margin:int|None=None,settings:dict|None=None,project_id:str='')->dict:
+    from ember_video.media_options import OutputSettings
+    extra=OutputSettings(**(settings or {})).model_dump(exclude_unset=True)
+    explicit={k:v for k,v in dict(subtitles=subtitles,position=position,orientation=orientation,font_size=font_size,margin=margin).items() if v is not None}
+    return media_request(request_id,'/media/render',{**dict(alignment_id=media_id(alignment_id),words_revision=words_revision,project_id=media_id(project_id) if project_id else ''),**explicit,**extra})
+
+@mcp.tool(description=t('sfx_align'),annotations=WRITE)
+def align_sound_effects(request_id:str,audio_job_id:str,language:Literal['he','ru','en'])->dict:
+    receipt(audio_job_id)
+    return media_request(request_id,'/sounds/align',dict(audio_job_id=audio_job_id,language=language))
+
+@mcp.tool(description=t('sfx_mix'),annotations=WRITE)
+def mix_sound_effects(request_id:str,alignment_id:str,words_revision:int,sound_effects:list[dict],narration_gain:float=1)->dict:
+    return media_request(request_id,'/sounds/mix',dict(alignment_id=media_id(alignment_id),words_revision=words_revision,sound_effects=sound_effects,narration_gain=narration_gain))
+
+@mcp.tool(description=t('sfx_search'),annotations=READ)
+def search_sound_effects(query:str='',folder:str='',tags:list[str]|None=None,lang:Literal['he','ru','en']|None=None,favorites:bool=False)->dict:
+    from urllib.parse import urlencode
+    return dict(sounds=audio_client.request('/sounds?'+urlencode(dict(query=query,folder=folder,tags=','.join(tags or []),favorites=favorites,**({'lang':lang} if lang else {})))),facets=audio_client.request('/sounds/facets'),guide=t('sfx_guide'))
+
+@mcp.tool(description=t('sfx_edit'),annotations=WRITE)
+def edit_sound_effect(sound_id:str,metadata:dict)->dict:
+    import re
+    if not re.fullmatch(r'[a-zA-Z0-9_-]{1,180}',sound_id):raise ValueError(t('invalid'))
+    return audio_client.request('/sounds/'+sound_id+'/metadata',metadata)
+
+@mcp.tool(description=t('music_search'),annotations=READ)
+def search_music(query:str='',genre:str='',culture:str='',mood:str='',occasion:str='',pace:str='',tags:list[str]|None=None,category:str='',favorites_only:bool=False)->dict:
+    from urllib.parse import urlencode
+    params=dict(query=query,genre=genre,culture=culture,mood=mood,occasion=occasion,pace=pace,tags=','.join(tags or []),category=category,favorites_only=str(favorites_only).lower())
+    return dict(tracks=audio_client.request('/music?'+urlencode(params)),facets=audio_client.request('/music/facets'),guide=t('music_guide'))
+
+@mcp.tool(description=t('music_timeline_tool'),annotations=WRITE)
+def set_video_music_timeline(project_id:str,revision:int,segments:list[dict])->dict:
+    return audio_client.request('/projects/'+media_id(project_id)+'/music-timeline',dict(revision=revision,segments=segments))
+
+@mcp.tool(description=t('music_edit'),annotations=WRITE)
+def edit_music_metadata(music_id:str,metadata:dict)->dict:
+    return audio_client.request('/music/'+media_id(music_id),metadata)
+
+@mcp.tool(description=t('music_archive'),annotations=WRITE)
+def archive_music(music_id:str,revision:int,archived:bool=True)->dict:
+    return audio_client.request('/music/'+media_id(music_id)+'/archive',dict(revision=revision,archived=archived))
+
+@mcp.tool(description=t('social_read'),annotations=READ)
+def get_social_workspace(project_id:str='')->dict:
+    from urllib.parse import urlencode
+    return dict(connections=audio_client.request('/social/connections'),publications=audio_client.request('/social/publications?'+urlencode(dict(project_id=project_id))),guide=t('social_guide'))
+
+@mcp.tool(description=t('channel_history_guide'),annotations=READ)
+def list_channel_projects(channel_id:str='',platform:str='',query:str='',language:str='',offset:int=0,limit:int=50)->dict:
+    from urllib.parse import urlencode
+    if offset<0 or not 1<=limit<=100:raise ValueError(t('invalid'))
+    return audio_client.request('/channel-history?'+urlencode(dict(channel_id=channel_id,platform=platform,query=query,language=language,offset=offset,limit=limit)))
+
+@mcp.tool(description=t('social_draft'),annotations=WRITE)
+def save_social_draft(draft:dict,publication_id:str|None=None)->dict:
+    return audio_client.request('/social/publications'+('/'+media_id(publication_id) if publication_id else ''),draft)
+
+@mcp.tool(description=t('social_publish'),annotations=EXTERNAL_WRITE)
+async def publish_social_video(publication_id:str)->dict:
+    import asyncio
+    # Buffer fetches media from this gateway while the publishing service waits.
+    # Keep its event loop free to serve that request and preflight callbacks.
+    return await asyncio.to_thread(audio_client.request,'/social/publications/'+media_id(publication_id)+'/publish',{},timeout=180)
+
+@mcp.tool(description=t('social_comments'),annotations=READ)
+def get_social_comments(publication_id:str)->dict:
+    # Compatibility for clients whose discovered tool schema is still cached.
+    from urllib.parse import urlencode
+    if publication_id.startswith('page:'):
+        parts=publication_id.split(':')
+        if len(parts)!=3 or not parts[2].isdigit():raise ValueError(t('invalid'))
+        return audio_client.request('/social/inbox/threads?'+urlencode(dict(channel_id='' if parts[1]=='all' else parts[1],offset=int(parts[2]),limit=20)))
+    if publication_id=='all' or publication_id.startswith('UC'):
+        return audio_client.request('/social/inbox/threads?'+urlencode(dict(channel_id='' if publication_id=='all' else publication_id,limit=20)))
+    if publication_id.startswith('inbox:'):
+        parts=publication_id.split(':')
+        if len(parts)!=4:raise ValueError(t('invalid'))
+        return audio_client.request('/social/inbox/thread?'+urlencode(dict(channel_id=parts[1],thread_id=parts[2])))
+    return audio_client.request('/social/publications/'+media_id(publication_id)+'/comments')
+
+@mcp.tool(description=t('inbox_sync_tool'),annotations=WRITE)
+def sync_all_channel_comments()->dict:
+    return audio_client.request('/social/inbox/sync',{})
+
+@mcp.tool(description=t('inbox_status_tool'),annotations=READ)
+def get_comment_sync_status()->dict:
+    return audio_client.request('/social/inbox/status')
+
+@mcp.tool(description=t('inbox_list_tool'),annotations=READ)
+def list_cached_comment_threads(channel_id:str='',needs_reply:bool=False,offset:int=0,limit:int=20)->dict:
+    from urllib.parse import urlencode
+    return audio_client.request('/social/inbox/threads?'+urlencode(dict(channel_id=channel_id,needs_reply=str(needs_reply).lower(),offset=offset,limit=limit)))
+
+@mcp.tool(description=t('inbox_thread_tool'),annotations=READ)
+def get_cached_comment_thread(channel_id:str,thread_id:str)->dict:
+    from urllib.parse import urlencode
+    return audio_client.request('/social/inbox/thread?'+urlencode(dict(channel_id=channel_id,thread_id=thread_id)))
+
+@mcp.tool(description=t('inbox_reply_tool'),annotations=EXTERNAL_WRITE)
+def reply_to_cached_comment(channel_id:str,thread_id:str,revision:str,text:str,request_id:str)->dict:
+    return audio_client.request('/social/inbox/reply',dict(channel_id=channel_id,thread_id=thread_id,revision=revision,text=text,request_id=request_id),timeout=180)
+
+@mcp.tool(description=t('social_sync'),annotations=WRITE)
+def sync_social_comments(publication_id:str)->dict:
+    # Sync is explicitly global; keep the legacy argument for old schemas.
+    return audio_client.request('/social/inbox/sync',{})
+
+@mcp.tool(description=t('social_reply'),annotations=EXTERNAL_WRITE)
+def reply_to_social_comment(publication_id:str,comment_id:str,text:str,request_id:str)->dict:
+    if publication_id.startswith('inbox:'):
+        parts=publication_id.split(':')
+        if len(parts)!=4:raise ValueError(t('invalid'))
+        return audio_client.request('/social/inbox/reply',dict(channel_id=parts[1],thread_id=parts[2],revision=parts[3],text=text,request_id=request_id),timeout=180)
+    return audio_client.request('/social/publications/'+media_id(publication_id)+'/reply',dict(comment_id=comment_id,text=text,request_id=request_id))
+
+@mcp.tool(description=t('video_import_tool'),annotations=EXTERNAL_WRITE)
+def import_ready_video(download_url:str,name:str,project_id:str='',language:Literal['he','ru','en']='ru')->dict:
+    result=audio_client.request('/media/videos/import',dict(download_url=download_url,name=name,project_id=project_id,language=language))
+    return dict(result,monitor_url=activity_link(result.get('project_id') or project_id))
+
+def media_id(value):
+    import re
+    if not re.fullmatch('[a-f0-9]{32}',value):raise ValueError(t('missing'))
+    return value
+
+def media_signature(ident,kind,expires):
+    return hmac.new(signing_key(),f'media:{ident}:{kind}:{expires}'.encode(),hashlib.sha256).hexdigest()
+
+@mcp.tool(description=t('media_job'),annotations=READ)
+def get_video_job(job_id:str)->dict:
+    ident=media_id(job_id)
+    result=audio_client.request('/media/jobs/'+ident)
+    if result['status']=='ready':
+        expires=int(time.time())+3600
+        kinds=('video',) if result.get('kind')=='import_video' else ('video','srt','vtt','audio') if result.get('kind')=='render' else ('srt','vtt','audio') if result.get('kind')=='transcribe' else ('audio',)
+        result['files']={kind:PUBLIC+f'/media-file/{ident}/{kind}?expires={expires}&signature={media_signature(ident,kind,expires)}' for kind in kinds}
+        if result.get('kind') in ('render','import_video'):
+            result.update(storage='ember',video_job_id=ident,workflow=t('project_video_workflow'))
+            result.update(download_url=result['files']['video'],preview_url=result['files']['video']+'&download=false',expires_at=expires,delivery_instruction=t('media_deliver'))
+    result['monitor_url']=activity_link()
+    return result
+
+@mcp.tool(description=t('video_resolve_tool'),annotations=READ)
+def find_ready_video(download_url:str='',video_job_id:str='')->dict:
+    import re
+    videos=audio_client.request('/media/renders')
+    if video_job_id:
+        ident=media_id(video_job_id)
+        row=next((v for v in videos if v['video_job_id']==ident),None)
+        if row is None:return dict(found=False,guide=t('missing'))
+        return dict(found=True,video_job_id=ident,project_id=row['project_id'],video=get_video_job(ident))
+    if not download_url:
+        return dict(videos=videos)
+    parsed=urlsplit(download_url)
+    match=re.fullmatch(r'/media-file/([a-f0-9]{32})/video',parsed.path)
+    if parsed.scheme!='https' or parsed.netloc!=urlsplit(PUBLIC).netloc or not match:
+        return dict(found=False,guide=t('video_resolve_external'))
+    ident=match.group(1)
+    row=next((v for v in videos if v['id']==ident),None)
+    if row is None:return dict(found=False,guide=t('missing'))
+    return dict(found=True,video_job_id=ident,project_id=row['project_id'],video=get_video_job(ident))
+
+@mcp.tool(description=t('media_cancel'),annotations=WRITE)
+def cancel_video_job(job_id:str)->dict:
+    return audio_client.request('/media/jobs/'+media_id(job_id)+'/cancel',{})
+
+@asynccontextmanager
+async def lifespan(app):
+    async with mcp.session_manager.run():yield
+app=FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
+
+@app.get('/health')
+def health():return {'status':'ok','product':'ember_video'}
+
+@app.get('/dubbing-file/{ident}/{kind}')
+def dubbing_file(ident:str,kind:Literal['source','output','audio','subtitles'],expires:int,signature:str):
+    ident=media_id(ident)
+    if expires<time.time() or expires>time.time()+3601 or not hmac.compare_digest(signature,globals()['signature']('dubbing:'+ident,expires)):raise HTTPException(403)
+    import urllib.request
+    from ember_video.config import AUDIO
+    from fastapi.responses import StreamingResponse
+    response=urllib.request.urlopen(AUDIO+f'/dubbing/{ident}/files/{kind}',timeout=30)
+    def chunks():
+        try:
+            while block:=response.read(1024*256):yield block
+        finally:response.close()
+    return StreamingResponse(chunks(),media_type='application/x-subrip' if kind=='subtitles' else 'audio/wav' if kind=='audio' else 'video/mp4',headers={'Cache-Control':'private, no-store'})
+
+def check_activity(expires,sig):
+    if expires<time.time() or expires>time.time()+3601 or not hmac.compare_digest(sig,signature('activity',expires)):raise HTTPException(403)
+
+@app.get('/activity')
+def activity_page(expires:int,signature:str):
+    check_activity(expires,signature)
+    from fastapi.responses import FileResponse
+    from ember_video.config import ROOT
+    return FileResponse(ROOT/'ember_video/activity.html',headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'"})
+
+@app.get('/activity.js')
+@app.get('/activity.css')
+def activity_static(request:Request):
+    from fastapi.responses import FileResponse
+    from ember_video.config import ROOT
+    return FileResponse(ROOT/'ember_video'/request.url.path.removeprefix('/'))
+
+@app.get('/activity/catalog')
+def activity_catalog(language:str='he'):
+    from ember_video.activity import labels
+    return labels(language)
+
+@app.get('/activity/data')
+def activity_data(expires:int,signature:str,offset:int=0,limit:int=50,project_id:str=''):
+    check_activity(expires,signature)
+    if offset<0 or not 1<=limit<=100:raise HTTPException(400)
+    result=audio_client.request(f'/activity/data?offset={offset}&limit={limit}'+('&project_id='+media_id(project_id) if project_id else ''))
+    for row in result['jobs']:
+        if row.get('result'):
+            if row['source']=='dubbing':row['result']['url']=dubbing_links({'id':row['id'],'output_run':True})['video_url']
+            else:row['result']['url']=f'/activity-file/{row["source"]}/{row["id"]}?expires={expires}&signature={signature}'
+    sign_project_results(result,expires,signature)
+    return JSONResponse(result,headers={'Cache-Control':'private, no-store'})
+
+@app.get('/activity-file/{source}/{ident}')
+def activity_file(source:Literal['video','audio','download','image_video','text_image'],ident:str,expires:int,signature:str):
+    import re
+    check_activity(expires,signature)
+    if not re.fullmatch('[a-f0-9]{24}' if source=='audio' else '[a-f0-9]{32}',ident):raise HTTPException(404)
+    path={'text_image':f'/text-image/jobs/{ident}/image','image_video':f'/image-video/jobs/{ident}/video','video':f'/media/jobs/{ident}/file/video','audio':f'/jobs/{ident}/audio','download':f'/tools/youtube/assets/{ident}/file'}[source]
+    return Response(audio_client.request(path,binary=True),media_type={'text_image':'image/png','image_video':'video/mp4','video':'video/mp4','audio':'audio/wav','download':'application/octet-stream'}[source],headers={'Cache-Control':'private, no-store'})
+
+@app.get('/consent')
+def consent(ticket:str):
+    with auth.db() as c:
+        approved=auth.get(c,'approved',auth.digest(ticket));pending=auth.get(c,'request',auth.digest(ticket))
+    if approved:return RedirectResponse(approved['url'],303)
+    if not pending:raise HTTPException(400,t('expired'))
+    return HTMLResponse('<!doctype html><html lang="ru"><meta charset="utf-8"><meta http-equiv="refresh" content="3"><title>Ember Video</title><h1>'+html.escape(t('consent_title'))+'</h1><p>'+html.escape(t('consent_note'))+'</p><code>'+html.escape(auth.digest(ticket)[:12])+'</code></html>',headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"})
+
+@app.get('/training-clip/{ident}/{clip_id}')
+def training_clip(ident:str,clip_id:str,expires:int,signature:str):
+    import re
+    if not re.fullmatch('[a-f0-9]{24}',ident) or not re.fullmatch('[a-f0-9]{16}',clip_id):raise HTTPException(404)
+    if expires<time.time() or expires>time.time()+3601 or not hmac.compare_digest(signature,media_signature(ident,'training-'+clip_id,expires)):raise HTTPException(403)
+    return Response(audio_client.request('/voice-training/sessions/'+ident+'/clips/'+clip_id,binary=True),media_type='audio/wav',headers={'Cache-Control':'private, no-store'})
+
+@app.get('/audio/{jid}')
+def audio(jid:str,expires:int,signature:str,original:bool=False):
+    if expires<time.time() or expires>time.time()+3601 or not hmac.compare_digest(signature,globals()['signature'](jid+('-original' if original else ''),expires)):raise HTTPException(403)
+    try:receipt(jid)
+    except ValueError:raise HTTPException(404)
+    return Response(audio_client.request('/jobs/'+jid+('/original' if original else '/audio'),binary=True),media_type='audio/wav',headers={'Cache-Control':'private, no-store','Content-Disposition':f'attachment; filename="{jid}.wav"'})
+
+@app.api_route('/buffer-media/{ident}/video.mp4', methods=['GET','HEAD'])
+def buffer_media(ident:str, signature:str):
+    from fastapi.responses import FileResponse
+    from ember_video import social,media
+    media_id(ident)
+    if not hmac.compare_digest(signature,media_signature(ident,'buffer',0)):raise HTTPException(403)
+    with social.database() as db:row=social.load(db,ident)
+    if row.get('provider')!='buffer' or row.get('status') not in ('publishing','unknown','uploaded','published','scheduled','awaiting_creator'):raise HTTPException(404)
+    path=media.item('jobs',row['video_job_id'])/'output.mp4'
+    if not path.is_file():raise HTTPException(404)
+    return FileResponse(path,media_type='video/mp4',headers={'Cache-Control':'private, no-store'})
+
+
+@app.get('/media-file/{ident}/{kind}')
+def media_file(ident:str,kind:Literal['video','srt','vtt','audio'],expires:int,signature:str,download:bool=True):
+    from fastapi.responses import StreamingResponse
+    import urllib.request
+    from ember_video.config import AUDIO
+    media_id(ident)
+    if expires<time.time() or expires>time.time()+3601 or not hmac.compare_digest(signature,media_signature(ident,kind,expires)):raise HTTPException(403)
+    response=urllib.request.urlopen(AUDIO+'/media/jobs/'+ident+'/file/'+kind,timeout=30)
+    def chunks():
+        try:
+            while data:=response.read(1024*1024):yield data
+        finally:response.close()
+    extension,mime={'video':('mp4','video/mp4'),'srt':('srt','application/x-subrip'),'vtt':('vtt','text/vtt'),'audio':('wav','audio/wav')}[kind]
+    disposition='attachment' if download else 'inline'
+    return StreamingResponse(chunks(),media_type=mime,headers={'Cache-Control':'private, no-store','Content-Disposition':f'{disposition}; filename="{ident}.{extension}"'})
+
+@mcp.tool(description=t('download_search_tool'),annotations=READ)
+def search_youtube_sources(query:str,count:int=5)->dict:
+    from urllib.parse import urlencode
+    return audio_client.request('/tools/youtube/search?'+urlencode(dict(query=query,count=count)),timeout=90)
+
+@mcp.tool(description=t('download_import_tool'),annotations=EXTERNAL_WRITE)
+def import_youtube_sources(urls:list[str],mode:Literal['video','audio']='video',project_id:str='',combine:bool=False)->dict:
+    result=audio_client.request('/tools/youtube/import',dict(urls=urls,mode=mode,project_id=project_id,combine=combine))
+    return dict(result,monitor_url=activity_link(project_id))
+
+@mcp.tool(description=t('download_status_tool'),annotations=READ)
+def get_youtube_source(asset_id:str)->dict:
+    row=audio_client.request('/tools/youtube/assets/'+media_id(asset_id))
+    if row['status']=='ready':
+        expires=int(time.time())+3600
+        row['download_url']=PUBLIC+f'/source-file/{asset_id}?expires={expires}&signature={media_signature(asset_id,"source",expires)}'
+    return row
+
+@mcp.tool(description=t('download_music_tool'),annotations=WRITE)
+def save_youtube_audio_to_library(asset_id:str,name:str,kind:Literal['music','sound']='music',tags:list[str]|None=None,folder:str='imports',description:str='')->dict:
+    return audio_client.request('/tools/youtube/assets/'+media_id(asset_id)+'/library',dict(kind=kind,name=name,tags=tags or [],folder=folder,description=description),timeout=180)
+
+@mcp.tool(description=t('download_list_tool'),annotations=READ)
+def list_youtube_sources()->list:
+    return audio_client.request('/tools/youtube/assets')
+
+@mcp.tool(description=t('download_cancel_tool'),annotations=WRITE)
+def cancel_youtube_source(asset_id:str)->dict:
+    return audio_client.request('/tools/youtube/assets/'+media_id(asset_id)+'/cancel',{})
+
+@app.get('/source-file/{ident}')
+def source_file(ident:str,expires:int,signature:str):
+    import urllib.request
+    from fastapi.responses import StreamingResponse
+    from ember_video.config import AUDIO
+    media_id(ident)
+    if expires<time.time() or expires>time.time()+3601 or not hmac.compare_digest(signature,media_signature(ident,'source',expires)):raise HTTPException(403)
+    row=audio_client.request('/tools/youtube/assets/'+ident)
+    if row['status']!='ready':raise HTTPException(404)
+    response=urllib.request.urlopen(AUDIO+'/tools/youtube/assets/'+ident+'/file',timeout=30)
+    def chunks():
+        try:
+            while data:=response.read(1024*1024):yield data
+        finally:response.close()
+    ext,mime=('mp4','video/mp4') if row['mode']=='video' else ('mp3','audio/mpeg')
+    return StreamingResponse(chunks(),media_type=mime,headers={'Cache-Control':'private, no-store','Content-Disposition':f'attachment; filename="{ident}.{ext}"'})
+
+@app.put('/image-upload/{token}')
+async def image_upload(token:str,request:Request):
+    import base64
+    from starlette.concurrency import run_in_threadpool
+    key=auth.digest(token)
+    with auth.db() as connection:
+        if not auth.get(connection,'image_upload',key):raise HTTPException(403,t('invalid'))
+    data=bytearray()
+    async for chunk in request.stream():
+        data.extend(chunk)
+        if len(data)>20*1024*1024:raise HTTPException(413,t('invalid'))
+    digest=hashlib.sha256(data).hexdigest()
+    def store_image():
+        with auth.db() as connection:
+            connection.execute('BEGIN IMMEDIATE')
+            ticket=auth.get(connection,'image_upload',key)
+            if not ticket:raise HTTPException(403,t('invalid'))
+            if ticket.get('result'):
+                if ticket['sha256']!=digest:raise HTTPException(409,t('conflict'))
+                return ticket['result']
+            result=audio_client.request('/media/assets/bytes',dict(project_id=ticket['project_id'],name=ticket['name'],data_base64=base64.b64encode(data).decode('ascii')))
+            expiry=connection.execute("SELECT expires FROM records WHERE kind='image_upload' AND id=?",(key,)).fetchone()[0]
+            auth.put(connection,'image_upload',key,dict(ticket,result=result,sha256=digest),expiry)
+            return result
+    return await run_in_threadpool(store_image)
+
+@app.put('/voice-upload/{token}')
+async def voice_upload(token:str,request:Request):
+    from starlette.concurrency import run_in_threadpool
+    key=auth.digest(token)
+    with auth.db() as c:
+        if not auth.get(c,'voice_upload',key):raise HTTPException(403,t('invalid'))
+    data=bytearray()
+    async for chunk in request.stream():
+        data.extend(chunk)
+        if len(data)>20*1024*1024:raise HTTPException(413,t('invalid'))
+    digest=hashlib.sha256(data).hexdigest()
+    def store_voice():
+        import httpx
+        from ember_video.config import AUDIO
+        with auth.db() as c:
+            c.execute('BEGIN IMMEDIATE');ticket=auth.get(c,'voice_upload',key)
+            if not ticket:raise HTTPException(403,t('invalid'))
+            if ticket.get('result'):
+                if ticket['sha256']!=digest:raise HTTPException(409,t('conflict'))
+                return ticket['result']
+            r=httpx.post(AUDIO+'/voices',headers={'x-ember-request':'1'},data={k:ticket[k] for k in ('name','language','gender')},files={'file':('sample.wav',bytes(data),'application/octet-stream')},timeout=120)
+            if not r.is_success:raise HTTPException(400,t('invalid'))
+            result=r.json();expiry=c.execute("SELECT expires FROM records WHERE kind='voice_upload' AND id=?",(key,)).fetchone()[0]
+            auth.put(c,'voice_upload',key,dict(ticket,result=result,sha256=digest),expiry);return result
+    return await run_in_threadpool(store_voice)
+
+app.mount('/',mcp.streamable_http_app())
+
+
+@mcp.tool(description=t('youtube_manage_read'),annotations=READ)
+def list_youtube_videos(cursor:str='',channel_id:str='')->dict:
+    from urllib.parse import urlencode
+    return audio_client.request('/social/youtube/videos?'+urlencode(dict(cursor=cursor,channel_id=channel_id)))
+
+@mcp.tool(description=t('tiktok_status_tool'),annotations=READ)
+def get_tiktok_upload_status(publication_id:str)->dict:
+    return audio_client.request('/social/tiktok/publications/'+media_id(publication_id)+'/status',{})
+
+@mcp.tool(description=t('youtube_manage_read'),annotations=READ)
+def get_youtube_video(video_id:str,channel_id:str='')->dict:
+    return audio_client.request('/social/youtube/videos/'+youtube_id(video_id)+channel_query(channel_id))
+
+def channel_query(channel_id):
+    from urllib.parse import urlencode
+    return '?' + urlencode(dict(channel_id=channel_id))
+
+
+def youtube_id(value):
+    import re
+    if not re.fullmatch(r'[A-Za-z0-9_-]{11}',value):raise ValueError(t('invalid'))
+    return value
+
+@mcp.tool(description=t('youtube_manage_edit'),annotations=EXTERNAL_WRITE)
+def edit_youtube_video(video_id:str,changes:dict,channel_id:str='')->dict:
+    return audio_client.request('/social/youtube/videos/'+youtube_id(video_id)+'/edit'+channel_query(channel_id),changes)
+
+@mcp.tool(description=t('youtube_manage_delete'),annotations=ToolAnnotations(readOnlyHint=False,destructiveHint=True,openWorldHint=True))
+def delete_youtube_video(video_id:str,confirm_video_id:str,channel_id:str='')->dict:
+    return audio_client.request('/social/youtube/videos/'+youtube_id(video_id)+'/delete'+channel_query(channel_id),dict(confirm_video_id=confirm_video_id))
+
+@mcp.tool(description=t('youtube_manage_download'),annotations=READ)
+def download_youtube_video(video_id:str,channel_id:str='')->dict:
+    source=audio_client.request('/social/youtube/videos/'+youtube_id(video_id)+'/source'+channel_query(channel_id))
+    return get_video_job(source['video_job_id'])
+
+
+@mcp.tool(description=t('animation_cutout_tool'),annotations=WRITE)
+def create_image_cutout(image_id:str,name:str,project_id:str='',remove_background:bool=True,left:float=0,top:float=0,right:float=1,bottom:float=1)->dict:
+    return audio_client.request('/animation/cutout',dict(image_id=media_id(image_id),name=name,project_id=project_id,remove_background=remove_background,left=left,top=top,right=right,bottom=bottom),timeout=200)
+
+@mcp.tool(description=t('animation_review_tool'),annotations=READ)
+def inspect_scene_animation(project_id:str,scene_id:str,alignment_id:str=''):
+    import base64
+    from mcp.types import CallToolResult,TextContent,ImageContent
+    raw=audio_client.request('/animation/'+media_id(project_id)+'/'+media_id(scene_id)+'/review'+('?alignment_id='+media_id(alignment_id) if alignment_id else ''),binary=True,timeout=180)
+    return CallToolResult(content=[TextContent(type='text',text=t('animation_guide')),ImageContent(type='image',mimeType='image/jpeg',data=base64.b64encode(raw).decode())])
+
+if __name__=='__main__':
+    import uvicorn
+    uvicorn.run(app,host='127.0.0.1',port=8893,access_log=False)

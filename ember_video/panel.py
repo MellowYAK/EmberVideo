@@ -1,0 +1,70 @@
+"""Local media supervisor. This port is never forwarded to the cloud."""
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from ember_video.config import ROOT,PUBLIC,t,CATALOG
+from ember_video import auth
+sys.path.insert(0,str(ROOT/'scripts'))
+import local_services
+from fastapi import FastAPI,Request,HTTPException
+from fastapi.responses import FileResponse,JSONResponse
+from pydantic import BaseModel,Field
+from ember_video import manage
+app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
+from ember_video.i18n import catalog, locale_boundary
+app.middleware('http')(locale_boundary)
+SERVICES=('voice_service','text_image_service','image_video_service','video_gateway','video_relay')
+@app.middleware('http')
+async def boundary(req:Request,next):
+    host=req.headers.get('host')
+    if host not in ('127.0.0.1:8892','localhost:8892','testserver'):return JSONResponse({},400)
+    if req.method not in ('GET','HEAD') and (req.headers.get('x-ember-request')!='1' or req.headers.get('origin') not in (None,'http://'+host)):return JSONResponse({},403)
+    response=await next(req)
+    response.headers.update({'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'"})
+    return response
+@app.get('/')
+def index():return FileResponse(ROOT/'ember_video/panel.html')
+@app.get('/panel.js')
+def js():return FileResponse(ROOT/'ember_video/panel.js')
+@app.get('/panel.css')
+def css():return FileResponse(ROOT/'ember_video/voice_panel.css')
+@app.get('/hub.css')
+def hub_css():return FileResponse(ROOT/'ember_video/hub.css')
+@app.get('/status')
+def status():
+    return dict(services={k:v for k,v in local_services.status().items() if k in SERVICES},pending=auth.pending(),url=PUBLIC+'/mcp',install_root=str(ROOT),labels={k.removeprefix('server.video.'):v for k,v in catalog().items() if k.startswith('server.video.')})
+@app.post('/service/{name}/{action}')
+def service(name:str,action:str):
+    if name not in SERVICES or action not in ('start','stop'):raise HTTPException(400,t('invalid'))
+    try:return manage.control_one(name,action)
+    except ValueError:raise HTTPException(409,t('busy'))
+
+class Selection(BaseModel):
+    services:list[str]=Field(min_length=1,max_length=5)
+
+@app.post('/start-selected')
+def start_selected(body:Selection):
+    if any(n not in SERVICES for n in body.services):raise HTTPException(400,t('invalid'))
+    return dict(results=manage.start_selected(body.services))
+
+@app.get('/diagnostics')
+def diagnostics():
+    import httpx,concurrent.futures,time
+    endpoints={'voice_service':'http://127.0.0.1:8890/models','text_image_service':'http://127.0.0.1:8894/health','video_gateway':'http://127.0.0.1:8893/health','video_relay':PUBLIC+'/health','chat_auth':PUBLIC+'/.well-known/oauth-protected-resource/mcp'}
+    def check(pair):
+        key,url=pair
+        try:
+            with httpx.Client(timeout=5) as client:r=client.get(url)
+            return key,r.status_code==200
+        except httpx.HTTPError:return key,False
+    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:checks=dict(pool.map(check,endpoints.items()))
+    with auth.db() as db:
+        grants=db.execute("SELECT count(*) FROM records WHERE kind='grant' AND (expires=0 OR expires>?)",(time.time(),)).fetchone()[0]
+    return dict(checks=checks,authorized_connections=grants)
+@app.post('/approve/{key}')
+def approve(key:str,body:dict):
+    if type(body.get('allow')) is not bool:raise HTTPException(400)
+    auth.approve(key,body['allow']);return {'ok':True}
+if __name__=='__main__':
+    import uvicorn
+    uvicorn.run(app,host='127.0.0.1',port=8892,access_log=False)

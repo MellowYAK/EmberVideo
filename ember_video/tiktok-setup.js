@@ -1,0 +1,5 @@
+const state=document.getElementById('state');let messages={};
+async function request(path,body){const r=await fetch('/social/tiktok/'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','x-ember-request':'1'},...(body?{body:JSON.stringify(body)}:{})});const data=await r.json();if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:messages.error);return data;}
+document.getElementById('config').onsubmit=async e=>{e.preventDefault();try{await request('configure',{client_key:document.getElementById('key').value.trim(),client_secret:document.getElementById('secret').value.trim()});document.getElementById('secret').value='';state.textContent=messages.saved;}catch(e){state.textContent=e.message;}};
+document.getElementById('connect').onclick=async()=>{try{const r=await request('connect',{});location.assign(r.url);}catch(e){state.textContent=e.message;}};
+(async()=>{messages=await request('messages');const s=await request('status');state.textContent=s.connected?messages.connected:s.configured?messages.saved:messages.configure;})().catch(()=>{});

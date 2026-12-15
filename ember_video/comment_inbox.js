@@ -1,0 +1,16 @@
+(async()=>{
+
+const L=await (await fetch("/social/inbox/labels")).json();document.title=L.title;let offset=0,next=null,loadSequence=0;
+for(const k of ['brand','title','sync','refresh','previous','next'])document.getElementById(k).textContent=L[k];document.getElementById('unansweredLabel').textContent=L.unanswered;
+const el=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};
+async function api(path,body){const r=await fetch('/social/inbox/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const d=await r.json();if(!r.ok)throw Error(d.detail||L.sync_failed);return d}
+async function load(){const sequence=++loadSequence;rows.replaceChildren();try{const q=new URLSearchParams({channel_id:channel.value,needs_reply:unanswered.checked,offset,limit:20});const d=await api('threads?'+q);if(sequence!==loadSequence)return;next=d.next_offset;rows.replaceChildren();status.textContent=d.sync.channels.map(c=>c.channel_id+': '+(L[c.status]||c.status)+' Â· '+c.threads+(c.error?' Â· '+c.error:'')).join('\n')||L.never;
+for(const r of d.threads){const a=el('article');a.append(el('h2',r.video.title||r.video_id),el('small',r.channel_id),el('p',r.needs_reply?L.pending:L.owner));const link=el('a',r.video.title||r.video_id);link.href='https://www.youtube.com/watch?v='+encodeURIComponent(r.video_id);link.target='_blank';a.append(link);
+for(const m of [r.top,...r.replies]){const b=el('blockquote');b.append(el('strong',m.author),el('small',m.published_at),el('p',m.text));a.append(b)}
+if(r.needs_reply){const input=el('textarea');input.setAttribute('aria-label',L.reply);const send=el('button',L.send);send.onclick=async()=>{if(!input.value.trim())return;send.disabled=true;try{const result=await api('reply',{channel_id:r.channel_id,thread_id:r.id,revision:r.revision,text:input.value,request_id:crypto.randomUUID()});status.textContent=result.status==='sent'?L.complete:L.pending;await load()}catch(e){status.textContent=e.message;send.disabled=false}};a.append(input,send)}rows.append(a)}document.getElementById('next').disabled=next===null;document.getElementById('previous').disabled=offset===0}catch(e){status.textContent=e.message}}
+const channel=document.getElementById('channel'),unanswered=document.getElementById('unanswered'),rows=document.getElementById('rows'),status=document.getElementById('status');
+channel.append(new Option(L.all,''));fetch('/social/youtube/status').then(r=>r.json()).then(d=>{for(const c of d.channels)channel.append(new Option(c.title||c.name||c.id,c.id))});
+document.getElementById('sync').onclick=async()=>{try{await api('sync',{});await load()}catch(e){status.textContent=e.message}};
+document.getElementById('refresh').onclick=load;channel.onchange=unanswered.onchange=()=>{offset=0;load()};document.getElementById('next').onclick=()=>{if(next!==null){offset=next;load()}};document.getElementById('previous').onclick=()=>{offset=Math.max(0,offset-20);load()};load();setInterval(async()=>{try{const s=await api('status');status.textContent=s.channels.map(c=>c.channel_id+': '+(L[c.status]||c.status)+' · '+c.threads+(c.error?' · '+c.error:'')).join(' | ')}catch{}},5000);
+
+})();

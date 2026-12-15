@@ -1,0 +1,9 @@
+{
+  "name": "Ember Video",
+  "description_key": "server.video.plugin_description",
+  "mcp_url": "https://video.178-128-45-70.sslip.io/mcp",
+  "authentication": "oauth",
+  "scope": "audio",
+  "chatgpt_url": "https://chatgpt.com/plugins/plugin_asdk_app_6ad8e3c913888191a6b4c6076647f46d",
+  "phase": "audio"
+}

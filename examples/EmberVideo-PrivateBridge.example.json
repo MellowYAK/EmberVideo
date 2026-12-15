@@ -1,0 +1,8 @@
+{
+  "public_url": "https://video.178-128-45-70.sslip.io/mcp",
+  "relay_host": "178.128.45.70",
+  "relay_user": "REPLACE_WITH_AUTHORIZED_USER",
+  "identity_file": "REPLACE_WITH_LOCAL_PRIVATE_KEY",
+  "known_hosts": "REPLACE_WITH_PINNED_HOST_KEYS",
+  "video_relay_port": 18893
+}

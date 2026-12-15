@@ -1,0 +1,1297 @@
+[
+  {
+    "version": "0.3.438",
+    "date": "2026-11-07",
+    "added": "guide.release_0438.added",
+    "changed": "guide.release_0438.changed",
+    "compatibility": "guide.release_0438.compatibility"
+  },
+  {
+    "version": "0.3.437",
+    "date": "2026-11-07",
+    "added": "guide.release_0437.added",
+    "changed": "guide.release_0437.changed",
+    "compatibility": "guide.release_0437.compatibility"
+  },
+  {
+    "version": "0.3.436",
+    "date": "2026-11-05",
+    "added": "guide.release_0436.added",
+    "changed": "guide.release_0436.changed",
+    "compatibility": "guide.release_0436.compatibility"
+  },
+  {
+    "version": "0.3.435",
+    "date": "2026-11-05",
+    "added": "guide.release_0435.added",
+    "changed": "guide.release_0435.changed",
+    "compatibility": "guide.release_0435.compatibility"
+  },
+  {
+    "version": "0.3.434",
+    "date": "2026-11-05",
+    "added": "guide.release_0434.added",
+    "changed": "guide.release_0434.changed",
+    "compatibility": "guide.release_0434.compatibility"
+  },
+  {
+    "version": "0.3.433",
+    "date": "2026-11-05",
+    "added": "guide.release_0433.added",
+    "changed": "guide.release_0433.changed",
+    "compatibility": "guide.release_0433.compatibility"
+  },
+  {
+    "version": "0.3.432",
+    "date": "2026-11-05",
+    "added": "guide.release_0432.added",
+    "changed": "guide.release_0432.changed",
+    "compatibility": "guide.release_0432.compatibility"
+  },
+  {
+    "version": "0.3.431",
+    "date": "2026-11-05",
+    "added": "guide.release_0431.added",
+    "changed": "guide.release_0431.changed",
+    "compatibility": "guide.release_0431.compatibility"
+  },
+  {
+    "version": "0.3.430",
+    "date": "2026-11-04",
+    "added": "guide.release_0430.added",
+    "changed": "guide.release_0430.changed",
+    "compatibility": "guide.release_0430.compatibility"
+  },
+  {
+    "version": "0.3.429",
+    "date": "2026-11-04",
+    "added": "guide.release_0429.added",
+    "changed": "guide.release_0429.changed",
+    "compatibility": "guide.release_0429.compatibility"
+  },
+  {
+    "version": "0.3.428",
+    "date": "2026-11-04",
+    "added": "guide.release_0428.added",
+    "changed": "guide.release_0428.changed",
+    "compatibility": "guide.release_0428.compatibility"
+  },
+  {
+    "version": "0.3.427",
+    "date": "2026-11-04",
+    "added": "guide.release_0427.added",
+    "changed": "guide.release_0427.changed",
+    "compatibility": "guide.release_0427.compatibility"
+  },
+  {
+    "version": "0.3.426",
+    "date": "2026-11-04",
+    "added": "guide.release_0426.added",
+    "changed": "guide.release_0426.changed",
+    "compatibility": "guide.release_0426.compatibility"
+  },
+  {
+    "version": "0.3.425",
+    "date": "2026-11-04",
+    "added": "guide.release_0425.added",
+    "changed": "guide.release_0425.changed",
+    "compatibility": "guide.release_0425.compatibility"
+  },
+  {
+    "version": "0.3.424",
+    "date": "2026-11-04",
+    "added": "guide.release_0424.added",
+    "changed": "guide.release_0424.changed",
+    "compatibility": "guide.release_0424.compatibility"
+  },
+  {
+    "version": "0.3.423",
+    "date": "2026-11-02",
+    "added": "guide.release_0423.added",
+    "changed": "guide.release_0423.changed",
+    "compatibility": "guide.release_0423.compatibility"
+  },
+  {
+    "version": "0.3.422",
+    "date": "2026-11-02",
+    "added": "guide.release_0422.added",
+    "changed": "guide.release_0422.changed",
+    "compatibility": "guide.release_0422.compatibility"
+  },
+  {
+    "version": "0.3.421",
+    "date": "2026-11-02",
+    "added": "guide.release_0421.added",
+    "changed": "guide.release_0421.changed",
+    "compatibility": "guide.release_0421.compatibility"
+  },
+  {
+    "version": "0.3.420",
+    "date": "2026-11-02",
+    "added": "guide.release_0420.added",
+    "changed": "guide.release_0420.changed",
+    "compatibility": "guide.release_0420.compatibility"
+  },
+  {
+    "version": "0.3.419",
+    "date": "2026-11-02",
+    "added": "guide.release_0419.added",
+    "changed": "guide.release_0419.changed",
+    "compatibility": "guide.release_0419.compatibility"
+  },
+  {
+    "version": "0.3.418",
+    "date": "2026-11-02",
+    "added": "guide.release_0418.added",
+    "changed": "guide.release_0418.changed",
+    "compatibility": "guide.release_0418.compatibility"
+  },
+  {
+    "version": "0.3.417",
+    "date": "2026-11-01",
+    "added": "guide.release_0417.added",
+    "changed": "guide.release_0417.changed",
+    "compatibility": "guide.release_0417.compatibility"
+  },
+  {
+    "version": "0.3.416",
+    "date": "2026-10-31",
+    "added": "guide.release_0416.added",
+    "changed": "guide.release_0416.changed",
+    "compatibility": "guide.release_0416.compatibility"
+  },
+  {
+    "version": "0.3.415",
+    "date": "2026-10-31",
+    "added": "guide.release_0415.added",
+    "changed": "guide.release_0415.changed",
+    "compatibility": "guide.release_0415.compatibility"
+  },
+  {
+    "version": "0.3.414",
+    "date": "2026-10-31",
+    "added": "guide.release_0414.added",
+    "changed": "guide.release_0414.changed",
+    "compatibility": "guide.release_0414.compatibility"
+  },
+  {
+    "version": "0.3.413",
+    "date": "2026-10-31",
+    "added": "guide.release_0413.added",
+    "changed": "guide.release_0413.changed",
+    "compatibility": "guide.release_0413.compatibility"
+  },
+  {
+    "version": "0.3.412",
+    "date": "2026-10-31",
+    "added": "guide.release_0412.added",
+    "changed": "guide.release_0412.changed",
+    "compatibility": "guide.release_0412.compatibility"
+  },
+  {
+    "version": "0.3.411",
+    "date": "2026-10-31",
+    "added": "guide.release_0411.added",
+    "changed": "guide.release_0411.changed",
+    "compatibility": "guide.release_0411.compatibility"
+  },
+  {
+    "version": "0.3.410",
+    "date": "2026-10-31",
+    "added": "guide.release_0410.added",
+    "changed": "guide.release_0410.changed",
+    "compatibility": "guide.release_0410.compatibility"
+  },
+  {
+    "version": "0.3.409",
+    "date": "2026-10-31",
+    "added": "guide.release_0409.added",
+    "changed": "guide.release_0409.changed",
+    "compatibility": "guide.release_0409.compatibility"
+  },
+  {
+    "version": "0.3.408",
+    "date": "2026-10-31",
+    "added": "guide.release_0408.added",
+    "changed": "guide.release_0408.changed",
+    "compatibility": "guide.release_0408.compatibility"
+  },
+  {
+    "version": "0.3.407",
+    "date": "2026-10-31",
+    "added": "guide.release_0407.added",
+    "changed": "guide.release_0407.changed",
+    "compatibility": "guide.release_0407.compatibility"
+  },
+  {
+    "version": "0.3.406",
+    "date": "2026-10-31",
+    "added": "guide.release_0406.added",
+    "changed": "guide.release_0406.changed",
+    "compatibility": "guide.release_0406.compatibility"
+  },
+  {
+    "version": "0.3.405",
+    "date": "2026-10-31",
+    "added": "guide.release_0405.added",
+    "changed": "guide.release_0405.changed",
+    "compatibility": "guide.release_0405.compatibility"
+  },
+  {
+    "version": "0.3.404",
+    "date": "2026-10-31",
+    "added": "guide.release_0404.added",
+    "changed": "guide.release_0404.changed",
+    "compatibility": "guide.release_0404.compatibility"
+  },
+  {
+    "version": "0.3.403",
+    "date": "2026-10-31",
+    "added": "guide.release_0403.added",
+    "changed": "guide.release_0403.changed",
+    "compatibility": "guide.release_0403.compatibility"
+  },
+  {
+    "version": "0.3.402",
+    "date": "2026-10-31",
+    "added": "guide.release_0402.added",
+    "changed": "guide.release_0402.changed",
+    "compatibility": "guide.release_0402.compatibility"
+  },
+  {
+    "version": "0.3.401",
+    "date": "2026-10-31",
+    "added": "guide.release_0401.added",
+    "changed": "guide.release_0401.changed",
+    "compatibility": "guide.release_0401.compatibility"
+  },
+  {
+    "version": "0.3.400",
+    "date": "2026-10-30",
+    "added": "guide.release_0400.added",
+    "changed": "guide.release_0400.changed",
+    "compatibility": "guide.release_0400.compatibility"
+  },
+  {
+    "version": "0.3.399",
+    "date": "2026-10-30",
+    "added": "guide.release_0399.added",
+    "changed": "guide.release_0399.changed",
+    "compatibility": "guide.release_0399.compatibility"
+  },
+  {
+    "version": "0.3.398",
+    "date": "2026-10-30",
+    "added": "guide.release_0398.added",
+    "changed": "guide.release_0398.changed",
+    "compatibility": "guide.release_0398.compatibility"
+  },
+  {
+    "version": "0.3.397",
+    "date": "2026-10-30",
+    "added": "guide.release_0397.added",
+    "changed": "guide.release_0397.changed",
+    "compatibility": "guide.release_0397.compatibility"
+  },
+  {
+    "version": "0.3.396",
+    "date": "2026-10-30",
+    "added": "guide.release_0396.added",
+    "changed": "guide.release_0396.changed",
+    "compatibility": "guide.release_0396.compatibility"
+  },
+  {
+    "version": "0.3.395",
+    "date": "2026-10-29",
+    "added": "guide.release_0395.added",
+    "changed": "guide.release_0395.changed",
+    "compatibility": "guide.release_0395.compatibility"
+  },
+  {
+    "version": "0.3.394",
+    "date": "2026-10-29",
+    "added": "guide.release_0394.added",
+    "changed": "guide.release_0394.changed",
+    "compatibility": "guide.release_0394.compatibility"
+  },
+  {
+    "version": "0.3.393",
+    "date": "2026-10-29",
+    "added": "guide.release_0393.added",
+    "changed": "guide.release_0393.changed",
+    "compatibility": "guide.release_0393.compatibility"
+  },
+  {
+    "version": "0.3.392",
+    "date": "2026-10-29",
+    "added": "guide.release_0392.added",
+    "changed": "guide.release_0392.changed",
+    "compatibility": "guide.release_0392.compatibility"
+  },
+  {
+    "version": "0.3.391",
+    "date": "2026-10-29",
+    "added": "guide.release_0391.added",
+    "changed": "guide.release_0391.changed",
+    "compatibility": "guide.release_0391.compatibility"
+  },
+  {
+    "version": "0.3.390",
+    "date": "2026-10-29",
+    "added": "guide.release_0390.added",
+    "changed": "guide.release_0390.changed",
+    "compatibility": "guide.release_0390.compatibility"
+  },
+  {
+    "version": "0.3.389",
+    "date": "2026-10-29",
+    "added": "guide.release_0389.added",
+    "changed": "guide.release_0389.changed",
+    "compatibility": "guide.release_0389.compatibility"
+  },
+  {
+    "version": "0.3.388",
+    "date": "2026-10-29",
+    "added": "guide.release_0388.added",
+    "changed": "guide.release_0388.changed",
+    "compatibility": "guide.release_0388.compatibility"
+  },
+  {
+    "version": "0.3.387",
+    "date": "2026-10-29",
+    "added": "guide.release_0387.added",
+    "changed": "guide.release_0387.changed",
+    "compatibility": "guide.release_0387.compatibility"
+  },
+  {
+    "version": "0.3.386",
+    "date": "2026-10-29",
+    "added": "guide.release_0386.added",
+    "changed": "guide.release_0386.changed",
+    "compatibility": "guide.release_0386.compatibility"
+  },
+  {
+    "version": "0.3.385",
+    "date": "2026-10-29",
+    "added": "guide.release_0385.added",
+    "changed": "guide.release_0385.changed",
+    "compatibility": "guide.release_0385.compatibility"
+  },
+  {
+    "version": "0.3.384",
+    "date": "2026-10-29",
+    "added": "guide.release_0384.added",
+    "changed": "guide.release_0384.changed",
+    "compatibility": "guide.release_0384.compatibility"
+  },
+  {
+    "version": "0.3.383",
+    "date": "2026-10-29",
+    "added": "guide.release_0383.added",
+    "changed": "guide.release_0383.changed",
+    "compatibility": "guide.release_0383.compatibility"
+  },
+  {
+    "version": "0.3.382",
+    "date": "2026-10-29",
+    "added": "guide.release_0382.added",
+    "changed": "guide.release_0382.changed",
+    "compatibility": "guide.release_0382.compatibility"
+  },
+  {
+    "version": "0.3.381",
+    "date": "2026-10-29",
+    "added": "guide.release_0381.added",
+    "changed": "guide.release_0381.changed",
+    "compatibility": "guide.release_0381.compatibility"
+  },
+  {
+    "version": "0.3.380",
+    "date": "2026-10-29",
+    "added": "guide.release_0380.added",
+    "changed": "guide.release_0380.changed",
+    "compatibility": "guide.release_0380.compatibility"
+  },
+  {
+    "version": "0.3.379",
+    "date": "2026-10-29",
+    "added": "guide.release_0379.added",
+    "changed": "guide.release_0379.changed",
+    "compatibility": "guide.release_0379.compatibility"
+  },
+  {
+    "version": "0.3.378",
+    "date": "2026-10-27",
+    "added": "guide.release_0378.added",
+    "changed": "guide.release_0378.changed",
+    "compatibility": "guide.release_0378.compatibility"
+  },
+  {
+    "version": "0.3.377",
+    "date": "2026-10-27",
+    "added": "guide.release_0377.added",
+    "changed": "guide.release_0377.changed",
+    "compatibility": "guide.release_0377.compatibility"
+  },
+  {
+    "version": "0.3.376",
+    "date": "2026-10-27",
+    "added": "guide.release_0376.added",
+    "changed": "guide.release_0376.changed",
+    "compatibility": "guide.release_0376.compatibility"
+  },
+  {
+    "version": "0.3.375",
+    "date": "2026-10-27",
+    "added": "guide.release_0375.added",
+    "changed": "guide.release_0375.changed",
+    "compatibility": "guide.release_0375.compatibility"
+  },
+  {
+    "version": "0.3.374",
+    "date": "2026-10-27",
+    "added": "guide.release_0374.added",
+    "changed": "guide.release_0374.changed",
+    "compatibility": "guide.release_0374.compatibility"
+  },
+  {
+    "version": "0.3.373",
+    "date": "2026-10-27",
+    "added": "guide.release_0373.added",
+    "changed": "guide.release_0373.changed",
+    "compatibility": "guide.release_0373.compatibility"
+  },
+  {
+    "version": "0.3.372",
+    "date": "2026-10-27",
+    "added": "guide.release_0372.added",
+    "changed": "guide.release_0372.changed",
+    "compatibility": "guide.release_0372.compatibility"
+  },
+  {
+    "version": "0.3.371",
+    "date": "2026-10-27",
+    "added": "guide.release_0371.added",
+    "changed": "guide.release_0371.changed",
+    "compatibility": "guide.release_0371.compatibility"
+  },
+  {
+    "version": "0.3.370",
+    "date": "2026-10-27",
+    "added": "guide.release_0370.added",
+    "changed": "guide.release_0370.changed",
+    "compatibility": "guide.release_0370.compatibility"
+  },
+  {
+    "version": "0.3.369",
+    "date": "2026-10-26",
+    "added": "guide.release_0369.added",
+    "changed": "guide.release_0369.changed",
+    "compatibility": "guide.release_0369.compatibility"
+  },
+  {
+    "version": "0.3.368",
+    "date": "2026-10-26",
+    "added": "guide.release_0368.added",
+    "changed": "guide.release_0368.changed",
+    "compatibility": "guide.release_0368.compatibility"
+  },
+  {
+    "version": "0.3.367",
+    "date": "2026-10-26",
+    "added": "guide.release_0367.added",
+    "changed": "guide.release_0367.changed",
+    "compatibility": "guide.release_0367.compatibility"
+  },
+  {
+    "version": "0.3.366",
+    "date": "2026-10-26",
+    "added": "guide.release_0366.added",
+    "changed": "guide.release_0366.changed",
+    "compatibility": "guide.release_0366.compatibility"
+  },
+  {
+    "version": "0.3.365",
+    "date": "2026-10-26",
+    "added": "guide.release_0365.added",
+    "changed": "guide.release_0365.changed",
+    "compatibility": "guide.release_0365.compatibility"
+  },
+  {
+    "version": "0.3.364",
+    "date": "2026-10-26",
+    "added": "guide.release_0364.added",
+    "changed": "guide.release_0364.changed",
+    "compatibility": "guide.release_0364.compatibility"
+  },
+  {
+    "version": "0.3.363",
+    "date": "2026-10-26",
+    "added": "guide.release_0363.added",
+    "changed": "guide.release_0363.changed",
+    "compatibility": "guide.release_0363.compatibility"
+  },
+  {
+    "version": "0.3.362",
+    "date": "2026-10-25",
+    "added": "guide.release_0362.added",
+    "changed": "guide.release_0362.changed",
+    "compatibility": "guide.release_0362.compatibility"
+  },
+  {
+    "version": "0.3.361",
+    "date": "2026-10-25",
+    "added": "guide.release_0361.added",
+    "changed": "guide.release_0361.changed",
+    "compatibility": "guide.release_0361.compatibility"
+  },
+  {
+    "version": "0.3.360",
+    "date": "2026-10-25",
+    "added": "guide.release_0360.added",
+    "changed": "guide.release_0360.changed",
+    "compatibility": "guide.release_0360.compatibility"
+  },
+  {
+    "version": "0.3.359",
+    "date": "2026-10-25",
+    "added": "guide.release_0359.added",
+    "changed": "guide.release_0359.changed",
+    "compatibility": "guide.release_0359.compatibility"
+  },
+  {
+    "version": "0.3.358",
+    "date": "2026-10-24",
+    "added": "guide.release_0358.added",
+    "changed": "guide.release_0358.changed",
+    "compatibility": "guide.release_0358.compatibility"
+  },
+  {
+    "version": "0.3.357",
+    "date": "2026-10-24",
+    "added": "guide.release_0357.added",
+    "changed": "guide.release_0357.changed",
+    "compatibility": "guide.release_0357.compatibility"
+  },
+  {
+    "version": "0.3.356",
+    "date": "2026-10-24",
+    "added": "guide.release_0356.added",
+    "changed": "guide.release_0356.changed",
+    "compatibility": "guide.release_0356.compatibility"
+  },
+  {
+    "version": "0.3.355",
+    "date": "2026-10-24",
+    "added": "guide.release_0355.added",
+    "changed": "guide.release_0355.changed",
+    "compatibility": "guide.release_0355.compatibility"
+  },
+  {
+    "version": "0.3.354",
+    "date": "2026-10-24",
+    "added": "guide.release_0354.added",
+    "changed": "guide.release_0354.changed",
+    "compatibility": "guide.release_0354.compatibility"
+  },
+  {
+    "version": "0.3.353",
+    "date": "2026-10-24",
+    "added": "guide.release_0353.added",
+    "changed": "guide.release_0353.changed",
+    "compatibility": "guide.release_0353.compatibility"
+  },
+  {
+    "version": "0.3.352",
+    "date": "2026-10-23",
+    "added": "server.guide.release.352.added",
+    "changed": "server.guide.release.352.changed",
+    "compatibility": "server.guide.release.352.compatibility"
+  },
+  {
+    "version": "0.3.351",
+    "date": "2026-10-23",
+    "added": "server.guide.release.351.added",
+    "changed": "server.guide.release.351.changed",
+    "compatibility": "server.guide.release.351.compatibility"
+  },
+  {
+    "version": "0.3.350",
+    "date": "2026-10-23",
+    "added": "server.guide.release.350.added",
+    "changed": "server.guide.release.350.changed",
+    "compatibility": "server.guide.release.350.compatibility"
+  },
+  {
+    "version": "0.3.349",
+    "date": "2026-10-23",
+    "added": "server.guide.release.349.added",
+    "changed": "server.guide.release.349.changed",
+    "compatibility": "server.guide.release.349.compatibility"
+  },
+  {
+    "version": "0.3.348",
+    "date": "2026-10-23",
+    "added": "server.guide.release.348.added",
+    "changed": "server.guide.release.348.changed",
+    "compatibility": "server.guide.release.348.compatibility"
+  },
+  {
+    "version": "0.3.347",
+    "date": "2026-10-23",
+    "added": "server.guide.release.347.added",
+    "changed": "server.guide.release.347.changed",
+    "compatibility": "server.guide.release.347.compatibility"
+  },
+  {
+    "version": "0.3.346",
+    "date": "2026-10-23",
+    "added": "server.guide.release.346.added",
+    "changed": "server.guide.release.346.changed",
+    "compatibility": "server.guide.release.346.compatibility"
+  },
+  {
+    "version": "0.3.345",
+    "date": "2026-10-23",
+    "added": "server.guide.release.345.added",
+    "changed": "server.guide.release.345.changed",
+    "compatibility": "server.guide.release.345.compatibility"
+  },
+  {
+    "version": "0.3.344",
+    "date": "2026-10-23",
+    "added": "server.guide.release.344.added",
+    "changed": "server.guide.release.344.changed",
+    "compatibility": "server.guide.release.344.compatibility"
+  },
+  {
+    "version": "0.3.343",
+    "date": "2026-10-22",
+    "added": "server.guide.release.343.added",
+    "changed": "server.guide.release.343.changed",
+    "compatibility": "server.guide.release.343.compatibility"
+  },
+  {
+    "version": "0.3.342",
+    "date": "2026-10-22",
+    "added": "server.guide.release.342.added",
+    "changed": "server.guide.release.342.changed",
+    "compatibility": "server.guide.release.342.compatibility"
+  },
+  {
+    "version": "0.3.341",
+    "date": "2026-10-22",
+    "added": "server.guide.release.341.added",
+    "changed": "server.guide.release.341.changed",
+    "compatibility": "server.guide.release.341.compatibility"
+  },
+  {
+    "version": "0.3.340",
+    "date": "2026-10-22",
+    "added": "server.guide.release.340.added",
+    "changed": "server.guide.release.340.changed",
+    "compatibility": "server.guide.release.340.compatibility"
+  },
+  {
+    "version": "0.3.339",
+    "date": "2026-10-22",
+    "added": "server.guide.release.339.added",
+    "changed": "server.guide.release.339.changed",
+    "compatibility": "server.guide.release.339.compatibility"
+  },
+  {
+    "version": "0.3.338",
+    "date": "2026-10-22",
+    "added": "server.guide.release.338.added",
+    "changed": "server.guide.release.338.changed",
+    "compatibility": "server.guide.release.338.compatibility"
+  },
+  {
+    "version": "0.3.337",
+    "date": "2026-10-22",
+    "added": "server.guide.release.337.added",
+    "changed": "server.guide.release.337.changed",
+    "compatibility": "server.guide.release.337.compatibility"
+  },
+  {
+    "version": "0.3.336",
+    "date": "2026-10-22",
+    "added": "server.guide.release.336.added",
+    "changed": "server.guide.release.336.changed",
+    "compatibility": "server.guide.release.336.compatibility"
+  },
+  {
+    "version": "0.3.335",
+    "date": "2026-10-22",
+    "added": "server.guide.release.335.added",
+    "changed": "server.guide.release.335.changed",
+    "compatibility": "server.guide.release.335.compatibility"
+  },
+  {
+    "version": "0.3.334",
+    "date": "2026-10-22",
+    "added": "server.guide.release.334.added",
+    "changed": "server.guide.release.334.changed",
+    "compatibility": "server.guide.release.334.compatibility"
+  },
+  {
+    "version": "0.3.333",
+    "date": "2026-10-22",
+    "added": "server.guide.release.333.added",
+    "changed": "server.guide.release.333.changed",
+    "compatibility": "server.guide.release.333.compatibility"
+  },
+  {
+    "version": "0.3.332",
+    "date": "2026-10-22",
+    "added": "server.guide.release.332.added",
+    "changed": "server.guide.release.332.changed",
+    "compatibility": "server.guide.release.332.compatibility"
+  },
+  {
+    "version": "0.3.331",
+    "date": "2026-10-22",
+    "added": "server.guide.release.331.added",
+    "changed": "server.guide.release.331.changed",
+    "compatibility": "server.guide.release.331.compatibility"
+  },
+  {
+    "version": "0.3.330",
+    "date": "2026-10-22",
+    "added": "server.guide.release.330.added",
+    "changed": "server.guide.release.330.changed",
+    "compatibility": "server.guide.release.330.compatibility"
+  },
+  {
+    "version": "0.3.329",
+    "date": "2026-10-22",
+    "added": "server.guide.release.329.added",
+    "changed": "server.guide.release.329.changed",
+    "compatibility": "server.guide.release.329.compatibility"
+  },
+  {
+    "version": "0.3.328",
+    "date": "2026-10-22",
+    "added": "server.guide.release.328.added",
+    "changed": "server.guide.release.328.changed",
+    "compatibility": "server.guide.release.328.compatibility"
+  },
+  {
+    "version": "0.3.327",
+    "date": "2026-10-22",
+    "added": "server.guide.release.327.added",
+    "changed": "server.guide.release.327.changed",
+    "compatibility": "server.guide.release.327.compatibility"
+  },
+  {
+    "version": "0.3.326",
+    "date": "2026-10-22",
+    "added": "server.guide.release.326.added",
+    "changed": "server.guide.release.326.changed",
+    "compatibility": "server.guide.release.326.compatibility"
+  },
+  {
+    "version": "0.3.325",
+    "date": "2026-10-22",
+    "added": "server.guide.release.325.added",
+    "changed": "server.guide.release.325.changed",
+    "compatibility": "server.guide.release.325.compatibility"
+  },
+  {
+    "version": "0.3.324",
+    "date": "2026-10-22",
+    "added": "server.guide.release.324.added",
+    "changed": "server.guide.release.324.changed",
+    "compatibility": "server.guide.release.324.compatibility"
+  },
+  {
+    "version": "0.3.323",
+    "date": "2026-10-22",
+    "added": "server.guide.release.323.added",
+    "changed": "server.guide.release.323.changed",
+    "compatibility": "server.guide.release.323.compatibility"
+  },
+  {
+    "version": "0.3.322",
+    "date": "2026-10-22",
+    "added": "server.guide.release.322.added",
+    "changed": "server.guide.release.322.changed",
+    "compatibility": "server.guide.release.322.compatibility"
+  },
+  {
+    "version": "0.3.321",
+    "date": "2026-10-22",
+    "added": "server.guide.release.321.added",
+    "changed": "server.guide.release.321.changed",
+    "compatibility": "server.guide.release.321.compatibility"
+  },
+  {
+    "version": "0.3.320",
+    "date": "2026-10-22",
+    "added": "server.guide.release.320.added",
+    "changed": "server.guide.release.320.changed",
+    "compatibility": "server.guide.release.320.compatibility"
+  },
+  {
+    "version": "0.3.319",
+    "date": "2026-10-22",
+    "added": "server.guide.release.319.added",
+    "changed": "server.guide.release.319.changed",
+    "compatibility": "server.guide.release.319.compatibility"
+  },
+  {
+    "version": "0.3.318",
+    "date": "2026-10-22",
+    "added": "server.guide.release.318.added",
+    "changed": "server.guide.release.318.changed",
+    "compatibility": "server.guide.release.318.compatibility"
+  },
+  {
+    "version": "0.3.317",
+    "date": "2026-10-21",
+    "added": "server.guide.release.317.added",
+    "changed": "server.guide.release.317.changed",
+    "compatibility": "server.guide.release.317.compatibility"
+  },
+  {
+    "version": "0.3.316",
+    "date": "2026-10-21",
+    "added": "server.guide.release.316.added",
+    "changed": "server.guide.release.316.changed",
+    "compatibility": "server.guide.release.316.compatibility"
+  },
+  {
+    "version": "0.3.315",
+    "date": "2026-10-21",
+    "added": "server.guide.release.315.added",
+    "changed": "server.guide.release.315.changed",
+    "compatibility": "server.guide.release.315.compatibility"
+  },
+  {
+    "version": "0.3.314",
+    "date": "2026-10-21",
+    "added": "server.guide.release.314.added",
+    "changed": "server.guide.release.314.changed",
+    "compatibility": "server.guide.release.314.compatibility"
+  },
+  {
+    "version": "0.3.313",
+    "date": "2026-10-21",
+    "added": "server.guide.release.313.added",
+    "changed": "server.guide.release.313.changed",
+    "compatibility": "server.guide.release.313.compatibility"
+  },
+  {
+    "version": "0.3.312",
+    "date": "2026-10-21",
+    "added": "server.guide.release.312.added",
+    "changed": "server.guide.release.312.changed",
+    "compatibility": "server.guide.release.312.compatibility"
+  },
+  {
+    "version": "0.3.311",
+    "date": "2026-10-21",
+    "added": "server.guide.release.311.added",
+    "changed": "server.guide.release.311.changed",
+    "compatibility": "server.guide.release.311.compatibility"
+  },
+  {
+    "version": "0.3.310",
+    "date": "2026-10-21",
+    "added": "server.guide.release.310.added",
+    "changed": "server.guide.release.310.changed",
+    "compatibility": "server.guide.release.310.compatibility"
+  },
+  {
+    "version": "0.3.309",
+    "date": "2026-10-21",
+    "added": "server.guide.release.309.added",
+    "changed": "server.guide.release.309.changed",
+    "compatibility": "server.guide.release.309.compatibility"
+  },
+  {
+    "version": "0.3.308",
+    "date": "2026-10-21",
+    "added": "server.guide.release.308.added",
+    "changed": "server.guide.release.308.changed",
+    "compatibility": "server.guide.release.308.compatibility"
+  },
+  {
+    "version": "0.3.307",
+    "date": "2026-10-21",
+    "added": "server.guide.release.307.added",
+    "changed": "server.guide.release.307.changed",
+    "compatibility": "server.guide.release.307.compatibility"
+  },
+  {
+    "version": "0.3.306",
+    "date": "2026-10-21",
+    "added": "server.guide.release.306.added",
+    "changed": "server.guide.release.306.changed",
+    "compatibility": "server.guide.release.306.compatibility"
+  },
+  {
+    "version": "0.3.305",
+    "date": "2026-10-21",
+    "added": "server.guide.release.305.added",
+    "changed": "server.guide.release.305.changed",
+    "compatibility": "server.guide.release.305.compatibility"
+  },
+  {
+    "version": "0.3.304",
+    "date": "2026-10-21",
+    "added": "server.guide.release.304.added",
+    "changed": "server.guide.release.304.changed",
+    "compatibility": "server.guide.release.304.compatibility"
+  },
+  {
+    "version": "0.3.303",
+    "date": "2026-10-21",
+    "added": "server.guide.release.303.added",
+    "changed": "server.guide.release.303.changed",
+    "compatibility": "server.guide.release.303.compatibility"
+  },
+  {
+    "version": "0.3.302",
+    "date": "2026-10-21",
+    "added": "server.guide.release.302.added",
+    "changed": "server.guide.release.302.changed",
+    "compatibility": "server.guide.release.302.compatibility"
+  },
+  {
+    "version": "0.3.301",
+    "date": "2026-10-21",
+    "added": "server.guide.release.301.added",
+    "changed": "server.guide.release.301.changed",
+    "compatibility": "server.guide.release.301.compatibility"
+  },
+  {
+    "version": "0.3.300",
+    "date": "2026-10-19",
+    "added": "server.guide.release.300.added",
+    "changed": "server.guide.release.300.changed",
+    "compatibility": "server.guide.release.300.compatibility"
+  },
+  {
+    "version": "0.3.299",
+    "date": "2026-10-19",
+    "added": "server.guide.release.299.added",
+    "changed": "server.guide.release.299.changed",
+    "compatibility": "server.guide.release.299.compatibility"
+  },
+  {
+    "version": "0.3.298",
+    "date": "2026-10-19",
+    "added": "server.guide.release.298.added",
+    "changed": "server.guide.release.298.changed",
+    "compatibility": "server.guide.release.298.compatibility"
+  },
+  {
+    "version": "0.3.297",
+    "date": "2026-10-19",
+    "added": "server.guide.release.297.added",
+    "changed": "server.guide.release.297.changed",
+    "compatibility": "server.guide.release.297.compatibility"
+  },
+  {
+    "version": "0.3.296",
+    "date": "2026-10-19",
+    "added": "server.guide.release.296.added",
+    "changed": "server.guide.release.296.changed",
+    "compatibility": "server.guide.release.296.compatibility"
+  },
+  {
+    "version": "0.3.295",
+    "date": "2026-10-19",
+    "added": "server.guide.release.295.added",
+    "changed": "server.guide.release.295.changed",
+    "compatibility": "server.guide.release.295.compatibility"
+  },
+  {
+    "version": "0.3.294",
+    "date": "2026-10-19",
+    "added": "server.guide.release.294.added",
+    "changed": "server.guide.release.294.changed",
+    "compatibility": "server.guide.release.294.compatibility"
+  },
+  {
+    "version": "0.3.293",
+    "date": "2026-10-19",
+    "added": "server.guide.release.293.added",
+    "changed": "server.guide.release.293.changed",
+    "compatibility": "server.guide.release.293.compatibility"
+  },
+  {
+    "version": "0.3.292",
+    "date": "2026-10-19",
+    "added": "server.guide.release.292.added",
+    "changed": "server.guide.release.292.changed",
+    "compatibility": "server.guide.release.292.compatibility"
+  },
+  {
+    "version": "0.3.291",
+    "date": "2026-10-19",
+    "added": "server.guide.release.291.added",
+    "changed": "server.guide.release.291.changed",
+    "compatibility": "server.guide.release.291.compatibility"
+  },
+  {
+    "version": "0.3.290",
+    "date": "2026-10-19",
+    "added": "server.guide.release.290.added",
+    "changed": "server.guide.release.290.changed",
+    "compatibility": "server.guide.release.290.compatibility"
+  },
+  {
+    "version": "0.3.289",
+    "date": "2026-10-19",
+    "added": "server.guide.release.289.added",
+    "changed": "server.guide.release.289.changed",
+    "compatibility": "server.guide.release.289.compatibility"
+  },
+  {
+    "version": "0.3.288",
+    "date": "2026-10-19",
+    "added": "server.guide.release.288.added",
+    "changed": "server.guide.release.288.changed",
+    "compatibility": "server.guide.release.288.compatibility"
+  },
+  {
+    "version": "0.3.287",
+    "date": "2026-10-19",
+    "added": "server.guide.release.287.added",
+    "changed": "server.guide.release.287.changed",
+    "compatibility": "server.guide.release.287.compatibility"
+  },
+  {
+    "version": "0.3.286",
+    "date": "2026-10-19",
+    "added": "server.guide.release.286.added",
+    "changed": "server.guide.release.286.changed",
+    "compatibility": "server.guide.release.286.compatibility"
+  },
+  {
+    "version": "0.3.285",
+    "date": "2026-10-19",
+    "added": "server.guide.release.285.added",
+    "changed": "server.guide.release.285.changed",
+    "compatibility": "server.guide.release.285.compatibility"
+  },
+  {
+    "version": "0.3.284",
+    "date": "2026-10-19",
+    "added": "server.guide.release.284.added",
+    "changed": "server.guide.release.284.changed",
+    "compatibility": "server.guide.release.284.compatibility"
+  },
+  {
+    "version": "0.3.283",
+    "date": "2026-10-19",
+    "added": "server.guide.release.283.added",
+    "changed": "server.guide.release.283.changed",
+    "compatibility": "server.guide.release.283.compatibility"
+  },
+  {
+    "version": "0.3.282",
+    "date": "2026-10-18",
+    "added": "server.guide.release.282.added",
+    "changed": "server.guide.release.282.changed",
+    "compatibility": "server.guide.release.282.compatibility"
+  },
+  {
+    "version": "0.3.281",
+    "date": "2026-10-18",
+    "added": "server.guide.release.281.added",
+    "changed": "server.guide.release.281.changed",
+    "compatibility": "server.guide.release.281.compatibility"
+  },
+  {
+    "version": "0.3.280",
+    "date": "2026-10-18",
+    "added": "server.guide.release.280.added",
+    "changed": "server.guide.release.280.changed",
+    "compatibility": "server.guide.release.280.compatibility"
+  },
+  {
+    "version": "0.3.279",
+    "date": "2026-10-18",
+    "added": "server.guide.release.279.added",
+    "changed": "server.guide.release.279.changed",
+    "compatibility": "server.guide.release.277.compatibility"
+  },
+  {
+    "version": "0.3.278",
+    "date": "2026-10-18",
+    "added": "server.guide.release.277.added",
+    "changed": "server.guide.release.278.changed",
+    "compatibility": "server.guide.release.277.compatibility"
+  },
+  {
+    "version": "0.3.277",
+    "date": "2026-10-18",
+    "added": "server.guide.release.277.added",
+    "changed": "server.guide.release.277.changed",
+    "compatibility": "server.guide.release.277.compatibility"
+  },
+  {
+    "version": "0.3.276",
+    "date": "2026-10-18",
+    "added": "server.guide.release.276.added",
+    "changed": "server.guide.release.276.changed",
+    "compatibility": "server.guide.release.276.compatibility"
+  },
+  {
+    "version": "0.3.275",
+    "date": "2026-10-18",
+    "added": "server.guide.release.275.added",
+    "changed": "server.guide.release.275.changed",
+    "compatibility": "server.guide.release.275.compatibility"
+  },
+  {
+    "version": "0.3.274",
+    "date": "2026-10-18",
+    "added": "server.guide.release.274.added",
+    "changed": "server.guide.release.274.changed",
+    "compatibility": "server.guide.release.274.compatibility"
+  },
+  {
+    "version": "0.3.273",
+    "date": "2026-10-17",
+    "added": "server.guide.release.273.added",
+    "changed": "server.guide.release.273.changed",
+    "compatibility": "server.guide.release.273.compatibility"
+  },
+  {
+    "version": "0.3.272",
+    "date": "2026-10-17",
+    "added": "server.guide.release.272.added",
+    "changed": "server.guide.release.272.changed",
+    "compatibility": "server.guide.release.272.compatibility"
+  },
+  {
+    "version": "0.3.271",
+    "date": "2026-10-17",
+    "added": "server.guide.release.271.added",
+    "changed": "server.guide.release.271.changed",
+    "compatibility": "server.guide.release.271.compatibility"
+  },
+  {
+    "version": "0.3.270",
+    "date": "2026-10-17",
+    "added": "server.guide.release.270.added",
+    "changed": "server.guide.release.270.changed",
+    "compatibility": "server.guide.release.270.compatibility"
+  },
+  {
+    "version": "0.3.269",
+    "date": "2026-10-17",
+    "added": "server.guide.release.269.added",
+    "changed": "server.guide.release.269.changed",
+    "compatibility": "server.guide.release.269.compatibility"
+  },
+  {
+    "version": "0.3.268",
+    "date": "2026-10-17",
+    "added": "server.guide.release.268.added",
+    "changed": "server.guide.release.268.changed",
+    "compatibility": "server.guide.release.268.compatibility"
+  },
+  {
+    "version": "0.3.267",
+    "date": "2026-10-17",
+    "added": "server.guide.release.267.added",
+    "changed": "server.guide.release.267.changed",
+    "compatibility": "server.guide.release.267.compatibility"
+  },
+  {
+    "version": "0.3.266",
+    "date": "2026-10-17",
+    "added": "server.guide.release.266.added",
+    "changed": "server.guide.release.266.changed",
+    "compatibility": "server.guide.release.266.compatibility"
+  },
+  {
+    "version": "0.3.265",
+    "date": "2026-10-17",
+    "added": "server.guide.release.265.added",
+    "changed": "server.guide.release.265.changed",
+    "compatibility": "server.guide.release.265.compatibility"
+  },
+  {
+    "version": "0.3.264",
+    "date": "2026-10-17",
+    "added": "server.guide.release.264.added",
+    "changed": "server.guide.release.264.changed",
+    "compatibility": "server.guide.release.264.compatibility"
+  },
+  {
+    "version": "0.3.263",
+    "date": "2026-10-17",
+    "added": "server.guide.release.263.added",
+    "changed": "server.guide.release.263.changed",
+    "compatibility": "server.guide.release.263.compatibility"
+  },
+  {
+    "version": "0.3.262",
+    "date": "2026-10-17",
+    "added": "server.guide.release.262.added",
+    "changed": "server.guide.release.262.changed",
+    "compatibility": "server.guide.release.262.compatibility"
+  },
+  {
+    "version": "0.3.261",
+    "date": "2026-10-17",
+    "added": "server.guide.release.261.added",
+    "changed": "server.guide.release.261.changed",
+    "compatibility": "server.guide.release.261.compatibility"
+  },
+  {
+    "version": "0.3.260",
+    "date": "2026-10-17",
+    "added": "server.guide.release.260.added",
+    "changed": "server.guide.release.260.changed",
+    "compatibility": "server.guide.release.260.compatibility"
+  },
+  {
+    "version": "0.3.259",
+    "date": "2026-10-17",
+    "added": "server.guide.release.259.added",
+    "changed": "server.guide.release.259.changed",
+    "compatibility": "server.guide.release.259.compatibility"
+  },
+  {
+    "version": "0.3.258",
+    "date": "2026-10-17",
+    "added": "server.guide.release.258.added",
+    "changed": "server.guide.release.258.changed",
+    "compatibility": "server.guide.release.258.compatibility"
+  },
+  {
+    "version": "0.3.257",
+    "date": "2026-10-17",
+    "added": "server.guide.release.257.added",
+    "changed": "server.guide.release.257.changed",
+    "compatibility": "server.guide.release.257.compatibility"
+  },
+  {
+    "version": "0.3.256",
+    "date": "2026-10-17",
+    "added": "server.guide.release.256.added",
+    "changed": "server.guide.release.256.changed",
+    "compatibility": "server.guide.release.256.compatibility"
+  },
+  {
+    "version": "0.3.255",
+    "date": "2026-10-17",
+    "added": "server.guide.release.255.added",
+    "changed": "server.guide.release.255.changed",
+    "compatibility": "server.guide.release.255.compatibility"
+  },
+  {
+    "version": "0.3.254",
+    "date": "2026-10-17",
+    "added": "server.guide.release.254.added",
+    "changed": "server.guide.release.254.changed",
+    "compatibility": "server.guide.release.254.compatibility"
+  }
+]
