@@ -8,7 +8,7 @@ using System.Drawing;
 using System.Threading.Tasks;
 class Setup:Form {
  int page=0;string lang="en";string folder=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);string compute="cuda";bool full=true,busy=false;int result=0;
- PictureBox art;Panel content;ComboBox languages;Button back,next,cancel;Label heading,body,step;TextBox path;
+ ProgressBar progress; Label stageLabel, elapsedLabel; RichTextBox liveLog; System.Windows.Forms.Timer activityTimer; System.Diagnostics.Stopwatch elapsed; string currentStage; PictureBox art;Panel content;ComboBox languages;Button back,next,cancel;Label heading,body,step;TextBox path;
  string L(string key){return EmberBrand.L(key,lang);}
  [STAThread] static int Main(){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);using(var f=new Setup()){Application.Run(f);return f.result;}}
  Setup(){
@@ -26,26 +26,100 @@ class Setup:Form {
  void SavePage(){if(page==0&&path!=null)folder=path.Text.Trim();}
  void DrawPage(){
   if(art.Image!=null)art.Image.Dispose();art.Image=EmberBrand.Art(page);step.Text="EMBER VIDEO    /    0"+(page+1)+" — 04";
-  string[] keys={"welcome","hardware","components","finish"};heading.Text=L(keys[page]);body.Text=L(keys[page]+"_body");back.Text=L("back");back.Enabled=page>0;next.Text=L(page==3?"install":"next");cancel.Text=L("cancel");
+  string[] keys={"welcome","hardware","components","finish"};heading.Text=L(keys[page]);body.Text=L(keys[page]+"_body");back.Text=L("back");back.Enabled=page>0;next.UseVisualStyleBackColor=false;next.BackColor=Color.FromArgb(218,77,37);next.ForeColor=Color.White;next.FlatAppearance.BorderSize=0;next.FlatAppearance.MouseOverBackColor=Color.FromArgb(190,61,25);next.Text=L(page==3?"install":"next");cancel.Text=L("cancel");
   while(content.Controls.Count>0)content.Controls[0].Dispose();path=null;
   if(page==0){content.Controls.Add(new Label{Text=L("path"),Top=8,Width=510});path=new TextBox{Left=0,Top=38,Width=370,Text=folder};content.Controls.Add(path);var b=new Button{Text=L("browse"),Left=380,Top=35,Width=130,Height=32};b.Click+=delegate{using(var f=new FolderBrowserDialog()){f.SelectedPath=folder;if(f.ShowDialog()==DialogResult.OK)path.Text=f.SelectedPath;}};content.Controls.Add(b);}
   if(page==1){string[] ids={"cuda","amd","intel","generic","cpu"};string[] labels={"nvidia","amd","intel","generic","cpu"};for(int i=0;i<ids.Length;i++){string value=ids[i];var b=new RadioButton{Text=L(labels[i]),Left=3,Top=i*35,Width=510,Checked=compute==value};b.CheckedChanged+=delegate{if(b.Checked)compute=value;};content.Controls.Add(b);}}
   if(page==2){var a=new RadioButton{Text=L("full"),Width=510,Top=5,Checked=full};var b=new RadioButton{Text=L("core"),Width=510,Top=45,Checked=!full};a.CheckedChanged+=delegate{if(a.Checked)full=true;};b.CheckedChanged+=delegate{if(b.Checked)full=false;};content.Controls.AddRange(new Control[]{a,b});}
   if(page==3){content.Controls.Add(new Label{Text=Path.Combine(folder,"EmberVideo-0.3.440-rc3")+"\n\n"+compute.ToUpperInvariant()+"  •  "+L(full?"full":"core"),Width=510,Height=150,Font=new Font("Segoe UI",12)});}
  }
+ void OnUI(Action action){
+  if(IsDisposed||Disposing)return;
+  if(InvokeRequired){try{BeginInvoke(action);}catch(InvalidOperationException){}}
+  else action();
+ }
+ void SetStage(string key){OnUI(delegate{currentStage=L(key);stageLabel.Text=currentStage;});}
+ void AddLog(string line){
+  if(String.IsNullOrWhiteSpace(line))return;
+  string clean=line.TrimEnd('\r','\n');
+  string marker=clean.Trim();
+  if(marker.StartsWith("EMBER_STAGE:")){SetStage(marker.Substring(12).Trim());return;}
+  if(marker.StartsWith("===")&&marker.EndsWith("===")){
+   string key=marker.Trim('=',' ').Replace('-','_');
+   SetStage("stage_"+key);
+  }
+  OnUI(delegate{
+   if(liveLog.TextLength>80000){liveLog.Select(0,30000);liveLog.SelectedText="";}
+   liveLog.AppendText(clean+Environment.NewLine);
+   liveLog.SelectionStart=liveLog.TextLength;liveLog.ScrollToCaret();
+  });
+ }
+ void ShowProgress(){
+  heading.Text=L("installing_title");body.Text=L("installing_body");
+  body.Height=60;content.Top=238;content.Height=280;
+  while(content.Controls.Count>0)content.Controls[0].Dispose();
+  stageLabel=new Label{Left=0,Top=0,Width=510,Height=27,Font=new Font("Segoe UI",11,FontStyle.Bold),ForeColor=EmberBrand.Ink};
+  elapsedLabel=new Label{Left=0,Top=54,Width=510,Height=25,ForeColor=Color.FromArgb(90,100,118)};
+  progress=new ProgressBar{Left=0,Top=32,Width=510,Height=15,Style=ProgressBarStyle.Continuous,Minimum=0,Maximum=100};
+  liveLog=new RichTextBox{Left=0,Top=85,Width=510,Height=188,ReadOnly=true,BackColor=Color.FromArgb(25,32,48),ForeColor=Color.FromArgb(218,229,246),Font=new Font("Consolas",9),BorderStyle=BorderStyle.None,WordWrap=true,DetectUrls=false};
+  content.Controls.AddRange(new Control[]{stageLabel,progress,elapsedLabel,liveLog});
+  back.Visible=false;next.Visible=false;cancel.Visible=false;languages.Enabled=false;
+  elapsed=System.Diagnostics.Stopwatch.StartNew();
+  currentStage=L("stage_extract");stageLabel.Text=currentStage;
+  activityTimer=new System.Windows.Forms.Timer{Interval=500};
+  activityTimer.Tick+=delegate{elapsedLabel.Text=L("elapsed")+" "+elapsed.Elapsed.ToString(@"hh\:mm\:ss")+"   |   "+L("working");};
+  activityTimer.Start();
+ }
  async void Install(){
+  if(busy)return;
   string dir;try{dir=Path.GetFullPath(Path.Combine(folder,"EmberVideo-0.3.440-rc3"));if(Directory.Exists(dir)&&Directory.GetFileSystemEntries(dir).Length!=0){MessageBox.Show(L("exists"));return;}}catch(Exception e){MessageBox.Show(e.Message);return;}
-  busy=true;back.Enabled=next.Enabled=cancel.Enabled=languages.Enabled=false;body.Text=L("running");
-  try{result=await Task.Run(()=>ExtractAndInstall(dir));body.Text=L(result==0?"success":"failed");}
-  catch(Exception e){result=1;body.Text=L("failed");MessageBox.Show(e.Message);}
-  finally{busy=false;cancel.Enabled=true;cancel.Text=lang=="ru"?"Закрыть":"Close";}
+  busy=true;ShowProgress();
+  try{result=await Task.Run(()=>ExtractAndInstall(dir));}
+  catch(Exception e){result=1;AddLog(e.ToString());}
+  finally{
+   busy=false;activityTimer.Stop();activityTimer.Dispose();elapsed.Stop();
+   heading.Text=L(result==0?"complete_title":"failed_title");body.Text=L(result==0?"success":"failed");
+   stageLabel.Text=L(result==0?"stage_done":"stage_failed");
+   elapsedLabel.Text=L("elapsed")+" "+elapsed.Elapsed.ToString(@"hh\:mm\:ss");
+   progress.Style=ProgressBarStyle.Continuous;progress.Value=result==0?100:0;
+   cancel.Visible=true;cancel.Enabled=true;cancel.Text=L("close");
+   var logs=new Button{Left=30,Top=535,Width=210,Height=42,Text=L("open_log"),FlatStyle=FlatStyle.Flat};
+   logs.Click+=delegate{string log=Path.Combine(dir,".tools","setup","installer-live.log");if(File.Exists(log))Process.Start(new ProcessStartInfo("notepad.exe","\""+log+"\""){UseShellExecute=true});else MessageBox.Show(L("log_missing"));};
+   cancel.Parent.Controls.Add(logs);
+  }
  }
  int ExtractAndInstall(string dir){
   Directory.CreateDirectory(dir);
-  using(Stream input=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberPayload"))
-  using(var zip=new ZipArchive(input,ZipArchiveMode.Read)){foreach(var entry in zip.Entries){string p=Path.GetFullPath(Path.Combine(dir,entry.FullName));if(!p.StartsWith(dir+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();if(String.IsNullOrEmpty(entry.Name)){Directory.CreateDirectory(p);continue;}Directory.CreateDirectory(Path.GetDirectoryName(p));using(var src=entry.Open())using(var dst=new FileStream(p,FileMode.CreateNew))src.CopyTo(dst);}}
-  using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberTrayBinary"))using(var dst=File.Create(Path.Combine(dir,"EmberTray.exe")))input.CopyTo(dst);
-  string args="-NoProfile -ExecutionPolicy Bypass -File \""+Path.Combine(dir,"Setup.ps1")+"\" -Components "+(full?"all":"core")+" -Compute "+compute+" -Language "+lang;
-  using(var p=Process.Start(new ProcessStartInfo("powershell.exe",args){WorkingDirectory=dir,UseShellExecute=true})){p.WaitForExit();return p.ExitCode;}
+  string logDir=Path.Combine(dir,".tools","setup");Directory.CreateDirectory(logDir);
+  string logPath=Path.Combine(logDir,"installer-live.log");
+  using(var log=new StreamWriter(logPath,false,new System.Text.UTF8Encoding(false))){
+   log.AutoFlush=true;object gate=new object();
+   Action<string> report=delegate(string line){if(line==null)return;lock(gate){log.WriteLine(DateTime.Now.ToString("HH:mm:ss")+" "+line);}AddLog(line);};
+   report("EMBER_STAGE:stage_extract");
+   using(Stream input=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberPayload"))
+   using(var zip=new ZipArchive(input,ZipArchiveMode.Read)){
+    int done=0,total=Math.Max(1,zip.Entries.Count);
+    foreach(var entry in zip.Entries){
+     string p=Path.GetFullPath(Path.Combine(dir,entry.FullName));
+     if(!p.StartsWith(dir+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
+     if(String.IsNullOrEmpty(entry.Name))Directory.CreateDirectory(p);
+     else{Directory.CreateDirectory(Path.GetDirectoryName(p));using(var src=entry.Open())using(var dst=new FileStream(p,FileMode.CreateNew))src.CopyTo(dst);}
+     done++;int percent=done*100/total;
+     if(done%20==0||done==total){int count=done;OnUI(delegate{progress.Value=percent;stageLabel.Text=L("stage_extract")+" — "+count+"/"+total;});}
+    }
+   }
+   using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberTrayBinary"))using(var dst=File.Create(Path.Combine(dir,"EmberTray.exe")))input.CopyTo(dst);
+   OnUI(delegate{progress.Style=ProgressBarStyle.Marquee;progress.MarqueeAnimationSpeed=25;});
+   report("EMBER_STAGE:stage_prepare");
+   string args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+Path.Combine(dir,"Setup.ps1")+"\" -Components "+(full?"all":"core")+" -Compute "+compute+" -Language "+lang;
+   var info=new ProcessStartInfo("powershell.exe",args){WorkingDirectory=dir,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=System.Text.Encoding.UTF8,StandardErrorEncoding=System.Text.Encoding.UTF8};
+   info.EnvironmentVariables["PYTHONUTF8"]="1";info.EnvironmentVariables["PYTHONUNBUFFERED"]="1";
+   using(var p=new Process{StartInfo=info}){
+    p.OutputDataReceived+=delegate(object sender,DataReceivedEventArgs e){report(e.Data);};
+    p.ErrorDataReceived+=delegate(object sender,DataReceivedEventArgs e){report(e.Data);};
+    if(!p.Start())throw new InvalidOperationException("Could not start installer");
+    p.BeginOutputReadLine();p.BeginErrorReadLine();p.WaitForExit();return p.ExitCode;
+   }
+  }
  }
 }

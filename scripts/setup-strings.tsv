@@ -27,3 +27,27 @@ generic	Generic / Vulkan	Универсальный / Vulkan
 amd	AMD Radeon / Vulkan	AMD Radeon / Vulkan
 intel	Intel / Vulkan	Intel / Vulkan
 nvidia	NVIDIA / CUDA	NVIDIA / CUDA
+installing_title	Installing Ember Video	Установка Ember Video
+installing_body	Installation is running. Some packages take time to download. Watch the current step and live activity below.	Установка выполняется. Загрузка некоторых пакетов занимает время. Текущий этап и журнал показаны ниже.
+elapsed	Elapsed:	Прошло:
+working	Installation in progress	Установка выполняется
+stage_extract	Extracting application files	Распаковка файлов программы
+stage_prepare	Preparing installation	Подготовка установки
+stage_python	Installing Python runtime	Установка Python
+stage_vc	Installing Visual C++ runtime	Установка Visual C++
+stage_git	Preparing Git and source engines	Подготовка Git и движков
+stage_dependencies	Installing dependencies	Установка зависимостей
+stage_core	Installing core application packages	Установка основных пакетов
+stage_shared_audio	Downloading audio engine dependencies	Загрузка зависимостей звуковых движков
+stage_voice_engines	Installing voice engines and models	Установка голосовых движков и моделей
+stage_dubbing	Installing dubbing and speech recognition	Установка дубляжа и распознавания речи
+stage_video	Installing animation engine	Установка движка анимации
+stage_image	Installing image generation engine	Установка движка изображений
+stage_shortcuts	Creating shortcuts	Создание ярлыков
+stage_done	Installation process completed	Процесс установки завершён
+stage_failed	Installation interrupted by an error	Установка прервана из-за ошибки
+complete_title	Installation complete	Установка завершена
+failed_title	Installation incomplete	Установка не завершена
+close	Close	Закрыть
+open_log	Open installation log	Открыть журнал установки
+log_missing	Installation log is not available.	Журнал установки недоступен.

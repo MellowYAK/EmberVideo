@@ -4,6 +4,12 @@ param(
  [ValidateSet('en','ru')][string]$Language='en'
 )
 $ErrorActionPreference='Stop'
+$ProgressPreference='SilentlyContinue'
+[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)
+$OutputEncoding=[Console]::OutputEncoding
+$env:PYTHONUTF8='1'
+$env:PYTHONUNBUFFERED='1'
+function Stage([string]$Key){Write-Output ('EMBER_STAGE:'+ $Key)}
 Set-Location -LiteralPath $PSScriptRoot
 $tools=Join-Path $PSScriptRoot '.tools'
 $downloads=Join-Path $tools 'downloads'
@@ -11,10 +17,12 @@ $pythonHome=Join-Path $tools 'python312'
 New-Item -ItemType Directory -Force -Path $downloads,$pythonHome | Out-Null
 $python=Join-Path $pythonHome 'python.exe'
 function Fetch-Signed([string]$Url,[string]$Path,[string]$Publisher){
- if(-not (Test-Path -LiteralPath $Path)){Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile "$Path.part";Move-Item -LiteralPath "$Path.part" -Destination $Path -Force}
+ if(-not (Test-Path -LiteralPath $Path)){Write-Output ('Downloading '+[IO.Path]::GetFileName($Path));Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile "$Path.part";Move-Item -LiteralPath "$Path.part" -Destination $Path -Force}
+ Write-Output ('Checking publisher signature: '+[IO.Path]::GetFileName($Path))
  $sig=Get-AuthenticodeSignature -LiteralPath $Path
  if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch $Publisher){throw "Invalid installer signature: $Path"}
 }
+Stage 'stage_python'
 if(-not (Test-Path -LiteralPath $python)){
  $file=Join-Path $downloads 'python-3.12.10-amd64.exe'
  Fetch-Signed 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe' $file 'Python Software Foundation'
@@ -22,10 +30,12 @@ if(-not (Test-Path -LiteralPath $python)){
  if($p.ExitCode -notin @(0,3010)){throw "Python installation failed: $($p.ExitCode)"}
 }
 if(-not (Test-Path -LiteralPath $python)){throw 'Local Python installation not found'}
+Stage 'stage_vc'
 $vc=Join-Path $downloads 'vc_redist.x64.exe'
 Fetch-Signed 'https://aka.ms/vc14/vc_redist.x64.exe' $vc 'Microsoft Corporation'
 $p=Start-Process -FilePath $vc -ArgumentList '/install /quiet /norestart' -Wait -PassThru
 if($p.ExitCode -notin @(0,1638,3010)){throw "VC++ runtime installation failed: $($p.ExitCode)"}
+Stage 'stage_git'
 if($Components -in @('all','audio','video','training')){
  if(-not (Get-Command git.exe -ErrorAction SilentlyContinue)){
   if(-not (Get-Command winget.exe -ErrorAction SilentlyContinue)){throw 'Git for Windows required for source engines. Install Git or use core setup.'}
@@ -34,8 +44,10 @@ if($Components -in @('all','audio','video','training')){
   foreach($path in @("$env:ProgramFiles\Git\cmd","$env:LOCALAPPDATA\Programs\Git\cmd")){if(Test-Path "$path\git.exe"){$env:Path="$path;$env:Path"}}
  }
 }
+Stage 'stage_dependencies'
 & $python 'scripts/online_setup.py' --components $Components --compute $Compute
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+Stage 'stage_shortcuts'
 $setupDir=Join-Path $tools 'setup'
 New-Item -ItemType Directory -Force -Path $setupDir | Out-Null
 [IO.File]::WriteAllText((Join-Path $setupDir 'language.txt'),$Language)
@@ -57,4 +69,5 @@ foreach($location in @($desktop,$programs)){
   $s.WorkingDirectory=$PSScriptRoot;$s.Save()
  }
 }
+Stage 'stage_done'
 Write-Host 'Ember Video installation completed. Application not started.'
