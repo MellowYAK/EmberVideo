@@ -97,14 +97,29 @@ def env(folder):
 def pip(py,*args,limit=7200):
     run(py,'-m','pip','--disable-pip-version-check','--no-input','--timeout','60','--retries','3','--log',STATE/'pip-detail.log','install','--progress-bar','off',*args,limit=limit)
     packages()
+def installed_pins(py):
+    site=py.parent.parent/'Lib/site-packages'
+    return {re.sub(r'[-_.]+','-',d.metadata.get('Name','')).lower():d.version for d in importlib.metadata.distributions(path=[str(site)])}
+
+def missing_pins(py,lines):
+    actual=installed_pins(py)
+    missing=[]
+    for line in lines:
+        m=re.fullmatch(r'([A-Za-z0-9_.-]+)==([^\s;]+)',line.strip())
+        if m and actual.get(re.sub(r'[-_.]+','-',m[1]).lower())==m[2]:
+            print('Reusing '+line,flush=True)
+        else:missing.append(line)
+    return missing
+
 def locks(py,name,skip=()):
     excluded=set(skip)|{'pip','pytest','pytest-asyncio','torch','torchaudio','torchvision'}
     lines=[s for s in (LOCKS/(name+'.txt')).read_text(encoding='utf-8-sig').splitlines() if s.strip() and not s.lstrip().startswith('#') and s.split('==')[0].lower().replace('_','-') not in excluded]
+    lines=missing_pins(py,lines)
     # docopt is a tiny legacy source-only distribution. Avoid its extra isolated
     # build environment by installing known build tools into the Ember venv first.
     if any(re.match(r'^docopt==0[.]6[.]2$',line.strip(),re.I) for line in lines):
         print('Preparing local build tools for docopt 0.6.2',flush=True)
-        pip(py,'setuptools==75.8.0','wheel==0.45.1',limit=900)
+        pip(py,'setuptools==78.1.0','wheel==0.45.1',limit=900)
         pip(py,'--no-deps','--no-build-isolation','docopt==0.6.2',limit=900)
         lines=[line for line in lines if not re.match(r'^docopt==0[.]6[.]2$',line.strip(),re.I)]
     file=TOOLS/'setup'/('requirements-'+name+'.txt')
@@ -116,7 +131,7 @@ def fetch(url,dest,digest=None):
     dest.parent.mkdir(parents=True,exist_ok=True)
     def sha(p):
         with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
-    if dest.is_file() and (not digest or sha(dest)==digest):
+    if dest.is_file() and dest.stat().st_size>0 and (not digest or sha(dest)==digest):
         event('download_reused',file=str(dest),bytes=dest.stat().st_size);return dest
     tmp=dest.with_name(dest.name+'.part')
     check_cancel();event('download_started',file=str(dest),url=url)
@@ -142,13 +157,18 @@ def snapshot(py,repo,revision=None,dest=None,cache=None,patterns=None):
     if patterns:opts['allow_patterns']=patterns
     run(py,'-c','import json,sys;from huggingface_hub import snapshot_download;snapshot_download(**json.loads(sys.argv[1]))',json.dumps(opts))
 def core():
-    py=env(ROOT/'.venv');pip(py,'-r',ROOT/'requirements.txt')
+    py=env(ROOT/'.venv')
+    if missing_pins(py,[x for x in (ROOT/'requirements.txt').read_text(encoding='utf-8-sig').splitlines() if x.strip() and not x.startswith('#')]):
+        pip(py,'-r',ROOT/'requirements.txt')
+    else:print('Reusing core packages',flush=True)
     for name in ('voice','ember-video','services','setup'):(TOOLS/name).mkdir(parents=True,exist_ok=True)
     config=TOOLS/'services/runtime.json'
     if not config.exists() and not (TOOLS/'services/host.json').exists():config.write_text('{"public_url":"http://127.0.0.1:8893"}\n',encoding='utf-8')
 def base_audio(cuda):
     py=env(VOICE/'venv')
-    pip(py,'torch==2.6.0','torchaudio==2.6.0','--index-url','https://download.pytorch.org/whl/'+('cu124' if cuda else 'cpu'))
+    suffix='+cu124' if cuda else '+cpu'
+    if missing_pins(py,['torch==2.6.0'+suffix,'torchaudio==2.6.0'+suffix]):
+        pip(py,'torch==2.6.0'+suffix,'torchaudio==2.6.0'+suffix,'--index-url','https://download.pytorch.org/whl/'+('cu124' if cuda else 'cpu'))
     locks(py,'voice',('torch','torchaudio'))
     pip(py,'--no-deps','-r',ROOT/'ember_video/requirements-video.txt')
     snapshot(py,'Systran/faster-whisper-small',cache=MODELS/'whisper')
@@ -202,6 +222,7 @@ def main():
     selected=set(OPTIONS if a.components=='all' else [] if a.components=='core' else a.components.split(','))
     if not selected<=set(OPTIONS):p.error('Unknown components')
     if 'training' in selected:selected.add('audio')
+    if 'dubbing' in selected:selected.add('audio')
     requested=sorted(selected)
     omitted={}
     if a.compute!='cuda':
