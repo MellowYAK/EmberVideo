@@ -2,7 +2,8 @@ param(
  [ValidatePattern('^(all|core|(audio|dubbing|image|video|training)(,(audio|dubbing|image|video|training))*)[string]$Components='all',
  [ValidateSet('auto','cuda','amd','intel','generic','cpu')][string]$Compute='auto',
  [ValidateSet('en','ru')][string]$Language='en',
- [switch]$Resume
+ [switch]$Resume,
+ [string]$BridgeConfig=''
 )
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
@@ -96,6 +97,11 @@ Stage 'stage_dependencies'
 & $python 'scripts/online_setup.py' --components $Components --compute $Compute
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
 Write-Output 'COMPLETED dependency provisioning'
+if($BridgeConfig){
+ Stage 'stage_bridge'
+ & $python 'scripts/configure_legacy_bridge.py' $BridgeConfig
+ if($LASTEXITCODE -ne 0){throw 'Private secure bridge configuration failed; completed dependencies have been preserved'}
+}
 Stage 'stage_shortcuts'
 $setupDir=Join-Path $tools 'setup'
 New-Item -ItemType Directory -Force -Path $setupDir | Out-Null
