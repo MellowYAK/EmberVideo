@@ -79,3 +79,9 @@ component_video	Local video animation	Локальная анимация вид
 component_training	Voice training	Обучение голоса
 
 stage_bridge	Configuring private secure bridge	Настройка частного защищённого моста
+
+service_stop_error	Could not stop an existing Ember service. See tray-lifecycle.log; no unrelated processes were stopped.	Не удалось остановить существующую службу Ember. См. tray-lifecycle.log; посторонние процессы не остановлены.
+stage_voice_espeech	Installing ESpeech	Установка ESpeech
+stage_voice_qwen	Installing Qwen voice	Установка Qwen
+stage_voice_cosyvoice	Installing CosyVoice	Установка CosyVoice
+stage_voice_enhance	Installing voice enhancement	Установка улучшения голоса
