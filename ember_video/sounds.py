@@ -34,7 +34,7 @@ def rows():
     saved=json.loads(OVERRIDES.read_text(encoding='utf-8')) if OVERRIDES.exists() else {}
     result=[]
     for asset in manifest:
-        if not asset['path'].startswith('audio/'):continue
+        if not asset['path'].startswith('audio/') or not (ROOT/'assets'/asset['path']).is_file():continue
         ident=asset['asset_id'];category=asset['category']
         result.append({**asset,'id':ident,'name':Path(asset['path']).stem,'folder':category,'tags':[category],'description':'','revision':0,**saved.get(ident,{})})
     from . import media

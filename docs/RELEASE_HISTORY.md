@@ -2,6 +2,10 @@
 
 These dated entries can contain obsolete paths and pre-separation behavior. Use [current architecture](ARCHITECTURE.md) and the [root README](../README.md) for operating instructions.
 
+## Release 0.3.440-rc15 — 2026-12-16
+
+- Hardware-safe modular Windows installer: separate tools, capabilities, model weights and public media/language packs; exact install-item counts and actual download bytes replace ETA. No graphics driver installation. Runtime acceptance pending.
+
 ## Release 0.3.440-rc14 — 2026-12-16
 
 - Restored RC11 installer flow and dependency backend. Kept Copper artwork, four-step wizard, bilingual explanations, slideshow and early startup diagnostics. Windows acceptance pending.

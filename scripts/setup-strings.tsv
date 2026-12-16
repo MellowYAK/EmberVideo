@@ -5,9 +5,9 @@ panel_error	Ember dashboard did not start in this session.	Панель Ember н
 welcome	From idea to finished video	От идеи до готового видео
 welcome_body	Plan with AI, generate narration, edit scenes, add subtitles and export. Choose your language and destination. The application is included; internet is needed for dependencies.	Планируйте с ИИ, создавайте озвучку, монтируйте сцены, добавляйте субтитры и экспортируйте видео. Выберите язык и папку. Для загрузки зависимостей нужен интернет.
 hardware	Choose your hardware	Выберите оборудование
-hardware_body	NVIDIA uses CUDA; AMD, Intel and Generic use Vulkan for supported image tasks with CPU voice fallback. CPU needs no GPU. Video animation and training require CUDA. Existing drivers stay unchanged.	NVIDIA использует CUDA; AMD, Intel и универсальный режим — Vulkan для совместимых задач с изображениями, голос через CPU. Для анимации и обучения нужен CUDA. Драйверы не меняются.
+hardware_body	Only detected compatible hardware is selectable. A VM without NVIDIA automatically uses CPU. No GPU driver or CUDA Toolkit installer is ever run.	Доступно только обнаруженное совместимое оборудование. Виртуальная машина без NVIDIA использует CPU. Драйверы GPU и CUDA Toolkit не устанавливаются.
 components	Choose what to install	Выберите компоненты
-components_body	Choose the same installation modules as before. The core is always included. Each row shows what can be reused or repaired. Hover or focus a module to learn more.	Выберите привычные модули установки. Ядро включено всегда. Под каждым модулем показано, что можно использовать или восстановить. Наведите курсор для описания.
+components_body	All compatible capabilities are selected by default. Existing components are retained; models are selected on the next screens.	По умолчанию выбраны все совместимые возможности. Установленные компоненты сохраняются; модели выбираются далее.
 finish	Ready to install	Всё готово к установке
 finish_body	Check the destination, hardware and selected modules. Repair keeps compatible dependencies and your existing data. Start Ember Video will appear on the desktop and Start menu.	Проверьте папку, оборудование и модули. Восстановление сохраняет данные и совместимые зависимости. Ярлык Start Ember Video появится на рабочем столе и в меню Пуск.
 back	Back	Назад
@@ -28,7 +28,7 @@ amd	AMD Radeon / Vulkan	AMD Radeon / Vulkan
 intel	Intel / Vulkan	Intel / Vulkan
 nvidia	NVIDIA / CUDA	NVIDIA / CUDA
 installing_title	Installing Ember Video	Установка Ember Video
-installing_body	Watch the current step, download activity and time estimates. The artwork previews Ember Video capabilities while setup runs.	Следите за текущим этапом, загрузками и оценками времени. Иллюстрации показывают возможности Ember Video во время установки.
+installing_body	Watch installation items completed, remaining and failed. Individual download sizes are shown when available.	Следите за завершёнными, оставшимися и неудачными элементами. Размеры загрузок показаны при наличии данных.
 elapsed	Elapsed:	Прошло:
 working	Installation in progress	Установка выполняется
 stage_extract	Extracting application files	Распаковка файлов программы
@@ -109,3 +109,51 @@ explain_training	Install voice training tools for compatible NVIDIA CUDA hardwar
 startup_failed	The Ember Video installer could not open.	Не удалось открыть установщик Ember Video.
 startup_log	Startup log:	Журнал запуска:
 startup_log_unavailable	Could not create a log file.	Не удалось создать файл журнала.
+tools	Prerequisites and tools	Зависимости и инструменты
+tools_body	Required components are reused if present. Git is optional except when selected source engines need it. Video tools are included in the core.	Необходимые компоненты используются повторно. Git нужен для выбранных движков с исходным кодом. Видеоинструменты включены в ядро.
+required	Required automatically	Необходимо автоматически
+bundled_tools	Required media tools in core; no system driver	Медиаинструменты ядра; без системного драйвера
+not_detected	Not detected	Не обнаружено
+engines	Voice models	Голосовые модели
+engines_body	Select individual speech models. Choosing CosyVoice does not download ESpeech weights; compatible shared dependencies are reused.	Выберите голосовые модели отдельно. CosyVoice не загружает веса ESpeech; общие зависимости используются повторно.
+other_models	Speech, image and video models	Модели речи, изображений и видео
+other_models_body	Choose optional model weights. Multilingual Whisper is required for dubbing. CUDA-only models are disabled without supported NVIDIA.	Выберите веса моделей. Whisper необходим для дубляжа. CUDA-модели недоступны без совместимой NVIDIA.
+model_chatterbox	Chatterbox TTS	Chatterbox TTS
+model_espeech	ESpeech Russian TTS	ESpeech: русская речь
+model_qwen	Qwen3-TTS 1.7B	Qwen3-TTS 1.7B
+model_cosyvoice	CosyVoice 3	CosyVoice 3
+model_enhance	Resemble Enhance	Resemble Enhance
+model_he-pronunciation	Hebrew pronunciation models	Модели произношения иврита
+model_whisper	Faster Whisper Small (multilingual)	Faster Whisper Small (многоязычная)
+model_hebrew-turbo	Ivrit Hebrew ASR Turbo	Ivrit: распознавание иврита Turbo
+model_hebrew-full	Ivrit Hebrew ASR Full	Ivrit: распознавание иврита Full
+model_zimage	Z-Image local image generator	Z-Image: генератор изображений
+model_ltx	LTX local video generator	LTX: генератор видео
+media_packs	Music and sound library	Музыка и звуковая библиотека
+media_packs_body	Optional original starter music and licensed sound effects. Existing user media is never deleted.	Необязательная стартовая музыка и лицензированные звуки. Существующие медиа не удаляются.
+pack_music	Starter music	Стартовая музыка
+music_details	4 original instrumental loops, added to the music library	4 оригинальных инструментальных лупа
+pack_sounds	Sound effects library	Библиотека звуковых эффектов
+sounds_details	Bundled licensed sound effects	Лицензированные звуковые эффекты
+voice_packs	Voice reference languages	Языки голосовых образцов
+voice_packs_body	Choose public reference recordings independently. Personal voice adapters are never bundled.	Выберите открытые образцы голосов независимо. Личные голосовые адаптеры не включены.
+pack_voices-en	English public voices	Английские открытые голоса
+pack_voices-ru	Russian public voices	Русские открытые голоса
+pack_voices-he	Hebrew public voices	Открытые голоса на иврите
+public_voice_details	Verified public source recordings; not fine-tuned adapters	Проверяемые открытые записи; не обученные адаптеры
+private_voices_excluded	Private recordings and trained voices are not included. Previously installed voices remain untouched.	Личные записи и обученные голоса не включены. Установленные голоса сохраняются.
+count_prerequisites	Prerequisites	Зависимости
+count_components	Installation items	Элементы установки
+count_files	Archive entries processed	Обработано элементов архива
+remaining	remaining	осталось
+failed_items	failed	ошибок
+count_preparing	Preparing item list…	Подготовка списка элементов…
+downloaded	Downloaded	Загружено
+stage_model_chatterbox	Installing Chatterbox weights	Установка весов Chatterbox
+stage_model_he_pronunciation	Installing Hebrew pronunciation models	Установка моделей произношения иврита
+stage_model_whisper	Installing multilingual Whisper	Установка многоязычной Whisper
+stage_model_hebrew_turbo	Installing Ivrit ASR Turbo	Установка Ivrit ASR Turbo
+stage_model_hebrew_full	Installing Ivrit ASR Full	Установка Ivrit ASR Full
+stage_pack_music	Installing starter music	Установка стартовой музыки
+stage_pack_sounds	Registering sound effects	Подготовка звуковых эффектов
+stage_public_voice	Installing public voice reference	Установка открытого образца голоса

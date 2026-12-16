@@ -28,6 +28,7 @@ def profiles(include_hidden=False):
     overrides=HOME/'library-overrides.json'
     saved=json.loads(overrides.read_text(encoding='utf-8')) if overrides.exists() else {}
     for entry in json.loads((LIBRARY/'manifest.json').read_text(encoding='utf-8')):
+        if not (LIBRARY/entry['file']).is_file():continue
         values.append({**entry,**saved.get(entry['id'],{}),'reference_audio':True})
     for p in sorted((HOME/'voices').glob('*.json')):
         value=json.loads(p.read_text(encoding='utf-8'));values.append(value)

@@ -39,7 +39,7 @@ function Get-EmberPython([string]$LocalPython=''){
 function Get-EmberGit {
  $paths=@(Get-Command git.exe -CommandType Application -All -ErrorAction SilentlyContinue|ForEach-Object {$_.Source})
  $paths+=@("$env:ProgramFiles\Git\cmd\git.exe","$env:LOCALAPPDATA\Programs\Git\cmd\git.exe")
- try{$g=Get-ItemProperty 'HKLM:\SOFTWARE\GitForWindows' -ErrorAction Stop;if($g.InstallPath){$paths+=(Join-Path $g.InstallPath 'cmd\git.exe')}}catch{}
+ try{if(Test-Path 'HKLM:\SOFTWARE\GitForWindows'){$g=Get-ItemProperty 'HKLM:\SOFTWARE\GitForWindows' -ErrorAction Stop};if($g.InstallPath){$paths+=(Join-Path $g.InstallPath 'cmd\git.exe')}}catch{}
  foreach($p in @($paths|Where-Object {$_}|Select-Object -Unique)){
   if(-not(Test-Path -LiteralPath $p -PathType Leaf)){continue}
   $v=Invoke-EmberProbe $p '--version'
@@ -88,17 +88,18 @@ function Get-EmberInventory([string]$LocalPython=''){
   }
   if($rows){break}
  }
- if($cuda.Count){$profile='cuda'}
- elseif($vk){
+ $available=@('cpu')
+ if($cuda.Count){$available+='cuda';$profile='cuda'}
+ if($vk){
   foreach($v in @('amd','intel','generic','cuda')){
-   if(@($gpus|Where-Object {$_.healthy -and $_.vendor -eq $v}).Count){$profile=if($v -eq 'cuda'){'generic'}else{$v};break}
+   if(@($gpus|Where-Object {$_.healthy -and $_.vendor -eq $v}).Count){$supported=if($v -eq 'cuda'){'generic'}else{$v};if($supported -notin $available){$available+=$supported};if($profile -eq 'cpu'){$profile=$supported}}
   }
  }
  $py=Get-EmberPython $LocalPython;$git=Get-EmberGit;$vc=Get-EmberVC
- return [pscustomobject]@{profile=$profile;cpu=$cpu;ram_gb=$ram;gpus=$gpus;vulkan_loader=$vk;cuda_candidates=$cuda;python=$py;git=$git;vc=$vc;driver_action='none';acceleration_verified=$false}
+ return [pscustomobject]@{profile=$profile;available_profiles=@($available);cpu=$cpu;ram_gb=$ram;gpus=$gpus;vulkan_loader=$vk;cuda_candidates=$cuda;python=$py;git=$git;vc=$vc;driver_action='none';acceleration_verified=$false}
 }
 function Write-EmberInventoryLines {
  $inv=Get-EmberInventory
- $fields=@{profile=$inv.profile;cpu=$inv.cpu;ram=[string]$inv.ram_gb;gpu=(($inv.gpus|ForEach-Object {$_.name+' | '+$_.driver}) -join [Environment]::NewLine);python=$inv.python.version;git=$inv.git.version;vc=$inv.vc.version}
+ $fields=@{profile=$inv.profile;available=($inv.available_profiles -join ',');cpu=$inv.cpu;ram=[string]$inv.ram_gb;gpu=(($inv.gpus|ForEach-Object {$_.name+' | '+$_.driver}) -join [Environment]::NewLine);python=$inv.python.version;git=$inv.git.version;vc=$inv.vc.version}
  foreach($key in $fields.Keys){Write-Output ($key+'='+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$fields[$key])))}
 }

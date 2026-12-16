@@ -1,0 +1,7 @@
+# Windows 0.3.440-rc15 — hardware-safe modular installer
+Nine bilingual Copper screens separate prerequisite tools, capabilities, individual voice and other model weights, starter music and sound effects, and public voice-reference languages. Compatible items are selected by default; existing compatible resources are retained. Required dependencies cannot be disabled when selected capabilities need them. Windows and Python provisioning reject incompatible compute profiles; a VM without accessible NVIDIA cannot select or download CUDA PyTorch. No display-driver or CUDA Toolkit installation is performed. Planned installation items, completed/remaining/failed counts and known download bytes replace ETA. Four original CC0 music loops are optional.
+Public reference downloads use exact manifest SHA-256 for 8 English, 4 Russian and 2 Hebrew samples with reconstructable sources; they are not fine-tuned adapters. Other references requiring locally retained extraction evidence and any private trained voices are not distributed. The FLEURS row reconstruction and actual Windows/GPU installation remain unverified. No data or existing personal voices are removed.
+
+
+## Build
+Use scripts/build_windows_release.ps1 on Windows at rc12-copper. No personal voice packs, credentials or private relay settings in release. Setup.ps1 receives -Components, -Models, -Packs, -Tools; selections persist in attempt-options.json and provisioning is journaled. Driver inventory and the effective profile are stored in hardware-inventory.json and compute.json.

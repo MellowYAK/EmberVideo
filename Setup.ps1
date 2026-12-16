@@ -1,5 +1,8 @@
 param(
  [string]$Components='all',
+ [string]$Models='all',
+ [string]$Packs='all',
+ [ValidateSet('all','required')][string]$Tools='all',
  [ValidateSet('auto','cuda','amd','intel','generic','cpu')][string]$Compute='auto',
  [ValidateSet('en','ru')][string]$Language='en',
  [switch]$Resume,
@@ -12,6 +15,8 @@ function Assert-EmberComponents([string]$Value){
  foreach($item in ($Value -split ',')){if($item -notin $valid){throw "Unknown component: $item"}}
 }
 Assert-EmberComponents $Components
+if($Components -eq 'core' -and -not $PSBoundParameters.ContainsKey('Models')){$Models='none'}
+if($Components -eq 'core' -and -not $PSBoundParameters.ContainsKey('Packs')){$Packs='none'}
 $ProgressPreference='SilentlyContinue'
 [Console]::OutputEncoding=New-Object System.Text.UTF8Encoding($false)
 $OutputEncoding=[Console]::OutputEncoding
@@ -40,6 +45,9 @@ if($Resume){
  if(Test-Path -LiteralPath $previous){
   $saved=Get-Content -LiteralPath $previous -Raw|ConvertFrom-Json
   if(-not $PSBoundParameters.ContainsKey('Components')){$Components=$saved.components}
+  if(-not $PSBoundParameters.ContainsKey('Models') -and $null -ne $saved.models){$Models=$saved.models}
+  if(-not $PSBoundParameters.ContainsKey('Packs') -and $null -ne $saved.packs){$Packs=$saved.packs}
+  if(-not $PSBoundParameters.ContainsKey('Tools') -and $null -ne $saved.tools){$Tools=$saved.tools}
   if(-not $PSBoundParameters.ContainsKey('Compute')){$Compute=$saved.compute}
   if(-not $PSBoundParameters.ContainsKey('Language')){$Language=$saved.language}
  }
@@ -47,7 +55,7 @@ if($Resume){
  if(Test-Path -LiteralPath $cancelMarker){Remove-Item -LiteralPath $cancelMarker}
 }
 Assert-EmberComponents $Components
-@{components=$Components;compute=$Compute;language=$Language}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $journalDir 'attempt-options.json') -Encoding UTF8
+@{components=$Components;models=$Models;packs=$Packs;tools=$Tools;compute=$Compute;language=$Language}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $journalDir 'attempt-options.json') -Encoding UTF8
 # Source-only retry also gets its own console transcript; the EXE separately captures output.
 $transcript=Join-Path $journalDir ('setup-console-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff')+'.log')
 try{Start-Transcript -Path $transcript -ErrorAction Stop|Out-Null}catch{Write-Output ('Transcript unavailable: '+$_.Exception.Message)}
@@ -64,7 +72,15 @@ $python=Join-Path $pythonHome 'python.exe'
 . (Join-Path $PSScriptRoot 'scripts\windows_preflight.ps1')
 Stage 'stage_detect'
 $inventory=Get-EmberInventory $python
-if($Compute -eq 'auto'){$Compute=$inventory.profile}
+$requestedCompute=$Compute
+if($Compute -eq 'auto' -or $Compute -notin $inventory.available_profiles){
+ $Compute=$inventory.profile
+ if($Compute -notin $inventory.available_profiles){$Compute='cpu'}
+ if($requestedCompute -ne 'auto'){Write-Output ('EMBER_HARDWARE_FALLBACK: '+$requestedCompute+' -> '+$Compute+' (compatible GPU not detected)')}
+}
+$env:EMBER_SETUP_PROFILE=$Compute
+$env:MAX_JOBS='2';$env:OMP_NUM_THREADS='2';$env:MKL_NUM_THREADS='2'
+@{components=$Components;models=$Models;packs=$Packs;tools=$Tools;compute=$Compute;requested_compute=$requestedCompute;language=$Language}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $journalDir 'attempt-options.json') -Encoding UTF8
 $setupDir=Join-Path $tools 'setup'
 New-Item -ItemType Directory -Force -Path $setupDir|Out-Null
 $inventory|Add-Member -NotePropertyName selected_profile -NotePropertyValue $Compute -Force
@@ -78,18 +94,20 @@ function Fetch-Signed([string]$Url,[string]$Path,[string]$Publisher){
  $sig=Get-AuthenticodeSignature -LiteralPath $Path
  if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch $Publisher){throw "Invalid installer signature: $Path"}
 }
+Write-Output 'EMBER_COUNT: prerequisites|0|3|0'
 Stage 'stage_python'
 if($inventory.python.status -ne 'reuse'){
  $python=Join-Path $pythonHome 'python.exe'
  $file=Join-Path $downloads 'python-3.12.10-amd64.exe'
  Fetch-Signed 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe' $file 'Python Software Foundation'
- $p=Start-Process -FilePath $file -ArgumentList @('/quiet','InstallAllUsers=0',('TargetDir="'+$pythonHome+'"'),'Include_launcher=0','Include_test=0','Include_doc=0','Include_pip=1','PrependPath=0','Shortcuts=0') -Wait -PassThru
+ $p=Start-Process -FilePath $file -ArgumentList @('/quiet','/norestart','InstallAllUsers=0',('TargetDir="'+$pythonHome+'"'),'Include_launcher=0','Include_test=0','Include_doc=0','Include_pip=1','PrependPath=0','Shortcuts=0') -Wait -PassThru
  if($p.ExitCode -notin @(0,3010)){throw "Python installation failed: $($p.ExitCode)"}
 }
 $resolvedPython=Get-EmberPython $python
 if($resolvedPython.status -ne 'reuse'){throw 'Compatible Python 3.12 x64 with venv and ensurepip is required'}
 $python=$resolvedPython.path
 Write-Output ('COMPLETED Python '+$resolvedPython.version)
+Write-Output 'EMBER_COUNT: prerequisites|1|3|0'
 Stage 'stage_vc'
 if($inventory.vc.status -eq 'reuse'){Write-Output ('Reusing Visual C++ '+$inventory.vc.version)}else{
 $vc=Join-Path $downloads 'vc_redist.x64.exe'
@@ -98,8 +116,10 @@ $p=Start-Process -FilePath $vc -ArgumentList '/install /quiet /norestart' -Wait 
 if($p.ExitCode -notin @(0,1638,3010)){throw "VC++ runtime installation failed: $($p.ExitCode)"}
 }
 Write-Output 'COMPLETED Visual C++ prerequisite'
+Write-Output 'EMBER_COUNT: prerequisites|2|3|0'
 Stage 'stage_git'
-if(($Components -split ',') | Where-Object {$_ -in @('all','audio','dubbing','video','training')}){
+$requiresGit=($Models -eq 'all' -and $Components -in @('all')) -or ((($Models -eq 'all') -or (($Models -split ',') | Where-Object {$_ -in @('cosyvoice','enhance')})) -and (($Components -split ',') | Where-Object {$_ -in @('all','audio','training')})) -or ($Compute -eq 'cuda' -and (($Components -split ',') | Where-Object {$_ -in @('all','video')}) -and ($Models -eq 'all' -or 'ltx' -in ($Models -split ',')))
+if($Tools -eq 'all' -or $requiresGit){
  if($inventory.git.status -eq 'reuse'){$env:Path=(Split-Path $inventory.git.path -Parent)+';'+$env:Path;Write-Output ('Reusing '+$inventory.git.version)}else{
   if(-not (Get-Command winget.exe -ErrorAction SilentlyContinue)){throw 'Git for Windows required for source engines. Install Git or use core setup.'}
   & winget install --id Git.Git --exact --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity
@@ -110,8 +130,9 @@ if(($Components -split ',') | Where-Object {$_ -in @('all','audio','dubbing','vi
  }
 }
 Write-Output 'COMPLETED Git prerequisite decision'
+Write-Output 'EMBER_COUNT: prerequisites|3|3|0'
 Stage 'stage_dependencies'
-& $python 'scripts/online_setup.py' --components $Components --compute $Compute
+& $python 'scripts/online_setup.py' --components $Components --compute $Compute --models $Models --packs $Packs
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
 Write-Output 'COMPLETED dependency provisioning'
 $bridgeWarning=''

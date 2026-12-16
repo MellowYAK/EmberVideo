@@ -12,6 +12,8 @@ VOICE=TOOLS/'voice'
 MODELS=VOICE/'models'
 LOCKS=ROOT/'requirements-windows'
 OPTIONS=('audio','dubbing','image','video','training')
+MODEL_OPTIONS=('chatterbox','espeech','qwen','cosyvoice','enhance','he-pronunciation','whisper','hebrew-turbo','hebrew-full','zimage','ltx')
+PACK_OPTIONS=('music','sounds','voices-en','voices-he','voices-ru')
 STATE=TOOLS/'setup'
 CURRENT_STAGE='initializing'
 CANCEL=STATE/'cancel.request'
@@ -172,12 +174,10 @@ def fetch(url,dest,digest=None):
             out.write(chunk);done+=len(chunk)
             if time.monotonic()-last>=5:
                 print('Downloading '+dest.name+': '+str(done)+' / '+str(total or 'unknown')+' bytes',flush=True)
-                if total and total.isdigit() and done:
-                    seconds=int(max(0,(int(total)-done)*(time.monotonic()-started)/done))
-                    print('EMBER_ETA: '+str(datetime.timedelta(seconds=seconds)),flush=True)
+                print('EMBER_DOWNLOAD: '+str(done)+'|'+str(total if total and total.isdigit() else 0),flush=True)
                 checkpoint('downloading',file=str(dest),bytes=done,total=total);last=time.monotonic()
         out.flush();os.fsync(out.fileno())
-    print('EMBER_ETA: ',flush=True)
+    print('EMBER_DOWNLOAD: 0|0',flush=True)
     event('download_received',file=str(dest),bytes=done,total=total)
     if digest and sha(tmp)!=digest:raise RuntimeError('Hash mismatch: '+dest.name)
     os.replace(tmp,dest);event('download_completed',file=str(dest),bytes=done,hash_verified=bool(digest));return dest
@@ -197,22 +197,24 @@ def core():
     for name in ('voice','ember-video','services','setup'):(TOOLS/name).mkdir(parents=True,exist_ok=True)
     config=TOOLS/'services/runtime.json'
     if not config.exists() and not (TOOLS/'services/host.json').exists():config.write_text('{"public_url":"http://127.0.0.1:8893"}\n',encoding='utf-8')
-def base_audio(cuda):
+def base_audio(cuda,models):
     py=env(VOICE/'venv')
     suffix='+cu124' if cuda else '+cpu'
     if missing_pins(py,['torch==2.6.0'+suffix,'torchaudio==2.6.0'+suffix]):
+        require_space(ROOT,(12 if cuda else 3)*1024**3)
         pip(py,'torch==2.6.0'+suffix,'torchaudio==2.6.0'+suffix,'--index-url','https://download.pytorch.org/whl/'+('cu124' if cuda else 'cpu'))
-    locks(py,'voice',('torch','torchaudio'))
+    locks(py,'voice',('torch','torchaudio')+(() if 'chatterbox' in models else ('chatterbox-tts',)))
     pip(py,'--no-deps','-r',ROOT/'ember_video/requirements-video.txt')
-    snapshot(py,'Systran/faster-whisper-small',cache=MODELS/'whisper')
-    snapshot(py,'ResembleAI/chatterbox',patterns=['*.safetensors','*.pt','*.json','*.model','*.txt','README.md','LICENSE*'])
+    return py
+def hebrew_pronunciation():
     fetch('https://huggingface.co/thewh1teagle/phonikud-onnx/resolve/b806189fe1fc0085b1012b7560ffb5e8ecfd72a2/phonikud-1.0.int8.onnx',MODELS/'phonikud-1.0.int8.onnx','113afb58d3140502aa1e7691cdc6b240b56cf97e5852fc870e1a7fb5a400dd62')
     fetch('https://github.com/thewh1teagle/dicta-onnx/releases/download/model-files-v1.0/dicta-1.0.int8.onnx',MODELS/'dicta-1.0.int8.onnx')
-    return py
 def voice_engine(py,name):
     base=VOICE/'venv/Lib/site-packages'
     paths={'espeech':[base],'cosyvoice':[VOICE/'espeech-venv/Lib/site-packages',base],
            'qwen':[base],'enhance':[VOICE/'espeech-venv/Lib/site-packages',base,VOICE/'resemble-runtime']}
+    if name in ('cosyvoice','enhance'):
+        overlay=env(VOICE/'espeech-venv');link(overlay,[base]);locks(overlay,'espeech')
     exe=env(VOICE/(name+'-venv'));link(exe,paths[name]);locks(exe,name)
     if name!='cosyvoice':
         run(py,ROOT/('ember_video/install_'+name+'.py'))
@@ -224,7 +226,6 @@ def voice_engine(py,name):
     snapshot(py,'FunAudioLLM/Fun-CosyVoice3-0.5B-2512','29e01c4e8d000f4bcd70751be16fa94bf3d85a18',MODELS/'Fun-CosyVoice3-0.5B-2512')
 def dubbing(py):
     exe=env(VOICE/'dubbing-venv');link(exe,[VOICE/'venv/Lib/site-packages']);locks(exe,'dubbing')
-    run(py,ROOT/'scripts/install_hebrew_asr.py');run(py,ROOT/'scripts/install_hebrew_asr.py','--full')
     run(py,ROOT/'scripts/install_dubbing.py')
 def vulkan_release():
     # Publisher digest obtained from GitHub expanded-assets for master-1025-8ee08e3.
@@ -253,90 +254,147 @@ def image(compute):
         for f in candidates[0].parent.iterdir():
             if f.is_file():shutil.copy2(f,binary_dir/f.name)
     (runtime/'installed.json').write_text(json.dumps({'executable':str(exe),'release':'master-1025-8ee08e3','backend':'cuda' if compute=='cuda' else 'vulkan','validated':False},indent=2),encoding='utf-8')
+def selection(value,options):
+    result=set(options if value=='all' else [] if value in ('none','core','') else value.split(','))
+    if not result<=set(options):raise ValueError('Unknown options: '+str(result-set(options)))
+    return result
+
+def cuda_present():
+    candidates=[shutil.which('nvidia-smi.exe'),str(Path(os.environ.get('WINDIR',r'C:\Windows'))/'System32/nvidia-smi.exe'),str(Path(os.environ.get('ProgramFiles',r'C:\Program Files'))/'NVIDIA Corporation/NVSMI/nvidia-smi.exe')]
+    for exe in candidates:
+        if not exe or not Path(exe).is_file():continue
+        try:
+            probe=subprocess.run([exe,'--query-gpu=driver_version,compute_cap','--format=csv,noheader,nounits'],capture_output=True,text=True,timeout=8,check=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+            for row in probe.stdout.splitlines():
+                driver,cap=(x.strip() for x in row.split(','))
+                if tuple(map(int,driver.split('.')))>=(551,61) and 5<=float(cap)<10:return True
+        except (OSError,ValueError,subprocess.SubprocessError):continue
+    return False
+
+def effective_compute(requested):
+    # Fail closed even when online_setup.py is invoked directly, without Setup.ps1.
+    try:
+        inv=json.loads((STATE/'hardware-inventory.json').read_text(encoding='utf-8-sig'))
+        supported=set(inv.get('available_profiles',['cpu']))
+        if 'cuda' in supported and (not inv.get('cuda_candidates') or not cuda_present()):supported.discard('cuda')
+        if requested in supported:return requested
+        fallback=inv.get('profile','cpu')
+        if fallback in supported:return fallback
+    except (OSError,ValueError,TypeError):pass
+    return 'cpu'
+
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--components',default='all');p.add_argument('--compute',choices=['cuda','amd','intel','generic','cpu'],default='cpu');a=p.parse_args()
-    selected=set(OPTIONS if a.components=='all' else [] if a.components=='core' else a.components.split(','))
-    if not selected<=set(OPTIONS):p.error('Unknown components')
-    if 'training' in selected:selected.add('audio')
-    # Dubbing requires shared audio but not all optional voice overlays.
-    requested=sorted(selected)
-    omitted={}
+    p=argparse.ArgumentParser()
+    p.add_argument('--components',default='all');p.add_argument('--compute',choices=['cuda','amd','intel','generic','cpu'],default='cpu')
+    p.add_argument('--models',default='all');p.add_argument('--packs',default='all')
+    a=p.parse_args()
+    try:
+        selected=selection(a.components,OPTIONS)
+        models=selection(a.models,MODEL_OPTIONS)
+        packs=selection(a.packs,PACK_OPTIONS)
+    except ValueError as exc:p.error(str(exc))
+    requested_compute=a.compute;a.compute=effective_compute(a.compute)
+    if requested_compute!=a.compute:print('EMBER_HARDWARE_FALLBACK: '+requested_compute+' -> '+a.compute,flush=True)
+    requested=sorted(selected);omitted={}
     if a.compute!='cuda':
         for item in ('video','training'):
-            if item in selected:
-                selected.remove(item);omitted[item]='CUDA-only engine in this release'
-        if a.compute=='cpu' and 'image' in selected:
-            selected.remove('image');omitted['image']='CPU profile: use external image provider'
-    if omitted: print('Unavailable components: '+json.dumps(omitted),flush=True)
+            if item in selected:selected.remove(item);omitted[item]='CUDA-only engine: no compatible NVIDIA adapter detected'
+        models.discard('ltx')
+    if a.compute=='cpu':
+        if 'image' in selected:selected.remove('image');omitted['image']='CPU profile: external AI image provider remains available'
+        models.discard('zimage')
+    if 'training' in selected:selected.add('audio')
+    if 'audio' not in selected:models-=set(('chatterbox','espeech','qwen','cosyvoice','enhance','he-pronunciation'))
+    if 'dubbing' not in selected:models-=set(('hebrew-turbo','hebrew-full'))
+    if 'dubbing' in selected:models.add('whisper')
+    if 'image' not in selected:models.discard('zimage')
+    if 'video' not in selected:models.discard('ltx')
+    if 'image' in selected and 'zimage' not in models:print('Local image weights not selected; existing weights preserved.',flush=True)
+    if 'video' in selected and 'ltx' not in models:print('Local video weights not selected; existing weights preserved.',flush=True)
     for key,path in {'HF_HOME':MODELS,'TORCH_HOME':TOOLS/'cache/torch','XDG_CACHE_HOME':TOOLS/'cache','EMBER_VOICE_HOME':VOICE,'EMBER_VIDEO_HOME':TOOLS/'ember-video'}.items():
         path.mkdir(parents=True,exist_ok=True);os.environ[key]=str(path)
-    os.environ['PIP_NO_CACHE_DIR']='1'
-    os.environ['PYTHONUTF8']='1'
-    if a.compute!='cuda':
-        # Inherit constraints in every nested pip invocation, including overlay installers.
-        constraints=TOOLS/'setup'/'non-cuda-constraints.txt'
-        constraints.parent.mkdir(parents=True,exist_ok=True)
-        constraints.write_text('torch==2.6.0+cpu\ntorchaudio==2.6.0+cpu\ntorchvision==0.21.0+cpu\n',encoding='utf-8')
-        os.environ['PIP_CONSTRAINT']=str(constraints)
-        os.environ['PIP_EXTRA_INDEX_URL']='https://download.pytorch.org/whl/cpu'
-        os.environ['CUDA_VISIBLE_DEVICES']='-1'
-        os.environ['HIP_VISIBLE_DEVICES']='-1'
-
-    state=TOOLS/'setup';state.mkdir(exist_ok=True);receipt=state/'online-install.json';completed=[]
-    (state/'compute.json').write_text(json.dumps({'profile':a.compute,'voice_backend':'cuda' if a.compute=='cuda' else 'cpu','image_backend':'cuda' if a.compute=='cuda' else ('vulkan' if a.compute in ('amd','intel','generic') else 'external'),'unsupported':omitted},indent=2),encoding='utf-8')
-    def step(name,fn):
+    os.environ.update(PIP_NO_CACHE_DIR='1',PYTHONUTF8='1',MAX_JOBS='2',OMP_NUM_THREADS='2',MKL_NUM_THREADS='2')
+    suffix='+cu124' if a.compute=='cuda' else '+cpu'
+    constraints=STATE/'compute-constraints.txt';constraints.parent.mkdir(parents=True,exist_ok=True)
+    constraints.write_text('torch==2.6.0'+suffix+'\ntorchaudio==2.6.0'+suffix+'\ntorchvision==0.21.0'+suffix+'\n',encoding='utf-8')
+    os.environ['PIP_CONSTRAINT']=str(constraints)
+    os.environ['PIP_EXTRA_INDEX_URL']='https://download.pytorch.org/whl/'+('cu124' if a.compute=='cuda' else 'cpu')
+    if a.compute!='cuda':os.environ.update(CUDA_VISIBLE_DEVICES='-1',HIP_VISIBLE_DEVICES='-1')
+    STATE.mkdir(exist_ok=True);receipt=STATE/'online-install.json';completed=[];failed=[]
+    atomic(STATE/'compute.json',{'profile':a.compute,'requested_profile':requested_compute,'voice_backend':'cuda' if a.compute=='cuda' else 'cpu','image_backend':'cuda' if a.compute=='cuda' else ('vulkan' if a.compute in ('amd','intel','generic') else 'external'),'unsupported':omitted,'driver_action':'none'})
+    from setup_media_packs import install_music,install_voice,voice_entries
+    plan=[]
+    def add(name,fn,optional=False):plan.append((name,fn,optional))
+    py=VOICE/'venv/Scripts/python.exe'
+    add('core',core)
+    if selected&{'audio','dubbing','video'} or 'whisper' in models:
+        add('shared-audio',lambda:base_audio(a.compute=='cuda',models))
+    if 'chatterbox' in models:add('model-chatterbox',lambda:snapshot(py,'ResembleAI/chatterbox',patterns=['*.safetensors','*.pt','*.json','*.model','*.txt','README.md','LICENSE*']),True)
+    if 'he-pronunciation' in models:add('model-he-pronunciation',hebrew_pronunciation,True)
+    for name in ('espeech','qwen','cosyvoice','enhance'):
+        if name in models:add('voice-'+name,lambda name=name:voice_engine(py,name),True)
+    if 'whisper' in models:add('model-whisper',lambda:snapshot(py,'Systran/faster-whisper-small',cache=MODELS/'whisper'),True)
+    if 'dubbing' in selected:
+        add('dubbing',lambda:dubbing(py),True)
+    if 'hebrew-turbo' in models:add('model-hebrew-turbo',lambda:run(py,ROOT/'scripts/install_hebrew_asr.py'),True)
+    if 'hebrew-full' in models:add('model-hebrew-full',lambda:run(py,ROOT/'scripts/install_hebrew_asr.py','--full'),True)
+    if 'zimage' in models:add('image',lambda:image(a.compute),True)
+    if 'ltx' in models:add('video',lambda:run(py,ROOT/'ember_video/install_image_video.py'),True)
+    if 'training' in selected:
+        print('Training is part of compatible installed voice engines; no separate model installer.',flush=True)
+    if 'music' in packs:add('pack-music',lambda:install_music(ROOT),True)
+    if 'sounds' in packs:add('pack-sounds',lambda:None,True) # licensed files extracted by native setup
+    for entry in voice_entries(ROOT,packs):
+        add('voice-ref-'+entry['id'],lambda entry=entry:install_voice(ROOT,entry,fetch,pip,run),True)
+    previous={}
+    ledger=STATE/'installed-items.json'
+    try:previous=json.loads(ledger.read_text(encoding='utf-8'))
+    except (OSError,ValueError):pass
+    # Import successful older receipts conservatively. Actual files are also checked below.
+    try:
+        old=json.loads(receipt.read_text(encoding='utf-8'))
+        for name in old.get('completed',[]):previous.setdefault(name,{'compute':old.get('compute'),'version':1})
+    except (OSError,ValueError):pass
+    def weights(folder):
+        return folder.is_dir() and any(x.is_file() and x.stat().st_size>1048576 for ext in ('*.safetensors','*.bin','*.pt','*.onnx','*.gguf') for x in folder.rglob(ext))
+    def ready(name):
+        record=previous.get(name,{})
+        if record.get('compute')!=a.compute:return False
+        # Actual existing files as well as successful provisioning are required.
+        folders={'model-chatterbox':MODELS/'hub/models--ResembleAI--chatterbox/snapshots','voice-espeech':MODELS/'ESpeech-TTS-1_RL-V2','voice-qwen':MODELS/'Qwen3-TTS-12Hz-1.7B-Base','voice-cosyvoice':MODELS/'Fun-CosyVoice3-0.5B-2512','voice-enhance':MODELS/'resemble-enhance','model-whisper':MODELS/'whisper'}
+        if name in folders:
+            overlay=name.removeprefix('voice-')
+            return weights(folders[name]) and (not name.startswith('voice-') or (VOICE/(overlay+'-venv')/'Scripts/python.exe').is_file())
+        if name=='model-he-pronunciation':return all((MODELS/x).is_file() for x in ('phonikud-1.0.int8.onnx','dicta-1.0.int8.onnx'))
+        if name in ('model-hebrew-turbo','model-hebrew-full'):
+            folder=MODELS/('ivrit-large-v3-turbo' if name.endswith('turbo') else 'ivrit-large-v3')
+            return (folder/'installation.json').is_file() and (folder/'model.bin').is_file()
+        if name=='image':return (TOOLS/'t2i/installed.json').is_file() and weights(TOOLS/'t2i')
+        if name=='video':return (TOOLS/'i2v/installed.json').is_file() and weights(TOOLS/'i2v/models')
+        return False
+    total=len(plan)
+    def count():print('EMBER_COUNT: components|'+str(len(completed))+'|'+str(total)+'|'+str(len(failed)),flush=True)
+    def persist(status,current=None,error=None):
+        atomic(receipt,dict(status=status,current_stage=current,completed=completed,failed=failed,requested=requested,models=sorted(models),packs=sorted(packs),components=sorted(selected),compute=a.compute,unsupported=omitted,total=total,timestamp=utc(),verified=False,error=error))
+    count()
+    for name,fn,optional in plan:
         global CURRENT_STAGE
         CURRENT_STAGE=name
         check_cancel()
-        print('\n=== '+name+' ===',flush=True)
-        event('stage_started')
-        atomic(receipt,{'status':'installing','current_stage':name,'completed':completed,'requested':requested,'compute':a.compute,'unsupported':omitted,'timestamp':utc(),'verified':False})
-        checkpoint('running')
-        try:r=fn()
-        except BaseException as e:
-            status='interrupted' if isinstance(e,(InterruptedError,KeyboardInterrupt)) else 'failed'
-            print('EMBER_DIAG: '+name+': '+type(e).__name__+': '+str(e),flush=True)
-            event('stage_failed',error_type=type(e).__name__,error=str(e),traceback=traceback.format_exc())
-            atomic(receipt,{'status':status,'completed':completed,'failed':name,'error':str(e),'error_type':type(e).__name__,'requested':requested,'compute':a.compute,'timestamp':utc(),'verified':False})
-            try:packages()
-            except Exception as err:print('Package inventory unavailable: '+str(err),flush=True)
-            raise
-        completed.append(name)
-        event('stage_completed')
-        atomic(receipt,{'status':'installing','current_stage':None,'completed':completed,'requested':requested,'compute':a.compute,'unsupported':omitted,'timestamp':utc(),'verified':False})
-        packages();return r
-    step('core',core)
-    if selected&{'audio','dubbing','video'}:
-        py=step('shared-audio',lambda:base_audio(a.compute=='cuda'))
-        if 'audio' in selected:
-            all_voice_ok=True
-            for name in ('espeech','qwen','cosyvoice','enhance'):
-                try:step('voice-'+name,lambda name=name:voice_engine(py,name))
-                except Exception as exc:
-                    if isinstance(exc,InterruptedError):raise
-                    all_voice_ok=False
-                    omitted['voice-'+name]=str(exc)
-                    print('Optional engine '+name+' incomplete: '+str(exc),flush=True)
-            if all_voice_ok:completed.append('voice-engines')
-            else:selected.discard('audio')
-        if 'dubbing' in selected:
-            try:step('dubbing',lambda:dubbing(py))
-            except Exception as exc:
-                if a.compute=='cuda' or isinstance(exc,InterruptedError):raise
-                omitted['dubbing']=str(exc);selected.remove('dubbing')
-                print('Dubbing unavailable: '+str(exc),flush=True)
-        if 'video' in selected:step('video',lambda:run(py,ROOT/'ember_video/install_image_video.py'))
-        if 'training' in selected:
-            omitted['training']='Training capability must be validated in the installed voice engine; no separate training installer available'
-            selected.remove('training')
-    if 'image' in selected:
-        try:step('image',lambda:image(a.compute))
-        except Exception as exc:
-            if a.compute=='cuda' or isinstance(exc,InterruptedError):raise
-            omitted['image']='Vulkan runtime unavailable: '+str(exc)
-            selected.remove('image')
-            print(omitted['image'],flush=True)
-    atomic(receipt,{'status':'installed_with_omissions' if omitted else 'installed','requested':requested,'components':sorted(selected),'unsupported':omitted,'compute':a.compute,'completed':completed,'timestamp':utc(),'verified':False})
+        print('\n=== '+name+' ===',flush=True);event('stage_started');persist('installing',name);checkpoint('running')
+        try:
+            if ready(name):print('Reusing installed item: '+name,flush=True);event('stage_reused')
+            else:fn()
+            previous[name]={'compute':a.compute,'version':1,'timestamp':utc()};atomic(ledger,previous)
+            completed.append(name);event('stage_completed');persist('installing');packages();count()
+        except BaseException as exc:
+            failed.append(name);omitted[name]=str(exc)
+            print('EMBER_DIAG: '+name+': '+type(exc).__name__+': '+str(exc),flush=True)
+            event('stage_failed',error_type=type(exc).__name__,error=str(exc),traceback=traceback.format_exc())
+            count();persist('interrupted' if isinstance(exc,(InterruptedError,KeyboardInterrupt)) else 'failed',name,str(exc));packages()
+            if not optional or isinstance(exc,(InterruptedError,KeyboardInterrupt)):raise
+    if 'audio' in selected and models.intersection({'chatterbox','espeech','qwen','cosyvoice'}) and all('voice-'+n in completed for n in ('espeech','qwen','cosyvoice','enhance') if n in models) and ('chatterbox' not in models or 'model-chatterbox' in completed):completed.append('voice-engines')
+    persist('installed_with_omissions' if omitted else 'installed')
     event('provisioning_completed',completed=completed,omitted=omitted)
     checkpoint('completed');packages()
     print('Installation actions completed. Ember was not started.',flush=True)

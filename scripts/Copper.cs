@@ -5,7 +5,7 @@ using System.Drawing;
 using System.Reflection;
 
 partial class Setup {
- static readonly string[] WizardPanels={"welcome","hardware","components","storage"};
+ static readonly string[] WizardPanels={"welcome","hardware","components","components","engines","images","music","languages","storage"};
  static readonly string[] CopperSlides="concept script agents narration editing youtube astronaut desert race owl city whale butterfly dance train mountains lighthouse jellyfish projector stairs robotics panther sail glass film headphones tape mixer".Split(' ');
  static readonly string[] CopperFeatureSlides={"screens/music","screens/subtitles"};
  string lastArtwork="";
