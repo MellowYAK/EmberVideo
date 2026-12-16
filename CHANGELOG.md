@@ -31,3 +31,7 @@ Actual source changes only. Release delivery and runtime acceptance are separate
 - Restored classic RC11 installation flow with Copper artwork and bilingual explanations (b343206).
 ## Earlier history
 See [README](README.md), [release history](docs/RELEASE_HISTORY.md), [RC12](RC12-HANDOFF.md), [RC13](RC13-HANDOFF.md), [RC14](RC14-HANDOFF.md), [RC15](RC15-HANDOFF.md). Historical runtime claims retain their original scope.
+
+
+## RC24 development checkpoint — 2026-12-16
+RC24 source checkpoint: be53bb5d9da58575a707b0430c7e5142f321ccc6. Public reference repair now stages and hash-verifies replacement before atomically replacing the existing file, preserving a full-hash backup. Independently verified by source inspection, not attributed to RC22 failures. RC22 log search timed out; older RC19 logs are not equivalent. No runtime tests or launch. Next: recover exact RC22 log, inspect remaining failures, finalize RC24 version/build/delivery; RC23 remains published version.
