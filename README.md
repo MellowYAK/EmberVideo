@@ -221,3 +221,5 @@ Select the existing Ember installation folder or its parent if it contains only 
 
 ## Temporary legacy relay testing
 Local MCP is the default. An optional example in examples describes the temporary external relay. Configure a separate authorized SSH identity and verified host key; never distribute private credentials. Do not share one reverse port between installations.
+
+RC19: durable Python installer logs, repeated runtime detection, and automatic repair after failed validation.

@@ -8,7 +8,7 @@ function Invoke-EmberProbe([string]$Exe,[string]$Arguments,[int]$Timeout=5000){
   try{
    $o=$p.StandardOutput.ReadToEndAsync();$e=$p.StandardError.ReadToEndAsync()
    if(-not $p.WaitForExit($Timeout)){try{$p.Kill()}catch{};return $null}
-   if($p.ExitCode -ne 0){return $null}
+   if($p.ExitCode -ne 0){if($env:EMBER_PYTHON_PROBE_LOG){Add-Content -LiteralPath $env:EMBER_PYTHON_PROBE_LOG -Value ($Exe+' exit='+ $p.ExitCode+' '+ $e.GetAwaiter().GetResult()) -ErrorAction SilentlyContinue};return $null}
    return $o.GetAwaiter().GetResult().Trim()
   }finally{$p.Dispose()}
  }catch{return $null}
@@ -31,7 +31,7 @@ function Get-EmberPython([string]$LocalPython=''){
  }
  foreach($p in @($paths|Where-Object {$_}|Select-Object -Unique)){
   if($p -match '\\WindowsApps\\' -or -not (Test-Path -LiteralPath $p -PathType Leaf)){continue}
-  $v=Invoke-EmberProbe $p '-I -c "import sys,struct,venv,ensurepip; assert sys.version_info[:2]==(3,12) and struct.calcsize(''P'')==8; assert sys.prefix==sys.base_prefix; print(sys.version.split()[0])"'
+  $v=Invoke-EmberProbe $p '-I -c "import sys,struct,venv,ensurepip; assert sys.version_info[:2]==(3,12) and struct.calcsize(''P'')==8; assert sys.prefix==sys.base_prefix; print(sys.version.split()[0])"' 30000
   if($v -match '^3\.12\.\d+$'){return [pscustomobject]@{path=$p;version=$v;status='reuse'}}
  }
  return [pscustomobject]@{path='';version='';status='install'}

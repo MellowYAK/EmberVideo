@@ -101,17 +101,36 @@ function Fetch-Signed([string]$Url,[string]$Path,[string]$Publisher){
 }
 Write-Output 'EMBER_COUNT: prerequisites|0|3|0'
 Stage 'stage_python'
+$env:EMBER_PYTHON_PROBE_LOG=Join-Path $setupDir 'python-probe.log'
 Write-Output 'EMBER_CATEGORY: system|0|3|0'
 Write-Output 'EMBER_INSTALL_BATCH: 0|1|closed'
+function Resolve-SetupPython {
+ $result=Get-EmberPython $python
+ for($attempt=0;$result.status -ne 'reuse' -and $attempt -lt 5;$attempt++){
+  Start-Sleep -Seconds 2
+  $result=Get-EmberPython $python
+ }
+ return $result
+}
 if($inventory.python.status -ne 'reuse'){
  $python=Join-Path $pythonHome 'python.exe'
  $file=Join-Path $downloads 'python-3.12.10-amd64.exe'
  Fetch-Signed 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe' $file 'Python Software Foundation'
- $p=Start-Process -FilePath $file -ArgumentList @('/quiet','/norestart','InstallAllUsers=0',('TargetDir="'+$pythonHome+'"'),'Include_launcher=0','Include_test=0','Include_doc=0','Include_pip=1','PrependPath=0','Shortcuts=0') -Wait -PassThru
- if($p.ExitCode -notin @(0,3010)){throw "Python installation failed: $($p.ExitCode)"}
+ $log=Join-Path $setupDir ('python-install-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'.log')
+ $argsPython=@('/quiet','/norestart','/log',('"'+$log+'"'),'InstallAllUsers=0',('TargetDir="'+$pythonHome+'"'),'Include_launcher=0','Include_test=0','Include_doc=0','Include_exe=1','Include_lib=1','Include_pip=1','PrependPath=0','Shortcuts=0')
+ $p=Start-Process -FilePath $file -ArgumentList $argsPython -Wait -PassThru
+ Write-Output ("Python installer exit="+$p.ExitCode+" log="+$log)
+ if($p.ExitCode -notin @(0,3010)){throw "Python installation failed: $($p.ExitCode); see $log"}
 }
-$resolvedPython=Get-EmberPython $python
-if($resolvedPython.status -ne 'reuse'){throw 'Compatible Python 3.12 x64 with venv and ensurepip is required'}
+$resolvedPython=Resolve-SetupPython
+if($resolvedPython.status -ne 'reuse' -and $inventory.python.status -ne 'reuse'){
+ $repairLog=Join-Path $setupDir ('python-repair-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'.log')
+ Write-Output 'Python verification failed; attempting installer repair'
+ $p=Start-Process -FilePath $file -ArgumentList @('/repair','/quiet','/norestart','/log',('"'+$repairLog+'"')) -Wait -PassThru
+ Write-Output ("Python repair exit="+$p.ExitCode+" log="+$repairLog)
+ $resolvedPython=Resolve-SetupPython
+}
+if($resolvedPython.status -ne 'reuse'){throw "Compatible Python 3.12 x64 with venv and ensurepip is required; expected $python; see Python installer and probe logs in $setupDir"}
 $python=$resolvedPython.path
 Write-Output ('COMPLETED Python '+$resolvedPython.version)
 Write-Output 'EMBER_INSTALL_BATCH: 1|1|closed'
