@@ -393,6 +393,13 @@ partial class Setup:Form {
      if(stopRequested)throw new OperationCanceledException("Stop requested during extraction");
      string p=Path.GetFullPath(Path.Combine(dir,entry.FullName));
      if(!p.StartsWith(dir+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
+     // Existing junctions are private runtime boundaries and must not be traversed.
+     string pathAncestor=String.IsNullOrEmpty(entry.Name)?p:Path.GetDirectoryName(p);
+     while(!String.IsNullOrEmpty(pathAncestor)&&pathAncestor.Length>dir.Length){
+      if(Directory.Exists(pathAncestor)&&(File.GetAttributes(pathAncestor)&FileAttributes.ReparsePoint)!=0)
+       throw new InvalidDataException("Release entry resolves into an existing junction");
+      pathAncestor=Path.GetDirectoryName(pathAncestor);
+     }
      if(String.IsNullOrEmpty(entry.Name))Directory.CreateDirectory(p);
      else{
       string relative=entry.FullName.Replace('\\','/');
