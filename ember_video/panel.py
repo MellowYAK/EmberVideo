@@ -32,7 +32,7 @@ def css():return FileResponse(ROOT/'ember_video/voice_panel.css')
 def hub_css():return FileResponse(ROOT/'ember_video/hub.css')
 @app.get('/status')
 def status():
-    return dict(services={k:v for k,v in local_services.status().items() if k in SERVICES},pending=auth.pending(),url=PUBLIC+'/mcp',install_root=str(ROOT),version=(ROOT/'VERSION').read_text().strip(),update=__import__('ember_video.release_updates',fromlist=['local_status']).local_status(),labels={k.removeprefix('server.video.'):v for k,v in catalog().items() if k.startswith('server.video.')})
+    return dict(services={k:v for k,v in local_services.status().items() if k in SERVICES},pending=auth.pending(),url=PUBLIC+'/mcp',install_root=str(ROOT),version=(ROOT/'VERSION').read_text().strip(),update=__import__('ember_video.release_updates',fromlist=['update_status']).update_status(),labels={k.removeprefix('server.video.'):v for k,v in catalog().items() if k.startswith('server.video.')})
 @app.post('/service/{name}/{action}')
 def service(name:str,action:str):
     if name not in SERVICES or action not in ('start','stop'):raise HTTPException(400,t('invalid'))
@@ -62,6 +62,18 @@ def connection_summary():
 def connection_diagnostics():
     from ember_video.connection_diagnostics import diagnose
     return diagnose()
+@app.get('/update-inventory')
+def update_inventory():
+    """Read-only setup receipts; never import model weights or run installers."""
+    import json
+    source=ROOT/'.tools/setup/component-inventory.json'
+    if not source.is_file():return {'items':{},'status':'not_checked'}
+    try:
+        data=json.loads(source.read_text(encoding='utf-8-sig'))
+        return {'items':data.get('items',{}),'status':'available','timestamp':data.get('timestamp','')}
+    except (OSError,ValueError,TypeError):
+        return {'items':{},'status':'unavailable'}
+
 @app.get('/update-status')
 def update_status():
     from ember_video.release_updates import update_status as read_status
