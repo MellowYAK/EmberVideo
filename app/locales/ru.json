@@ -5667,5 +5667,10 @@
   "server.video.hub_reason_mcp_tools_error": "Не удалось получить инструменты",
   "server.video.hub_reason_mcp_tools_http": "HTTP ошибка списка инструментов",
   "server.video.hub_reason_mcp_tools_invalid": "Неверный список инструментов",
-  "server.video.hub_update_state_auth_required": "Требуется авторизация GitHub с доступом к приватному репозиторию"
+  "server.video.hub_update_state_auth_required": "Требуется авторизация GitHub с доступом к приватному репозиторию",
+  "server.video.hub_update_inventory_title": "Состояние компонентов установленной версии",
+  "server.video.hub_update_item_installed": "Установлен и проверен",
+  "server.video.hub_update_item_missing": "Отсутствует",
+  "server.video.hub_update_item_update": "Присутствует, требуется сверка",
+  "server.video.hub_update_item_failed": "Ошибка предыдущей установки"
 }
