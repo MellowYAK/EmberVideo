@@ -349,17 +349,17 @@ partial class Setup:Form {
    stageLabel.Text=L(result==0?(partial?"partial_title":"stage_done"):stopRequested?"stopped_title":"stage_failed");
    elapsedLabel.Text=L("elapsed")+" "+elapsed.Elapsed.ToString(@"hh\:mm\:ss");
    progress.Style=ProgressBarStyle.Continuous;progress.Value=result==0?100:0;
-   if(result!=0||partial){
+   if(result!=0){
     string reason=failureReason;
     if(String.IsNullOrWhiteSpace(reason))reason=L("see_diagnostic_log");
     body.Text=L("failure_stage")+" "+currentStage+"\n"+reason;
     liveLog.AppendText("\n"+L("failure_stage")+" "+currentStage+"\n"+reason+"\n");
     liveLog.SelectionStart=liveLog.TextLength;liveLog.ScrollToCaret();
    }
-   cancel.Visible=true;cancel.Enabled=true;cancel.Text=L("close");
+   if(result==0&&partial){body.Text+="\n"+itemDone+"/"+itemTotal+" · "+L("failed_items")+" "+itemFailed;} cancel.Visible=true;cancel.Enabled=true;cancel.Text=L("close");
    var logs=new Button{Left=30,Top=535,Width=210,Height=42,Text=L("open_log"),FlatStyle=FlatStyle.Flat};
    logs.Click+=delegate{string log=Path.Combine(dir,".tools","setup","installer-live.log");if(File.Exists(log))Process.Start(new ProcessStartInfo("notepad.exe","\""+log+"\""){UseShellExecute=true});else MessageBox.Show(L("log_missing"));};
-   cancel.Parent.Controls.Add(logs);Picture("screens/"+(result==0&&!partial?"ready":"repair"));
+   cancel.Parent.Controls.Add(logs);Picture("screens/"+(result==0?"ready":"repair"));
   }
  }
  int ExtractAndInstall(string dir){

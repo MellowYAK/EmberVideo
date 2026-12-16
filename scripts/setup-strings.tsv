@@ -90,7 +90,7 @@ component_bridge	MCP tunnel · included with Ember Video	Туннель MCP · �
 bridge_existing	Existing local configuration	Существующая локальная конфигурация
 bridge_available	Private configuration available	Частная конфигурация доступна
 bridge_missing	Local MCP only until you supply EmberVideo-PrivateBridge.json and SSH credentials.	Пока доступен только локальный MCP. Для подключения нужны EmberVideo-PrivateBridge.json и ключ SSH.
-partial_title	Repair required	Установлено с неполными компонентами
+partial_title	Completed with omissions	Установлено с неполными компонентами
 partial_body	Core installation finished, but some components or final setup actions need attention. Open the log, then repair this same installation without deleting data.	Ядро установлено, но некоторые компоненты или завершающие действия требуют внимания. Откройте журнал и восстановите эту же установку без удаления данных.
 
 local_destination_required	Choose a folder on a local fixed disk (for example C:\EmberVideo). The installer may be run from a network share, but the application cannot be installed there.	Выберите папку на локальном диске (например C:\EmberVideo). Установщик можно запустить из сетевой папки, но приложение устанавливается только на локальный диск.

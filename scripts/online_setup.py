@@ -330,7 +330,8 @@ def main():
     if 'video' in selected and 'ltx' not in models:print('Local video weights not selected; existing weights preserved.',flush=True)
     for key,path in {'HF_HOME':MODELS,'TORCH_HOME':TOOLS/'cache/torch','XDG_CACHE_HOME':TOOLS/'cache','EMBER_VOICE_HOME':VOICE,'EMBER_VIDEO_HOME':TOOLS/'ember-video'}.items():
         path.mkdir(parents=True,exist_ok=True);os.environ[key]=str(path)
-    os.environ.update(PIP_NO_CACHE_DIR='1',PYTHONUTF8='1',MAX_JOBS='2',OMP_NUM_THREADS='2',MKL_NUM_THREADS='2')
+    os.environ.pop('PIP_NO_CACHE_DIR',None)
+    os.environ.update(PIP_CACHE_DIR=str(TOOLS/'cache/pip'),PYTHONUTF8='1',MAX_JOBS='2',OMP_NUM_THREADS='2',MKL_NUM_THREADS='2')
     suffix='+cu124' if a.compute=='cuda' else '+cpu'
     constraints=STATE/'compute-constraints.txt';constraints.parent.mkdir(parents=True,exist_ok=True)
     constraints.write_text('torch==2.6.0'+suffix+'\ntorchaudio==2.6.0'+suffix+'\ntorchvision==0.21.0'+suffix+'\n',encoding='utf-8')
@@ -372,23 +373,17 @@ def main():
         old=json.loads(receipt.read_text(encoding='utf-8'))
         for name in old.get('completed',[]):previous.setdefault(name,{'compute':old.get('compute'),'version':1})
     except (OSError,ValueError):pass
-    def weights(folder):
-        return folder.is_dir() and any(x.is_file() and x.stat().st_size>1048576 for ext in ('*.safetensors','*.bin','*.pt','*.onnx','*.gguf') for x in folder.rglob(ext))
     def ready(name):
-        record=previous.get(name,{})
-        if record.get('compute')!=a.compute:return False
-        # Actual existing files as well as successful provisioning are required.
-        folders={'model-chatterbox':MODELS/'hub/models--ResembleAI--chatterbox/snapshots','voice-espeech':MODELS/'ESpeech-TTS-1_RL-V2','voice-qwen':MODELS/'Qwen3-TTS-12Hz-1.7B-Base','voice-cosyvoice':MODELS/'Fun-CosyVoice3-0.5B-2512','voice-enhance':MODELS/'resemble-enhance','model-whisper':MODELS/'whisper'}
-        if name in folders:
-            overlay=name.removeprefix('voice-')
-            return weights(folders[name]) and (not name.startswith('voice-') or (VOICE/(overlay+'-venv')/'Scripts/python.exe').is_file())
-        if name=='model-he-pronunciation':return all((MODELS/x).is_file() for x in ('phonikud-1.0.int8.onnx','dicta-1.0.int8.onnx'))
-        if name in ('model-hebrew-turbo','model-hebrew-full'):
-            folder=MODELS/('ivrit-large-v3-turbo' if name.endswith('turbo') else 'ivrit-large-v3')
-            return (folder/'installation.json').is_file() and (folder/'model.bin').is_file()
-        if name=='image':return (TOOLS/'t2i/installed.json').is_file() and weights(TOOLS/'t2i')
-        if name=='video':return (TOOLS/'i2v/installed.json').is_file() and weights(TOOLS/'i2v/models')
+        if name.startswith('voice-ref-'):
+            from setup_media_packs import digest
+            for entry in voice_entries(ROOT,packs):
+                if name=='voice-ref-'+entry['id']:
+                    path=ROOT/'assets/local_voices'/entry['file']
+                    return path.is_file() and digest(path)==entry['sha256']
         return False
+    print('EMBER_OPERATION: Scanning existing installation and reconciling missing items',flush=True)
+    for name,_,_ in plan:
+        print('Inventory: '+name+' | '+('verified existing' if ready(name) else 'reconcile existing files and dependencies'),flush=True)
     def category(name):
         if name=='core':return 'system'
         if name=='shared-audio':return 'audio_dependencies'
@@ -423,6 +418,7 @@ def main():
             event('stage_failed',error_type=type(exc).__name__,error=str(exc),traceback=traceback.format_exc())
             count();category_count(name);persist('interrupted' if isinstance(exc,(InterruptedError,KeyboardInterrupt)) else 'failed',name,str(exc));packages()
             if not optional or isinstance(exc,(InterruptedError,KeyboardInterrupt)):raise
+            persist('installing');print('OPTIONAL ITEM INCOMPLETE: '+name+'; continuing',flush=True)
     if 'audio' in selected and models.intersection({'chatterbox','espeech','qwen','cosyvoice'}) and all('voice-'+n in completed for n in ('espeech','qwen','cosyvoice','enhance') if n in models) and ('chatterbox' not in models or 'model-chatterbox' in completed):completed.append('voice-engines')
     persist('installed_with_omissions' if omitted else 'installed')
     event('provisioning_completed',completed=completed,omitted=omitted)

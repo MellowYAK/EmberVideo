@@ -30,7 +30,7 @@ def install_voice(root,entry,fetch,pip,run):
     # FLEURS supplies an audio struct in parquet. Check exact row identity and final file hash.
     py=root/'.venv/Scripts/python.exe'
     with tempfile.TemporaryDirectory(prefix='ember-public-reference-') as tmp:
-        source=Path(tmp)/'source.parquet'
+        source=root/'.tools/cache/public-voices'/(hashlib.sha256(url.encode()).hexdigest()+'.parquet')
         fetch(url,source)
         pip(py,'pyarrow==20.0.0',limit=1800)
         staged=Path(tmp)/'reference.wav'
