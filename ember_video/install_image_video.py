@@ -8,8 +8,11 @@ SOURCE='4b2d053057623ddd4d0a1d3e9cd28890e9ef487f'
 def main():
     import json
     profile_path=Path(__file__).resolve().parents[1]/'.tools/setup/compute.json'
-    if profile_path.exists() and json.loads(profile_path.read_text(encoding='utf-8-sig')).get('profile')!='cuda':
-        raise SystemExit('Local video engine requires NVIDIA CUDA; skipped for this profile')
+    if profile_path.exists():
+        profile=json.loads(profile_path.read_text(encoding='utf-8-sig'))
+        package_test=profile.get('package_only') is True and profile.get('package_profile')=='cuda' and os.environ.get('EMBER_SETUP_PROFILE')=='cuda'
+        if profile.get('profile')!='cuda' and not package_test:
+            raise SystemExit('Local video engine requires NVIDIA CUDA or explicit VM package test; skipped for this profile')
     HOME.mkdir(parents=True,exist_ok=True);(HOME/'tmp').mkdir(exist_ok=True)
     env=os.environ.copy();env.update(TEMP=str(HOME/'tmp'),TMP=str(HOME/'tmp'),PIP_CACHE_DIR=str(HOME/'pip-cache'),HF_HOME=str(HOME/'cache'))
     source=HOME/'source';base=ROOT/'.tools/voice/venv/Scripts/python.exe';py=HOME/'venv/Scripts/python.exe'
@@ -20,9 +23,9 @@ def main():
     if subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()!=SOURCE:raise RuntimeError('source_revision_mismatch')
     if not py.exists():run([base,'-m','venv',HOME/'venv'])
     (HOME/'venv/Lib/site-packages/shared_torch.pth').write_text(str((ROOT/'.tools/voice/venv/Lib/site-packages').resolve())+'\n',encoding='utf-8')
-    run([py,'-m','pip','install','--no-deps','torchvision==0.21.0+cu124','--index-url','https://download.pytorch.org/whl/cu124'])
-    run([py,'-m','pip','install','diffusers==0.32.2','transformers==4.51.3','accelerate==1.6.0','huggingface-hub==0.30.2','timm==1.0.15','imageio==2.37.0','imageio-ffmpeg==0.6.0','pyyaml==6.0.2'])
-    run([py,'-m','pip','install','--no-deps','--no-build-isolation','-e',source])
+    run([py,str(ROOT/'scripts/setup_pip_progress.py'),'install','--no-deps','torchvision==0.21.0+cu124','--index-url','https://download.pytorch.org/whl/cu124'])
+    run([py,str(ROOT/'scripts/setup_pip_progress.py'),'install','diffusers==0.32.2','transformers==4.51.3','accelerate==1.6.0','huggingface-hub==0.30.2','timm==1.0.15','imageio==2.37.0','imageio-ffmpeg==0.6.0','pyyaml==6.0.2'])
+    run([py,str(ROOT/'scripts/setup_pip_progress.py'),'install','--no-deps','--no-build-isolation','-e',source])
     # Explicit revisions are retained with the installation; never silently upgrade weights.
     pins=json.loads((ROOT/'ember_video/image_video_models.json').read_text())
     code='''from huggingface_hub import hf_hub_download,snapshot_download

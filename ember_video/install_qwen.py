@@ -11,7 +11,7 @@ def main():
     base=HOME/'venv/Scripts/python.exe';target=HOME/'qwen-venv'
     if not (target/'Scripts/python.exe').exists():subprocess.run([str(base),'-m','venv',str(target)],check=True)
     (target/'Lib/site-packages/shared_audio.pth').write_text(str(HOME/'venv/Lib/site-packages')+'\n',encoding='utf-8')
-    subprocess.run([str(target/'Scripts/python.exe'),'-m','pip','install','qwen-tts==0.1.1'],check=True)
+    subprocess.run([str(target/'Scripts/python.exe'),str(ROOT/'scripts/setup_pip_progress.py'),'install','qwen-tts==0.1.1'],check=True)
     code='from huggingface_hub import snapshot_download; snapshot_download('+repr(REPO)+',revision='+repr(REVISION)+',local_dir='+repr(str(HOME/'models'/REPO.split('/')[-1]))+')'
     subprocess.run([str(base),'-c',code],check=True)
 

@@ -8,7 +8,11 @@ base=AUDIO_HOME/'dubbing-venv';models=AUDIO_HOME/'models/dubbing';models.mkdir(p
 python=base/'Scripts/python.exe'
 if not python.exists():subprocess.run([sys.executable,'-m','venv',str(base)],check=True)
 (base/'Lib/site-packages/ember-voice.pth').write_text(str((AUDIO_HOME/'venv/Lib/site-packages').resolve())+'\n')
-subprocess.run([str(python),'-m','pip','install','sherpa-onnx==1.12.40','sentencepiece'],check=True)
+subprocess.run([str(python),str(ROOT/'scripts/setup_pip_progress.py'),'install','sherpa-onnx==1.12.40','sentencepiece'],check=True)
+expected=['ru-en.argosmodel','en-ru.argosmodel','he-en.argosmodel','en-he.argosmodel','ar-en.argosmodel','segmentation.tar.bz2','embedding.onnx']
+ready={name for name in expected if (models/name).is_file()}
+def report():print(f'EMBER_TRANSFER: {len(ready)}|{len(expected)}|closed',flush=True)
+report()
 def fetch(url,name):
  p=models/name
  if not p.exists():
@@ -16,6 +20,7 @@ def fetch(url,name):
   tmp=p.with_suffix(p.suffix+'.part')
   with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=90) as response,tmp.open('wb') as output:shutil.copyfileobj(response,output)
   tmp.replace(p)
+ ready.add(name);report()
  return p
 index=json.load(urllib.request.urlopen('https://raw.githubusercontent.com/argosopentech/argospm-index/main/index.json'))
 evidence=[]
