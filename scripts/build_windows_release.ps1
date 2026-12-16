@@ -67,4 +67,17 @@ exit /b %RC%
 $hashes=Get-Item $setup,$zip,$launcher | ForEach-Object { (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()+'  '+$_.Name }
 $hashes | Set-Content -Encoding ASCII (Join-Path $out 'SHA256SUMS.txt')
 
-Get-Item $setup,$zip,$tray,$launcher|Select-Object FullName,Length
+# A release without this manifest cannot be consumed by the authenticated updater.
+# Emit it beside the installer as a mandatory publication artifact.
+$setupSha=(Get-FileHash -Algorithm SHA256 -LiteralPath $setup).Hash.ToLowerInvariant()
+$manifest=[ordered]@{
+ version=$version
+ channel='rc'
+ filename=[IO.Path]::GetFileName($setup)
+ sha256=$setupSha
+ git_commit=((& git rev-parse HEAD) | Select-Object -First 1).Trim()
+}
+$manifestPath=Join-Path $out 'release-manifest.json'
+[IO.File]::WriteAllText($manifestPath,($manifest|ConvertTo-Json -Depth 4),[Text.UTF8Encoding]::new($false))
+if(-not (Test-Path -LiteralPath $manifestPath)){throw 'Release manifest was not generated'}
+Get-Item $setup,$zip,$tray,$launcher,$manifestPath|Select-Object FullName,Length
