@@ -10,3 +10,5 @@
 - Before choosing a working directory or startup/deployment command, read docs/ARCHITECTURE.md. docs/archive/ and historical releases are evidence only, not current operating instructions.
 
 - Permanent entry point: PROJECT_HANDOFF.md. Read PROGRESS.md, ROADMAP.md and CHANGELOG.md; update and push checkpoints throughout development. Owner prohibits optional tests, dry runs, GitHub Actions and automatic launch after delivery.
+
+- When exact installation evidence is unavailable, independently confirmed source defects may be fixed without attributing them to unidentified failures; retain the evidence gap and preserve verified existing resources.
