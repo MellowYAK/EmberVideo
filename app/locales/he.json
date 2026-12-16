@@ -3326,4 +3326,18 @@
   "server.video.hub_update_unknown": "לא ידוע",
   "server.video.hub_updates_title": "עדכוני Ember Video",
   "server.video.hub_working": "בביצוע…"
+,
+  "server.video.hub_reason_authenticated_tools_list": "חיבור MCP מאומת והרשאת צפייה ברשימת הכלים הושלמו",
+  "server.video.hub_reason_denied": "הגישה נדחתה",
+  "server.video.hub_reason_expired_or_denied": "ההרשאה פגה או נדחתה",
+  "server.video.hub_reason_expired_or_invalid": "פג תוקף אסימון MCP או שהוא אינו תקין",
+  "server.video.hub_reason_mcp_initialize_failed": "אתחול MCP נכשל",
+  "server.video.hub_reason_mcp_initialize_http": "שגיאת HTTP באתחול MCP",
+  "server.video.hub_reason_mcp_insecure_endpoint": "חיבור MCP חיצוני דורש HTTPS מאומת",
+  "server.video.hub_reason_mcp_protocol_mismatch": "גרסת MCP אינה תואמת",
+  "server.video.hub_reason_mcp_session_failed": "הקמת הפעלת MCP נכשלה",
+  "server.video.hub_reason_mcp_tools_error": "בקשת הכלים נכשלה",
+  "server.video.hub_reason_mcp_tools_http": "שגיאת HTTP ברשימת הכלים",
+  "server.video.hub_reason_mcp_tools_invalid": "רשימת הכלים אינה תקינה",
+  "server.video.hub_update_state_auth_required": "נדרש חיבור GitHub מורשה עבור מאגר פרטי"
 }

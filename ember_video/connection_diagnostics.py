@@ -6,6 +6,7 @@ never from a tray timer. Secrets are not included in returned diagnostics.
 import concurrent.futures
 import datetime
 import json
+import os
 import socket
 import ssl
 from pathlib import Path
@@ -61,7 +62,7 @@ def _network(kind, host, port):
             if kind == "tls":
                 with ssl.create_default_context().wrap_socket(sock, server_hostname=host) as secured:
                     certificate = secured.getpeercert()
-                    ssl.match_hostname(certificate, host)
+                    # create_default_context checks certificate chain and hostname/SNI.
                 return _row("ok", "trusted_certificate")
         return _row("ok", "port_reachable")
     except (OSError, ssl.SSLError, ValueError) as error:
@@ -118,14 +119,93 @@ def _oauth():
         return _row("unknown", "authorization_status_unavailable", "reconnect_client")
 
 
-def _mcp():
-    """Never synthesizes a successful MCP negotiation from an HTTP health result.
+def _mcp_payload(response):
+    """Parse actual JSON-RPC response from MCP JSON or SSE, never an HTTP-only pass."""
+    content = response.headers.get("content-type", "").lower()
+    if "text/event-stream" in content:
+        for line in response.text.splitlines():
+            if line.startswith("data:"):
+                try:
+                    data = json.loads(line[5:].strip())
+                except ValueError:
+                    continue
+                if isinstance(data, dict) and ("result" in data or "error" in data):
+                    return data
+        return None
+    if "application/json" in content:
+        try:
+            return response.json()
+        except ValueError:
+            return None
+    return None
 
-    An unauthenticated local owner cannot impersonate a ChatGPT OAuth client.
-    No token is read or returned. The external client must reconnect and
-    negotiate its own authenticated initialize and tools/list session.
+
+def _mcp():
+    """Real authenticated initialize -> initialized -> tools/list, when available.
+
+    The external ChatGPT token is not recoverable from the local hashed OAuth
+    database. An optional owner-configured process environment credential can
+    enable a read-only probe; otherwise the truthful result is auth_required.
+    No credential, raw protocol body or tool metadata is returned or logged.
     """
-    return _row("auth_required", "client_session_required", "reconnect_client")
+    token = os.environ.get("EMBER_VIDEO_DIAG_MCP_TOKEN", "").strip()
+    if not token:
+        return _row("auth_required", "client_session_required", "reconnect_client")
+    url = urlsplit(PUBLIC)
+    if url.scheme != "https" and not (url.scheme == "http" and url.hostname in ("127.0.0.1", "localhost")):
+        return _row("skipped", "mcp_insecure_endpoint", "check_route")
+    headers = {"Authorization": "Bearer " + token,
+               "Accept": "application/json, text/event-stream",
+               "Content-Type": "application/json",
+               "MCP-Protocol-Version": "2025-06-18"}
+    endpoint = PUBLIC + "/mcp"
+    initialization = {
+        "jsonrpc": "2.0", "id": 1, "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-18", "capabilities": {},
+            "clientInfo": {"name": "EmberVideoLocalDiagnostics", "version": "0.3.440-rc22"}
+        }
+    }
+    try:
+        with httpx.Client(timeout=httpx.Timeout(12), trust_env=False,
+                          follow_redirects=False) as client:
+            response = client.post(endpoint, headers=headers, json=initialization)
+            if response.status_code == 401:
+                return _row("auth_required", "expired_or_invalid", "reconnect_client", http=401)
+            if response.status_code == 403:
+                return _row("auth_required", "denied", "authorize", http=403)
+            if response.status_code != 200:
+                return _row("error", "mcp_initialize_http", "check_route", http=response.status_code)
+            initialize = _mcp_payload(response)
+            if not isinstance(initialize, dict) or initialize.get("error") or not isinstance(initialize.get("result"), dict):
+                return _row("error", "mcp_initialize_failed", "reconnect_client")
+            negotiated = initialize["result"].get("protocolVersion")
+            if negotiated != "2025-06-18":
+                return _row("warning", "mcp_protocol_mismatch", "reconnect_client")
+            session = response.headers.get("Mcp-Session-Id")
+            if session:
+                headers["Mcp-Session-Id"] = session
+            notification = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+            notice = client.post(endpoint, headers=headers, json=notification)
+            if notice.status_code not in (200, 202, 204):
+                return _row("error", "mcp_session_failed", "reconnect_client", http=notice.status_code)
+            listing = client.post(endpoint, headers=headers,
+                                  json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+            if listing.status_code in (401, 403):
+                return _row("auth_required", "expired_or_denied", "reconnect_client", http=listing.status_code)
+            if listing.status_code != 200:
+                return _row("error", "mcp_tools_http", "reconnect_client", http=listing.status_code)
+            payload = _mcp_payload(listing)
+            if not isinstance(payload, dict) or payload.get("error"):
+                return _row("error", "mcp_tools_error", "reconnect_client")
+            result = payload.get("result", {})
+            tools = result.get("tools") if isinstance(result, dict) else None
+            if not isinstance(tools, list):
+                return _row("error", "mcp_tools_invalid", "reconnect_client")
+            return _row("ok", "authenticated_tools_list", tools_count=len(tools),
+                        protocol=negotiated)
+    except (httpx.HTTPError, OSError, ValueError) as error:
+        return _row("error", type(error).__name__, "check_network")
 
 
 def diagnose():

@@ -5657,4 +5657,18 @@
   "server.video.hub_update_unknown": "Неизвестно",
   "server.video.hub_updates_title": "Обновления Ember Video",
   "server.video.hub_working": "Выполняется…"
+,
+  "server.video.hub_reason_authenticated_tools_list": "Авторизованные MCP initialize и tools/list завершены",
+  "server.video.hub_reason_denied": "Доступ отклонён",
+  "server.video.hub_reason_expired_or_denied": "Доступ отклонён или истёк",
+  "server.video.hub_reason_expired_or_invalid": "Токен MCP недействителен или истёк",
+  "server.video.hub_reason_mcp_initialize_failed": "Инициализация MCP не удалась",
+  "server.video.hub_reason_mcp_initialize_http": "HTTP ошибка инициализации",
+  "server.video.hub_reason_mcp_insecure_endpoint": "Для внешнего MCP нужен HTTPS",
+  "server.video.hub_reason_mcp_protocol_mismatch": "Версия протокола MCP не совпадает",
+  "server.video.hub_reason_mcp_session_failed": "Ошибка сеанса MCP",
+  "server.video.hub_reason_mcp_tools_error": "Не удалось получить инструменты",
+  "server.video.hub_reason_mcp_tools_http": "HTTP ошибка списка инструментов",
+  "server.video.hub_reason_mcp_tools_invalid": "Неверный список инструментов",
+  "server.video.hub_update_state_auth_required": "Для приватного репозитория требуется вход в GitHub"
 }

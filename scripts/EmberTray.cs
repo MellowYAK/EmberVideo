@@ -45,7 +45,7 @@ class EmberTray : ApplicationContext {
   job=CreateJobObject(IntPtr.Zero,null);
   if(job==IntPtr.Zero)throw new System.ComponentModel.Win32Exception();
   try{
-   Extended limit=new Extended();limit.basic.flags=0x2000;
+   Extended limit=new Extended();limit.basic.flags=0x2000|0x800; // KILL_ON_JOB_CLOSE plus BREAKAWAY_OK, needed only by the updater installer
    if(!SetInformationJobObject(job,9,ref limit,(uint)Marshal.SizeOf(typeof(Extended))))throw new System.ComponentModel.Win32Exception();
    if(Directory.Exists(Path.Combine(root,".tools","services"))&&Directory.GetFiles(Path.Combine(root,".tools","services"),"video_*.json").Length>0)StopExisting(false);
    StartPanel();
