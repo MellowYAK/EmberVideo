@@ -1,3 +1,11 @@
+## RC25 source implementation checkpoint — 2026-12-16
+- Windows build script now writes a required release-manifest.json, includes tray in checksum inventory and requires release upload of manifest + SHA256SUMS. GitHub private repository access remains user-managed, with no embedded secret.
+- Dashboard uses periodic cached status checking; no background stage/install. Read-only component inventory and Hebrew/Russian translations added.
+- Windows installer skips identical extracted files with SHA-256 comparison; managed-source rollback and saved attempts retained, and pre-existing junction ancestors are guarded.
+- Provisioning writes component-inventory.json with installed/missing/update/failed candidate states. Resource presence is advisory, not runtime verification; unchanged optional models are not blindly skipped based on existence alone.
+- RC22 VM owner observation: installed; RC24 manifest missing from published release. RC25 publication and actual upgrade acceptance remain separate until confirmed.
+- Optional tests, dry runs, GitHub Actions and automatic application startup are prohibited and were not run in this source update.
+
 ## 0.3.440-rc18 — setup and MCP tunnel
 Keep the Tools selection separate from the .tools directory in Windows PowerShell. Always include the MCP tunnel. Use a private configuration beside the installer or in the target directory, otherwise retain existing settings. No private keys are bundled. Remote connectivity requires a configured relay. VM verification pending.
 
