@@ -64,7 +64,7 @@ if not "%RC%"=="0" (
 exit /b %RC%
 '@
 [IO.File]::WriteAllText($launcher,$launchBody.Replace('__VERSION__',$version),[Text.Encoding]::ASCII)
-$hashes=Get-Item $setup,$zip,$launcher | ForEach-Object { (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()+'  '+$_.Name }
+$hashes=Get-Item $setup,$zip,$tray,$launcher | ForEach-Object { (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()+'  '+$_.Name }
 $hashes | Set-Content -Encoding ASCII (Join-Path $out 'SHA256SUMS.txt')
 
 # A release without this manifest cannot be consumed by the authenticated updater.
@@ -80,4 +80,6 @@ $manifest=[ordered]@{
 $manifestPath=Join-Path $out 'release-manifest.json'
 [IO.File]::WriteAllText($manifestPath,($manifest|ConvertTo-Json -Depth 4),(New-Object System.Text.UTF8Encoding($false)))
 if(-not (Test-Path -LiteralPath $manifestPath)){throw 'Release manifest was not generated'}
+# GitHub release upload must include release-manifest.json along with SHA256SUMS.txt.
+# Both files are mandatory: no installer should be published without them.
 Get-Item $setup,$zip,$tray,$launcher,$manifestPath|Select-Object FullName,Length
