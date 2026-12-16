@@ -5,9 +5,9 @@ Checkpoint: 2026-12-16. Start here in every new conversation.
 Standalone local audio/video production studio with browser UI, HTTP API and authenticated MCP gateway. Narration, voice profiles/training, dubbing/transcription, scenes/captions, media rendering, image/video engines and publishing integrations. Ember Table is separate; optional integration is HTTP only.
 - Repository: https://github.com/MellowYAK/EmberVideo ; active development branch: rc12-copper (not default main).
 - Release checkout: D:/EmberVideo-Release-0.3.440-rc18/FILES/release-git. Maintained runtime checkout per architecture: E:/EmberVideo/app; voice/data junction targets E:/EmberVideo/voice and E:/EmberVideo/data. Fresh installations use .venv and .tools. Latest owner installation log used E:/en/EmberVideo-0.3.440-rc19; do not assume that folder name equals installed version.
-- Development VERSION and latest published Windows release: 0.3.440-rc25. Owner VM installation remains RC22 (reported). Release: https://github.com/MellowYAK/EmberVideo/releases/tag/v0.3.440-rc23 .
-- Installer delivered to D:/SHARE/EmberVideo-RC23-FINAL/EmberVideo-Setup-0.3.440-rc23.exe. Build output D:/EmberVideo-Release-0.3.440-rc23/FILES. RC23 not executed; actual installed version remains unconfirmed. Last observed installation attempt RC22 reported exit 0 with optional failures.
-- Installer SHA256: 5a9113c87511f966f37aab5bb626786672e6d6ed5b7f6ca231935a0831e49b0b.
+- Development VERSION and latest published Windows release: 0.3.440-rc25. Owner VM installation remains RC22 (reported). Release: https://github.com/MellowYAK/EmberVideo/releases/tag/v0.3.440-rc25 .
+- RC25 installer delivered to D:/SHARE/EmberVideo-RC25-FINAL/EmberVideo-Setup-0.3.440-rc25.exe. Build output D:/EmberVideo-Release-0.3.440-rc25/FILES. Owner VM confirmed RC22 installation; RC25 installation and runtime acceptance pending. Last observed RC22 install reported exit 0 with optional failures.
+- RC25 installer SHA256: c62b0b7b4f92da957cb5e8b4dcefcf723a5b28b9d751239cdb46c703bdf0f1a3.
 
 ## Architecture and interfaces
 Python 3.12+, local web services, HTML/CSS/JS, FFmpeg, optional inference environments, Windows native C# Copper installer/tray and PowerShell provisioning; Linux core shell installer. See [architecture](docs/ARCHITECTURE.md).
@@ -29,7 +29,7 @@ Commit source on active branch, bump VERSION for new binary releases, update REA
 5. New ideas enter ROADMAP as approved or proposed, with dependencies and completion criteria. Never mark planned or unverified behavior as completed. Historical docs are provenance, not current instructions.
 
 ## Exact next unfinished task
-Implement RC25 incremental GitHub updates as specified in the latest approved priority below. RC22 unidentified optional failures remain separately tracked.
+RC25 updater implementation, Windows build and GitHub prerelease are published. Next: user-authorized in-place update on existing RC22 VM and runtime acceptance, plus evidence-based fixes for any failed/incompatible components. RC22 unidentified optional failures remain separately tracked.
 
 ## Documentation
 [Progress](PROGRESS.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Rules](AGENTS.md) · [README](README.md) · [Validation](VALIDATION.md) · [Architecture](docs/ARCHITECTURE.md) · [Historical releases](docs/RELEASE_HISTORY.md) · [Separation](docs/SEPARATION.md) · [Voice](docs/LOCAL_VOICE.md) · [Training](docs/VOICE_TRAINING.md) · [Image](docs/LOCAL_IMAGE_STUDIO.md) · [Video](docs/IMAGE_VIDEO.md) · [Hardware acceptance](docs/WINDOWS_HARDWARE_ACCEPTANCE.md).
