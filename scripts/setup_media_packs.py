@@ -19,29 +19,39 @@ def voice_entries(root,packs):
         yield entry
 
 def install_voice(root,entry,fetch,pip,run):
+    import shutil
     dest=root/'assets/local_voices'/entry['file']
     expected=entry['sha256']
-    if dest.is_file():
-        if digest(dest)==expected:print('Reusing '+entry['file'],flush=True);return
-        backup=dest.with_name(dest.name+'.damaged-'+digest(dest)[:12]);os.replace(dest,backup)
+    if dest.is_file() and digest(dest)==expected:
+        print('Reusing '+entry['file'],flush=True);return
+    dest.parent.mkdir(parents=True,exist_ok=True)
     url=entry['source']
-    if url.lower().endswith(('.wav','.mp3')):
-        fetch(url,dest,expected);return
-    # FLEURS supplies an audio struct in parquet. Check exact row identity and final file hash.
-    py=root/'.venv/Scripts/python.exe'
-    with tempfile.TemporaryDirectory(prefix='ember-public-reference-') as tmp:
-        source=root/'.tools/cache/public-voices'/(hashlib.sha256(url.encode()).hexdigest()+'.parquet')
-        fetch(url,source)
-        pip(py,'pyarrow==20.0.0',limit=1800)
-        pip(py,'soundfile==0.13.1',limit=1800)
-        staged=Path(tmp)/'reference.wav'
-        run(py,Path(__file__).resolve(),'--fleurs',source,str(entry['source_row']),entry['source_path'],staged)
+    # Stage on the destination volume; leave the existing reference intact on failure.
+    with tempfile.TemporaryDirectory(prefix='ember-reference-',dir=dest.parent) as tmp:
+        staged=Path(tmp)/dest.name
+        if url.lower().endswith(('.wav','.mp3')):
+            fetch(url,staged,expected)
+        else:
+            py=root/'.venv/Scripts/python.exe'
+            source=root/'.tools/cache/public-voices'/(hashlib.sha256(url.encode()).hexdigest()+'.parquet')
+            fetch(url,source)
+            pip(py,'pyarrow==20.0.0',limit=1800)
+            pip(py,'soundfile==0.13.1',limit=1800)
+            run(py,Path(__file__).resolve(),'--fleurs',source,str(entry['source_row']),entry['source_path'],staged)
+            if digest(staged)!=expected:
+                run(py,Path(__file__).resolve(),'--normalize',staged,expected)
         if digest(staged)!=expected:
-            run(py,Path(__file__).resolve(),'--normalize',staged,expected)
-            if digest(staged)!=expected:raise ValueError('Public reference reconstruction hash mismatch: '+entry['file'])
-        dest.parent.mkdir(parents=True,exist_ok=True)
-        import shutil
-        pending=dest.with_name(dest.name+'.part');shutil.copyfile(staged,pending);os.replace(pending,dest)
+            raise ValueError('Public reference reconstruction hash mismatch: '+entry['file'])
+        if dest.is_file():
+            old_hash=digest(dest)
+            backup=dest.with_name(dest.name+'.damaged-'+old_hash)
+            if not backup.exists():
+                pending=Path(tmp)/'previous-reference'
+                shutil.copyfile(dest,pending)
+                os.replace(pending,backup)
+            elif not backup.is_file() or digest(backup)!=old_hash:
+                raise ValueError('Existing reference backup does not match: '+entry['file'])
+        os.replace(staged,dest)
     print('Installed '+entry['file'],flush=True)
 
 def normalize(staged,expected):
