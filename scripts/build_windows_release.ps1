@@ -30,7 +30,14 @@ $tray=Join-Path $out 'EmberTray.exe'
 if($LASTEXITCODE -ne 0){throw 'Tray compiler failed'}
 # The ZIP is created from the committed source. Artwork is versioned as release assets.
 $zip=Join-Path $out ("EmberVideo-$version-source.zip")
-& git archive --format=zip -o $zip HEAD
+$commit=$null
+if(Test-Path -LiteralPath (Join-Path $root '.git')){
+ $commit=(& git rev-parse HEAD | Select-Object -First 1)
+ if(!$commit){throw 'Missing source commit'}
+ & git archive --format=zip -o $zip HEAD
+}else{
+ & $py.Source (Join-Path $root 'scripts/archive_delivery.py') $zip
+}
 if($LASTEXITCODE -ne 0){throw 'Source archive failed'}
 $setup=Join-Path $out ("EmberVideo-Setup-$version.exe")
 & $compiler /nologo /codepage:65001 /main:Setup /target:winexe /platform:x64 "/out:$setup" "/win32icon:$assets\ember.ico" "/resource:$root\scripts\setup-strings.tsv,EmberStrings" "/resource:$root\scripts\windows_preflight.ps1,EmberPreflight" "/resource:$root\VERSION,EmberVersion" "/resource:$zip,EmberPayload" "/resource:$art,Copper" "/resource:$tray,EmberTrayBinary" /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$root\scripts\EmberBrand.cs" "$root\scripts\WindowsSetup.cs" "$root\scripts\Copper.cs"
@@ -75,11 +82,15 @@ $manifest=[ordered]@{
  channel='rc'
  filename=[IO.Path]::GetFileName($setup)
  sha256=$setupSha
- git_commit=((& git rev-parse HEAD) | Select-Object -First 1).Trim()
+ git_commit=$commit
+ source_sha256=(Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+ size=(Get-Item $setup).Length
+ notes=((Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root CHANGELOG.md) -TotalCount 5) -join [Environment]::NewLine)
 }
 $manifestPath=Join-Path $out 'release-manifest.json'
 [IO.File]::WriteAllText($manifestPath,($manifest|ConvertTo-Json -Depth 4),(New-Object System.Text.UTF8Encoding($false)))
 if(-not (Test-Path -LiteralPath $manifestPath)){throw 'Release manifest was not generated'}
+((Get-FileHash -Algorithm SHA256 -LiteralPath $manifestPath).Hash.ToLowerInvariant()+'  release-manifest.json') | Add-Content -Encoding ASCII (Join-Path $out 'SHA256SUMS.txt')
 # GitHub release upload must include release-manifest.json along with SHA256SUMS.txt.
 # Both files are mandatory: no installer should be published without them.
 Get-Item $setup,$zip,$tray,$launcher,$manifestPath|Select-Object FullName,Length

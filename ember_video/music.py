@@ -65,11 +65,11 @@ def facets():
     rows=search()
     return {key:sorted({v for row in rows for v in (row[key] if key=='tags' else [row[key]]) if v}) for key in ('genre','category','culture','mood','occasion','pace','tags')}
 
-def normalize(source,target):
+def normalize(source,target,fmt=None):
     import av
     import soundfile as sf
     total=0
-    with av.open(str(source)) as container,sf.SoundFile(str(target),'w',samplerate=24000,channels=2,subtype='PCM_16') as output:
+    with av.open(str(source),format=fmt,options={'enable_drefs':'0','protocol_whitelist':'file'}) as container,sf.SoundFile(str(target),'w',samplerate=24000,channels=2,subtype='PCM_16') as output:
         resampler=av.AudioResampler(format='fltp',layout='stereo',rate=24000)
         for frame in container.decode(audio=0):
             for resampled in resampler.resample(frame):

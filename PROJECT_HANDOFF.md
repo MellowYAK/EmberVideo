@@ -1,3 +1,38 @@
+## Ember Video 0.3.440-rc26 | Stage 2 source | 2026-12-16
+
+- Import local images, audio and video by picker or drop. Identify legacy duplicates, attach media to projects, and use library tracks and clips for transcription, scenes and dubbing.
+- Reconcile components using receipts and content hashes. Preserve existing choices, isolate reference reconstruction, and record managed rollback and installation outcomes.
+- Check for releases when the manager starts and every six hours while active. Verify staged installers before user-confirmed execution.
+
+Current delivery is source in MellowYAK/EmberVideo on `rc12-copper`. RC25 remains the last reported release, RC22 the last reported VM installation. No RC26 EXE or release has been produced. The next task is the owner's Windows build. [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md) is the entry point. Older delivery instructions below are historical.
+
+### Resume here
+
+Read this section first. It supersedes the older build-first and archive-only checkpoints below. Retrieve the current branch tip and VERSION. The Git commit containing this section combines the previous cloud-only stage 1 work and stage 2 on top of `a89a414bf4f71b2cfd5cc4b3ed9d16af75ba7e1d`. The first two RC26 commits remain in history. Continue from this source, without reapplying any earlier patches.
+
+### Stage 3 | Owner builds on Windows
+
+The owner will build from the GitHub source. Keep the existing full installer and incremental provisioning. No separate binary delta package was requested. No GitHub Actions, remote access to the owner's computer, testing, application launch, release or installation by an agent without updated instructions. For subsequent changes work directly on the active Git branch and transfer only changed files. Do not produce additional source downloads in chat.
+
+From the repository root in a clean Windows x64 checkout with Git, Python 3.12 and .NET Framework 4.x csc with Windows Forms, the owner's build command is
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_windows_release.ps1 -OutputDirectory ..\EmberVideo-rc26-build -SkipSyntaxValidation
+```
+
+Use a new output directory outside the checkout. The build embeds the source payload and produces EmberVideo-Setup-0.3.440-rc26.exe, EmberTray.exe, the diagnostic CMD, source payload, release-manifest.json and SHA256SUMS.txt. Verify the size and SHA-256 of each generated artifact, and match the manifest to VERSION, installer name and Git HEAD before publishing. A downloaded GitHub source snapshot without .git uses delivery-files.json instead. Recompute that index from tracked source files excluding the index itself whenever source changes. Prefer a Git checkout for source commit provenance.
+
+### Implementation map
+
+- Setup.ps1 and scripts/WindowsSetup.cs handle signed prerequisite caching, explicit selection precedence, sanitized logging, source rollback and tray replacement. scripts/component_state.py and scripts/online_setup.py maintain content receipts and managed backups. The 464 sound payloads are listed in requirements-windows/sounds.json. Reference voice reconstruction uses a separate Python environment and must match the original manifest hash.
+- ember_video/panel.py and release_updates.py schedule checks independently of browser refresh. Staging retries transient downloads, compares the GitHub digest when present and verifies the file again before launch. Private credentials stay in the owner environment or GitHub CLI. Automatic discovery does not authorize installation.
+- POST /media/local accepts multipart field file. GET /media/local lists imported tracks and clips. Images use /media/assets. local_library.py caches SHA-256 by file metadata and matches active originals or canonical outputs. No legacy catalog rewrite. Music and clip identifiers are valid transcription sources. Project attachment accepts music. Dubbing accepts existing clips. The scene builder imports local images and clips. Both language catalogs have been updated.
+- Limits are 20 MiB for images and 100 MiB for audio or video, up to 30 minutes of audio or 10 minutes of video. Unsupported inputs are reported individually. Re-encoded video uses imageio-ffmpeg. Source files remain untouched. An uploaded file can finish processing after its client disconnects.
+
+### Evidence still required
+
+Cloud source checks cover Python compilation, JavaScript compilation without execution, locale data and Git content integrity. C#, PowerShell, Windows installation, playback and real FLEURS outputs remain unverified. Hash equality detects identical bytes and supported normalized outputs, not arbitrary perceptual matches. Third-party caches without vendor hashes may require reconciliation. Automatic rollback covers handled changes to managed resources and source files. It cannot undo system-wide prerequisite changes, hard termination or every external installer action. Review disk capacity before retaining large environment backups. Record build and acceptance results separately. Never describe unverified deployment as accepted.
+
 # Ember Video — permanent project handoff
 Checkpoint: 2026-12-16. Start here in every new conversation.
 
@@ -5,7 +40,7 @@ Checkpoint: 2026-12-16. Start here in every new conversation.
 Standalone local audio/video production studio with browser UI, HTTP API and authenticated MCP gateway. Narration, voice profiles/training, dubbing/transcription, scenes/captions, media rendering, image/video engines and publishing integrations. Ember Table is separate; optional integration is HTTP only.
 - Repository: https://github.com/MellowYAK/EmberVideo ; active development branch: rc12-copper (not default main).
 - Release checkout: D:/EmberVideo-Release-0.3.440-rc18/FILES/release-git. Maintained runtime checkout per architecture: E:/EmberVideo/app; voice/data junction targets E:/EmberVideo/voice and E:/EmberVideo/data. Fresh installations use .venv and .tools. Latest owner installation log used E:/en/EmberVideo-0.3.440-rc19; do not assume that folder name equals installed version.
-- Development VERSION and latest published Windows release: 0.3.440-rc25. Owner VM installation remains RC22 (reported). Release: https://github.com/MellowYAK/EmberVideo/releases/tag/v0.3.440-rc25 .
+- Development VERSION: 0.3.440-rc26. Last published Windows release: 0.3.440-rc25. Owner VM installation remains RC22 (reported). Release: https://github.com/MellowYAK/EmberVideo/releases/tag/v0.3.440-rc25 .
 - RC25 installer delivered to D:/SHARE/EmberVideo-RC25-FINAL/EmberVideo-Setup-0.3.440-rc25.exe. Build output D:/EmberVideo-Release-0.3.440-rc25/FILES. Owner VM confirmed RC22 installation; RC25 installation and runtime acceptance pending. Last observed RC22 install reported exit 0 with optional failures.
 - RC25 installer SHA256: c62b0b7b4f92da957cb5e8b4dcefcf723a5b28b9d751239cdb46c703bdf0f1a3.
 
@@ -28,12 +63,14 @@ Commit source on active branch, bump VERSION for new binary releases, update REA
 4. Owner constraints: no optional tests, dry runs, GitHub Actions or automatic software/installer launch after delivery; no test-driven detours. Owner performs runtime acceptance. Do not silently change these constraints. Never store passwords, tokens, private keys, personal recordings, model weights or runtime state in Git.
 5. New ideas enter ROADMAP as approved or proposed, with dependencies and completion criteria. Never mark planned or unverified behavior as completed. Historical docs are provenance, not current instructions.
 
-## Exact next unfinished task
-RC25 updater implementation, Windows build and GitHub prerelease are published. Next: user-authorized in-place update on existing RC22 VM and runtime acceptance, plus evidence-based fixes for any failed/incompatible components. RC22 unidentified optional failures remain separately tracked.
+## Next unfinished task
+Follow the owner build instructions above. Record actual build evidence and wait for explicit publication authorization.
 
 ## Documentation
 [Progress](PROGRESS.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Rules](AGENTS.md) · [README](README.md) · [Validation](VALIDATION.md) · [Architecture](docs/ARCHITECTURE.md) · [Historical releases](docs/RELEASE_HISTORY.md) · [Separation](docs/SEPARATION.md) · [Voice](docs/LOCAL_VOICE.md) · [Training](docs/VOICE_TRAINING.md) · [Image](docs/LOCAL_IMAGE_STUDIO.md) · [Video](docs/IMAGE_VIDEO.md) · [Hardware acceptance](docs/WINDOWS_HARDWARE_ACCEPTANCE.md).
 
+
+## Historical release records
 
 ## RC24 development checkpoint — 2026-12-16
 RC24 source checkpoint: be53bb5d9da58575a707b0430c7e5142f321ccc6. Public reference repair now stages and hash-verifies replacement before atomically replacing the existing file, preserving a full-hash backup. Independently verified by source inspection, not attributed to RC22 failures. RC22 log search timed out; older RC19 logs are not equivalent. No runtime tests or launch. Next: owner installation/acceptance of RC24 on maintained runtime when authorized; RC22 evidence recovery is tracked separately.

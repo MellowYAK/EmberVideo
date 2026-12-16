@@ -1,3 +1,52 @@
+## Ember Video 0.3.440-rc26 | Stage 2 source | 2026-12-16
+
+- Import local images, audio and video by picker or drop. Identify legacy duplicates, attach media to projects, and use library tracks and clips for transcription, scenes and dubbing.
+- Reconcile components using receipts and content hashes. Preserve existing choices, isolate reference reconstruction, and record managed rollback and installation outcomes.
+- Check for releases when the manager starts and every six hours while active. Verify staged installers before user-confirmed execution.
+
+Current delivery is source in MellowYAK/EmberVideo on `rc12-copper`. RC25 remains the last reported release, RC22 the last reported VM installation. No RC26 EXE or release has been produced. The next task is the owner's Windows build. [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md) is the entry point. Older delivery instructions below are historical.
+
+Stages 1 and 2 are combined in Git. Stage 3 requires the owner-built Windows artifacts and recorded hashes. Follow the evidence limitations in PROJECT_HANDOFF.md.
+
+### Historical notes
+
+## RC26 stage 1 | 2026-12-16 | Source checkpoint
+
+Ember Video 0.3.440-rc26, branch rc12-copper, base a89a414bf4f71b2cfd5cc4b3ed9d16af75ba7e1d. This cloud delivery supersedes the earlier build-first instruction. RC25 remains the last reported release. No push, Actions, Windows build, launch, installation or acceptance in this stage.
+
+- Added content receipts for environments, model files, graphics, video and media, checks of wheel and Hugging Face metadata where available, an inventory of 464 bundled sound files, isolated FLEURS reconstruction, signed prerequisite reuse, rollback backups and structured outcomes.
+- The management service schedules release discovery on startup and every six hours. Verified downloads can be recovered after restart. The owner confirms execution. Credentials remain external.
+- Next task is stage 2. Start with legacy asset duplicate detection and studio integration, review Hebrew and Russian labels and outstanding RC26 requirements, then prepare the source commit. Windows build and release belong to stage 3. GitHub Actions remains prohibited until explicitly authorized.
+
+### Stage 1 operating notes
+
+Use this archive as the working tree. Its modifications are not in GitHub. The previous RC26 archive had SHA-256 33ed5a38a9ec7cf8158c10cde8965960e779344f16be16b31ee12d504fcf173d. Refresh delivery-files.json when packaging further standalone edits. Never distribute the source-only manifest as a binary update.
+
+- scripts/component_state.py implements resource ownership, hash receipts and rollback. scripts/online_setup.py reconciles the selected plan. Setup.ps1 accepts -Repair with comma-separated selected stage IDs such as model-whisper,image. This forces reconciliation and retains valid cached bytes. The wizard reads saved defaults once per target. New choices take precedence. A changed recipe can trigger reconciliation even when payloads are intact.
+- The native installer consolidates installer-live.log under .tools/setup. install-events.jsonl, installed-items.json, installed-packages.json and component-inventory.json record decisions. The setup process masks known credential patterns. External installers maintain independent logs. Do not share logs without review.
+- On handled failure the Python journal reverts affected managed environments and files. Optional failures remain visible and allow unrelated components to finish. Native rollback restores application sources and tray. Preserve dependency-backup-* directories and rollback-* for recovery. Repeated upgrades may need substantial free disk space. Global prerequisite installations, external tools, abrupt termination and failures after the Python transaction commits are outside automatic dependency rollback.
+- File checks do not establish driver or runtime compatibility. Some old caches have no publisher digest and require a local baseline or provider reconciliation. Missing provider metadata, real FLEURS output hashes and Windows upgrade behavior require owner evidence. The four FLEURS references must still pass their original SHA-256 checks. Do not relax them. Retain earlier notes as history only.
+
+### Earlier checkpoint (historical)
+
+## 0.3.440-rc26 | Cloud source checkpoint | 2026-12-16
+
+- Added local file import into Images, Music and Clips, SHA-256 duplicate detection, file counts and per-file errors in the Hebrew and Russian UI.
+- Enabled first dashboard check immediately, periodic discovery, release notes, byte progress and audit records. Manual installation still requires confirmation and a second digest check.
+- Extended dependency logging, wizard selections, environment preservation, Hebrew ASR file reconciliation, FLEURS reconstruction and source/tray rollback.
+
+Active branch rc12-copper. Base a89a414bf4f71b2cfd5cc4b3ed9d16af75ba7e1d includes prior RC26 edits. This delivery has no new Git commit. RC25 remains the last reported publication and RC22 the last confirmed VM install. No binaries, installation, app launch, optional tests, Actions or acceptance in this checkpoint.
+
+Historical build instructions for stage 3 only. Build from the unmodified extracted source on an authorized Windows cloud worker with Python 3.12, PowerShell and x64 .NET Framework 4.x csc plus WinForms. Run from the source root with output outside it:
+
+```powershell
+powershell.exe -NoProfile -File .\scripts\build_windows_release.ps1 -OutputDirectory ..\rc26-output -SkipSyntaxValidation
+```
+
+Use the generated binary manifest only after verifying the installer, tray, launcher and checksums. Never publish the source-only manifest as an update. Standalone builds use delivery-files.json to exclude local data. For subsequent edits commit the full project in Git first. Preserve user content and use explicit selection over receipts. No launch or publication without authorization.
+
+Remaining evidence and limits: verify the four FLEURS hashes on real inputs and obtain prior failure logs. Unmatched samples remain rejected. Legacy cache hashes establish a local baseline only. Extend independent integrity coverage to remaining vendor-managed caches and external engines. Tool discovery covers PATH and Windows App Paths. Source rollback cannot revert global prerequisite changes. Confirm Windows upgrade recovery and actual codec playback with owner testing. Duplicate detection covers imports via /media/local. Clips retain original container bytes, so browser preview depends on codec support.
+
 # Development progress
 Updated 2026-12-16. Source implementation and delivery are distinct from owner runtime acceptance.
 

@@ -29,12 +29,12 @@ async function refreshDownloads(){
  if(rows.some(x=>['queued','running'].includes(x.status)))downloadTimer=setTimeout(()=>refreshDownloads().catch(e=>notice(e.message)),2500);
 }
 
-function addTranscriptionControls(card,row){
+function addTranscriptionControls(card,row,sourceKind='download'){
  const button=document.createElement('button'),language=document.createElement('select'),result=document.createElement('div');
  for(const code of ['he','ru','en'])language.append(option(code,t('transcribe_'+code)));
  language.setAttribute('aria-label',t('transcribe_language'));button.textContent=t('transcribe_start');card.append(language,button,result);
  button.onclick=async()=>{button.disabled=true;try{
-  const job=await api('/media/transcribe',{source_kind:'download',asset_id:row.id,language:language.value});result.textContent=t('transcribe_pending')+' '+job.id;
+  const job=await api('/media/transcribe',{source_kind:sourceKind,asset_id:row.id,language:language.value});result.textContent=t('transcribe_pending')+' '+job.id;
   const poll=async()=>{try{const state=await api('/media/jobs/'+job.id);
    if(state.status==='ready'){const data=await api('/media/jobs/'+job.id+'/words');result.replaceChildren();const text=document.createElement('textarea');text.value=data.words.map(w=>w.text).join(' ');text.readOnly=true;text.setAttribute('aria-label',t('transcribe_text'));result.append(text);
     for(const kind of ['srt','vtt']){const link=document.createElement('a');link.textContent=t('transcribe_'+kind);link.href='/media/jobs/'+job.id+'/file/'+kind;link.download=job.id+'.'+kind;result.append(link);}button.disabled=false;

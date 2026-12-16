@@ -43,3 +43,10 @@ html[dir=rtl] nav button{text-align:right}html[dir=rtl] .eyebrow,html[dir=rtl] .
 #voice-designer input[type=range] {min-width:130px;}
 
 nav a{display:flex;align-items:center;padding:13px 14px;border-radius:9px;color:#b9b9c8;text-decoration:none;font-size:14px;white-space:nowrap}nav a:hover{background:#2c2d39}
+
+#media-assets video,#media-assets audio,#media-assets select,#media-assets button,#media-assets textarea{max-width:100%}
+#media-assets video{width:100%;max-height:190px;background:#151c23;border-radius:8px}
+#media-assets figure{min-width:0;overflow-wrap:anywhere}
+#media-assets figure>a{display:block;margin-block:8px}
+#local-progress{width:100%;margin-block:12px}
+#local-results{overflow-wrap:anywhere;max-height:17rem;overflow:auto}

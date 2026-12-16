@@ -10,7 +10,22 @@ from fastapi import FastAPI,Request,HTTPException
 from fastapi.responses import FileResponse,JSONResponse
 from pydantic import BaseModel,Field
 from ember_video import manage
-app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
+from contextlib import asynccontextmanager
+import threading
+@asynccontextmanager
+async def update_lifetime(app):
+    from ember_video.release_updates import update_status
+    stop=threading.Event()
+    def schedule():
+        while not stop.is_set():
+            update_status()
+            stop.wait(60)
+    worker=threading.Thread(target=schedule,name='ember-discovery',daemon=True)
+    worker.start()
+    try:yield
+    finally:stop.set()
+
+app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None,lifespan=update_lifetime)
 from ember_video.i18n import catalog, locale_boundary
 app.middleware('http')(locale_boundary)
 SERVICES=('voice_service','text_image_service','image_video_service','video_gateway','video_relay')

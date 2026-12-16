@@ -299,7 +299,7 @@ def restore(pid:str,body:Restore):
         return save(pid,Project(**{**{k:v for k,v in data.items() if k in Project.model_fields},'revision':body.revision}))
 
 class AssetReference(BaseModel):
-    kind:Literal['image','audio','clip','download']
+    kind:Literal['image','audio','clip','download','music']
     asset_id:str=Field(pattern=r'^[a-f0-9]{24,32}$')
 
 @router.post('/{pid}/assets')
@@ -309,6 +309,10 @@ def attach_asset(pid:str,body:AssetReference):
         read(pid)
         if body.kind=='image':
             valid=(media.item('assets',body.asset_id)/'meta.json').exists()
+        elif body.kind=='music':
+            from .music import read_track
+            read_track(body.asset_id)
+            valid=(media.item('music',body.asset_id)/'audio.wav').is_file()
         elif body.kind=='clip':
             valid=(media.item('clips',body.asset_id)/'meta.json').exists()
         elif body.kind=='download':

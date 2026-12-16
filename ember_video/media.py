@@ -73,6 +73,11 @@ def assets():
 
 @router.post('/assets')
 async def upload(file: UploadFile = File(...)):
+    from starlette.concurrency import run_in_threadpool
+    if Path(file.filename or '').suffix.lower() in {'.jpg','.jpeg','.png','.webp'}:
+        entry=await run_in_threadpool(local_media,file)
+        meta=item('assets',entry['id'])/'meta.json'
+        return dict(json.loads(meta.read_text(encoding='utf-8-sig')),duplicate=entry['duplicate'])
     data = await file.read(20*1024*1024+1)
     return asset(data, file.filename or '')
 
@@ -202,7 +207,7 @@ def align(body: AlignRequest):
     return queue(dict(kind='align',project=project))
 
 class TranscribeRequest(BaseModel):
-    source_kind:Literal['download','audio']='download'
+    source_kind:Literal['download','audio','music','clip']='download'
     asset_id:str=Field(pattern=r'^[a-f0-9]{24}([a-f0-9]{8})?$')
     language:Literal['he','ru','en']='he'
 
@@ -438,3 +443,117 @@ def output(ident: str, kind: Literal['video','srt','vtt','audio']):
     path=folder/filename
     if not path.exists(): raise HTTPException(404,t('missing'))
     return FileResponse(path,media_type=mime,filename=ident+'-'+filename)
+
+_import_guard = threading.Lock()
+
+@router.post('/local')
+def local_media(file: UploadFile = File(...)):
+    """Register local files through the native studio stores, without client paths."""
+    import hashlib, tempfile
+    from . import music, stock_video
+    name = (file.filename or '').replace(chr(92), '/').split('/')[-1][:200]
+    ext = Path(name).suffix.lower()
+    if ext in {'.jpg','.jpeg','.png','.webp'}:
+        kind, output = 'assets', 'image.png'
+    elif ext in {'.wav','.mp3','.m4a','.flac','.ogg','.aac'}:
+        kind, output = 'music', 'audio.wav'
+    elif ext in {'.mp4','.mov','.webm','.mkv'}:
+        kind, output = 'clips', 'video.mp4'
+    else:
+        raise HTTPException(415,t('local_format'))
+    base = STORE/kind
+    base.mkdir(parents=True,exist_ok=True)
+    limit = (20 if kind=='assets' else 100)*1024**2
+    with tempfile.TemporaryDirectory(dir=base) as tmp:
+        folder = Path(tmp)/'entry'
+        folder.mkdir()
+        raw = folder/'original'
+        digest = hashlib.sha256()
+        with raw.open('wb') as dst:
+            while block := file.file.read(1024**2):
+                if dst.tell()+len(block)>limit:
+                    raise HTTPException(413,t('local_limit'))
+                digest.update(block)
+                dst.write(block)
+        sha = digest.hexdigest()
+        if not raw.stat().st_size:raise HTTPException(400,t('local_decode'))
+        with _import_guard:
+            from .local_library import duplicate
+            match=duplicate(base,output,sha)
+            if match:return dict(id=match,duplicate=True,kind=kind,has_audio=stock_video.clip_info(match).get('has_audio') if kind=='clips' else None)
+            ident=uuid.uuid4().hex
+            target=folder/output
+            row=dict(id=ident,name=name,local_sha256=sha)
+            try:
+                if kind=='assets':
+                    from PIL import Image, ImageOps
+                    with Image.open(raw) as im:
+                        if im.format not in ('PNG','JPEG','WEBP') or im.width*im.height>20_000_000:
+                            raise ValueError()
+                        img=ImageOps.exif_transpose(im).convert('RGBA')
+                        img.save(target)
+                        row.update(width=img.width,height=img.height)
+                else:
+                    import av
+                    # Restrict input demuxers before decoding any untrusted playlist.
+                    fmt={'.mp4':'mov','.mov':'mov','.m4a':'mov','.webm':'matroska',
+                         '.mkv':'matroska'}.get(ext,ext[1:])
+                    with raw.open('rb') as handle, av.open(handle,format=fmt,options={'enable_drefs':'0','protocol_whitelist':'pipe'}) as src:
+                        if kind=='clips':
+                            stream=src.streams.video[0]
+                            duration=float(stream.duration*stream.time_base) if stream.duration else float(src.duration or 0)/1e6
+                            w,h=stream.width,stream.height
+                            if not 0<duration<=600 or not 0<w*h<=8300000:
+                                raise ValueError()
+                            passthrough=ext=='.mp4' and stream.codec_context.name=='h264' and all(a.codec_context.name=='aac' for a in src.streams.audio)
+                            row.update(has_audio=bool(src.streams.audio),original_name=name)
+                            next(src.decode(stream)).to_image().save(folder/'poster.jpg')
+                            row.update(provider='local',provider_id=None,duration=duration,width=w,height=h,orientation=stock_video.orientation_of(w,h))
+                        else:
+                            next(src.decode(audio=0))
+                    if kind=='music':
+                        row.update(music.Track(name=name).model_dump())
+                        row.update(duration=music.normalize(raw,target,fmt),original_name=name,archived=False,revision=1)
+                    else:
+                        if passthrough:
+                            raw.rename(target)
+                        else:
+                            import imageio_ffmpeg
+                            args=[imageio_ffmpeg.get_ffmpeg_exe(),'-nostdin','-loglevel','error','-xerror',
+                                  '-protocol_whitelist','file','-f',fmt]
+                            if fmt=='mov':args+=['-enable_drefs','0']
+                            args+=['-i',str(raw),'-map','0:v:0','-map','0:a:0?','-map_metadata','-1',
+                                   '-t','600','-vf','pad=ceil(iw/2)*2:ceil(ih/2)*2','-pix_fmt','yuv420p',
+                                   '-c:v','libx264','-preset','veryfast','-crf','19','-c:a','aac',
+                                   '-movflags','+faststart',str(target)]
+                            subprocess.run(args,check=True,timeout=1800,stdout=subprocess.DEVNULL,
+                                           stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+                            with av.open(str(target)) as converted:
+                                if not converted.streams.video or not converted.duration:raise ValueError()
+                                row.update(width=converted.streams.video[0].width,height=converted.streams.video[0].height,
+                                           duration=converted.duration/av.time_base)
+            except Exception as exc:
+                raise HTTPException(400,t('local_decode')) from exc
+            if kind in ('assets','music'):
+                match=duplicate(base,output,sha,target)
+                if match:return dict(id=match,duplicate=True,kind=kind,has_audio=stock_video.clip_info(match).get('has_audio') if kind=='clips' else None)
+            write(folder/'meta.json',row)
+            folder.rename(item(kind,ident))
+            return dict(id=ident,duplicate=False,kind=kind,has_audio=row.get("has_audio"))
+
+@router.get('/local')
+def local_listing():
+    """Return public card data only. Keep original file paths and private tags off this route."""
+    rows=[]
+    for kind,output in (('music','audio.wav'),('clips','video.mp4')):
+        for meta in (STORE/kind).glob('*/meta.json'):
+            if not re.fullmatch('[a-f0-9]{32}',meta.parent.name):continue
+            try:
+                data=json.loads(meta.read_text(encoding='utf-8-sig'))
+                if not isinstance(data,dict) or data.get('archived') or not data.get('local_sha256'):continue
+                if not (meta.parent/output).is_file():continue
+                rows.append(dict(kind=kind,id=meta.parent.name,name=data.get('name') or meta.parent.name,
+                                 has_audio=data.get('has_audio'),modified=meta.stat().st_mtime_ns))
+            except (OSError,ValueError):
+                continue
+    return sorted(rows,key=lambda x:x['modified'],reverse=True)

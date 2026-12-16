@@ -7,6 +7,7 @@ param(
  [ValidateSet('en','ru')][string]$Language='en',
  [switch]$Resume,
  [switch]$PackageOnly,
+ [string]$Repair='',
  [string]$BridgeConfig=''
 )
 $ErrorActionPreference='Stop'
@@ -40,10 +41,13 @@ Set-Location -LiteralPath $PSScriptRoot
 $journalDir=Join-Path $PSScriptRoot '.tools/setup'
 New-Item -ItemType Directory -Force -Path $journalDir|Out-Null
 $finishReceipt=Join-Path $journalDir 'setup-finish.json'
-if(Test-Path -LiteralPath $finishReceipt){Remove-Item -LiteralPath $finishReceipt -Force}
+if(Test-Path -LiteralPath $finishReceipt){Move-Item -LiteralPath $finishReceipt -Destination (Join-Path $journalDir ('finish-'+[guid]::NewGuid().ToString('N')+'.json'))}
 if($Resume){
+ if(Test-Path -LiteralPath (Join-Path $journalDir 'attempt-options.json')){
+  Copy-Item -LiteralPath (Join-Path $journalDir 'attempt-options.json') -Destination (Join-Path $journalDir ('options-'+[guid]::NewGuid().ToString('N')+'.json'))
+ }
  $previous=Join-Path $journalDir 'attempt-options.json'
- if(Test-Path -LiteralPath $previous){
+ if((Test-Path -LiteralPath $previous) -and -not ($PSBoundParameters.ContainsKey("Components") -and $PSBoundParameters.ContainsKey("Models") -and $PSBoundParameters.ContainsKey("Packs") -and $PSBoundParameters.ContainsKey("Compute") -and $PSBoundParameters.ContainsKey("Language") -and $PSBoundParameters.ContainsKey("Tools"))){
   $saved=Get-Content -LiteralPath $previous -Raw|ConvertFrom-Json
   if(-not $PSBoundParameters.ContainsKey('Components')){$Components=$saved.components}
   if(-not $PSBoundParameters.ContainsKey('Models') -and $null -ne $saved.models){$Models=$saved.models}
@@ -57,10 +61,8 @@ if($Resume){
 }
 Assert-EmberComponents $Components
 @{components=$Components;models=$Models;packs=$Packs;tools=$Tools;compute=$Compute;language=$Language}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $journalDir 'attempt-options.json') -Encoding UTF8
-# Source-only retry also gets its own console transcript; the EXE separately captures output.
-$transcript=Join-Path $journalDir ('setup-console-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff')+'.log')
-try{Start-Transcript -Path $transcript -ErrorAction Stop|Out-Null}catch{Write-Output ('Transcript unavailable: '+$_.Exception.Message)}
-
+# The GUI writes sanitized stdout. Avoid a second raw transcript with credentials.
+Write-Output ('INSTALL_PLAN '+(@{components=$Components;models=$Models;packs=$Packs;tools=$Tools;compute=$Compute;repair=$Repair;reason='explicit_parameters_then_saved_defaults'}|ConvertTo-Json -Compress))
 $toolsRoot=Join-Path $PSScriptRoot '.tools'
 $downloads=Join-Path ([IO.Path]::GetTempPath()) ('EmberVideo-Setup-'+[guid]::NewGuid().ToString('N'))
 $oldTemp=$env:TEMP;$oldTmp=$env:TMP
@@ -73,6 +75,21 @@ $python=Join-Path $pythonHome 'python.exe'
 . (Join-Path $PSScriptRoot 'scripts\windows_preflight.ps1')
 Stage 'stage_detect'
 $inventory=Get-EmberInventory $python
+Write-Output ('DEPENDENCIES '+($inventory | ConvertTo-Json -Depth 6 -Compress))
+foreach($tool in @('ffmpeg','ffprobe','blender','magick','sox','git','chrome','msedge','firefox','node','nvidia-smi','vulkaninfo','yt-dlp')){
+ $cmd=Get-Command ($tool+'.exe') -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+ $candidate=if($cmd){$cmd.Source}else{$null}
+ if(!$candidate){
+  $key="SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$tool.exe"
+  foreach($scope in @('HKCU','HKLM')){
+   $reg=Get-Item -LiteralPath ("${scope}:\$key") -ErrorAction SilentlyContinue
+   if($reg){$candidate=$reg.GetValue('');if($candidate){break}}
+  }
+ }
+ if($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)){
+  Write-Output ('TOOL '+$tool+' version='+(Get-Item -LiteralPath $candidate).VersionInfo.FileVersion+' path='+$candidate)
+ }else{Write-Output ('TOOL '+$tool+' not_detected_in_path_or_registry')}
+}
 $requestedCompute=$Compute
 if($PackageOnly -and -not $inventory.virtual_machine){throw 'Package-only test requires a detected virtual machine.'}
 if($PackageOnly -and $Compute -eq 'auto'){throw 'Select an explicit package profile for VM testing.'}
@@ -93,11 +110,36 @@ Write-Output ('Selected hardware profile: '+$Compute+'; graphics drivers unchang
 if($inventory.python.status -eq 'reuse'){$python=$inventory.python.path;Write-Output ('Reusing Python '+$inventory.python.version+' at '+$python)}
 
 function Fetch-Signed([string]$Url,[string]$Path,[string]$Publisher){
- if(-not (Test-Path -LiteralPath $Path)){Write-Output 'EMBER_TRANSFER: 0|1|closed';Write-Output ('Downloading '+[IO.Path]::GetFileName($Path));Invoke-WebRequest -UseBasicParsing -TimeoutSec 300 -Uri $Url -OutFile "$Path.part";Move-Item -LiteralPath "$Path.part" -Destination $Path -Force}
- Write-Output 'EMBER_TRANSFER: 1|1|closed'
- Write-Output ('Checking publisher signature: '+[IO.Path]::GetFileName($Path))
- $sig=Get-AuthenticodeSignature -LiteralPath $Path
- if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch $Publisher){throw "Invalid installer signature: $Path"}
+ $cache=Join-Path $toolsRoot 'cache/signed-prerequisites'
+ New-Item -ItemType Directory -Force -Path $cache|Out-Null
+ $name=[IO.Path]::GetFileName($Path)
+ $saved=Join-Path $cache $name
+ for($attempt=0;$attempt -le 3;$attempt++){
+  $candidate=if($attempt -eq 0){$saved}else{"$Path.part.exe"}
+  if($attempt -eq 0 -and !(Test-Path -LiteralPath $saved -PathType Leaf)){continue}
+  try{
+   if($attempt -gt 0){
+    Write-Output ("DOWNLOAD name=$name attempt=$attempt")
+    Write-Output 'EMBER_TRANSFER: 0|1|closed'
+    Invoke-WebRequest -UseBasicParsing -TimeoutSec 300 -Uri $Url -OutFile $candidate
+   }
+   $sig=Get-AuthenticodeSignature -LiteralPath $candidate
+   if($sig.Status -ne 'Valid' -or !$sig.SignerCertificate -or !$sig.SignerCertificate.Subject.Contains($Publisher)){throw 'Invalid prerequisite signature'}
+   $item=Get-Item -LiteralPath $candidate
+   if($attempt -eq 0 -and $Publisher -eq 'Microsoft Corporation' -and $item.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddDays(-7)){continue}
+   $hash=(Get-FileHash -Algorithm SHA256 -LiteralPath $candidate).Hash
+   Copy-Item -LiteralPath $candidate -Destination $Path -Force
+   if((Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash -ne $hash){throw 'Staging integrity mismatch'}
+   if($attempt -gt 0){Copy-Item -LiteralPath $Path -Destination $saved -Force}
+   Write-Output ("PREREQUISITE name=$name bytes="+$item.Length+" sha256=$hash signature=valid publisher=$Publisher attempt=$attempt")
+   Write-Output 'EMBER_TRANSFER: 1|1|closed'
+   return
+  }catch{
+   Write-Output ("PREREQUISITE_FAILED name=$name attempt=$attempt reason="+$_.Exception.GetType().Name)
+   if($attempt -eq 3){throw "Signed prerequisite unavailable: $name"}
+   if($attempt -gt 0){Start-Sleep -Seconds (2*$attempt)}
+  }
+ }
 }
 Write-Output 'EMBER_COUNT: prerequisites|0|3|0'
 Stage 'stage_python'
@@ -169,6 +211,7 @@ Write-Output 'EMBER_CATEGORY: system|3|3|0'
 Write-Output 'EMBER_COUNT: prerequisites|3|3|0'
 Stage 'stage_dependencies'
 $setupArgs=@('scripts/online_setup.py','--components',$Components,'--compute',$Compute,'--models',$Models,'--packs',$Packs)
+if($Repair){$setupArgs+=@('--repair',$Repair)}
 if($PackageOnly){$setupArgs+='--package-only'}
 & $python @setupArgs
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
@@ -180,10 +223,13 @@ if(!$BridgeConfig){
 }
 if($BridgeConfig){
  Stage 'stage_bridge'
- & $python 'scripts/configure_legacy_bridge.py' $BridgeConfig
+ & $python 'scripts/configure_legacy_bridge.py' $BridgeConfig *> $null
  if($LASTEXITCODE -ne 0){$bridgeWarning='Private secure bridge configuration failed; local MCP remains available';Write-Warning $bridgeWarning}
 }
 $finishWarnings=@()
+$summary=Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $setupDir 'online-install.json') | ConvertFrom-Json
+if($summary.status -ne 'installed'){$finishWarnings+=('Provisioning '+$summary.status+' failed='+($summary.failed -join ','))}
+Write-Output ('PROVISIONING_RESULT '+$summary.status+' completed='+($summary.completed -join ',')+' failed='+($summary.failed -join ','))
 if($bridgeWarning){$finishWarnings+=$bridgeWarning}
 Stage 'stage_shortcuts'
 try{
@@ -214,9 +260,10 @@ foreach($location in @($desktop,$programs)){
 }
 $finishStatus=if($finishWarnings.Count){'installed_with_warnings'}else{'installed'}
 @{status=$finishStatus;warnings=@($finishWarnings);timestamp=(Get-Date -Format o)}|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $setupDir 'setup-finish.json') -Encoding UTF8
+Write-Output ('INSTALL_SUMMARY status='+$finishStatus+' version='+(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'VERSION') -Raw).Trim())
 Stage 'stage_done'
 Write-Host 'Ember Video installation completed. Application not started.'
-try{Stop-Transcript|Out-Null}catch{}
+
 exit 0
 }finally{
  $env:TEMP=$oldTemp;$env:TMP=$oldTmp

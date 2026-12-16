@@ -39,6 +39,17 @@ def source_path(kind,ident):
     from fastapi import HTTPException
     from .config import t
     if kind=='audio':return media.audio_path(ident)
+    if kind in ('music','clip'):
+        if kind=='music':
+            from .music import read_track
+            read_track(ident)
+            path=media.item('music',ident)/'audio.wav'
+        else:
+            from .stock_video import clip_info
+            if clip_info(ident).get('has_audio') is False:raise HTTPException(400,t('local_no_audio'))
+            path=media.item('clips',ident)/'video.mp4'
+        if not path.is_file():raise HTTPException(404,t('missing'))
+        return path
     row=download_tools.read(ident)
     if row['status']!='ready':raise HTTPException(409,t('download_not_ready'))
     return media.item('clips',ident)/'video.mp4' if row['mode']=='video' else download_tools.folder(ident)/'audio.mp3'

@@ -350,7 +350,7 @@ def restore_media_project(project_id:str,version:int,current_revision:int)->dict
     return audio_client.request('/projects/'+media_id(project_id)+'/restore',dict(version=version,revision=current_revision))
 
 @mcp.tool(description=t('project_attach_tool'),annotations=WRITE)
-def attach_project_media(project_id:str,kind:Literal['image','audio','clip','download'],asset_id:str)->dict:
+def attach_project_media(project_id:str,kind:Literal['image','audio','clip','download','music'],asset_id:str)->dict:
     return audio_client.request('/projects/'+media_id(project_id)+'/assets',dict(kind=kind,asset_id=asset_id))
 
 @mcp.tool(description=t('media_import'),annotations=ToolAnnotations(readOnlyHint=False,destructiveHint=False,openWorldHint=True))
@@ -639,7 +639,7 @@ def get_subtitle_words(alignment_id:str)->dict:
     return audio_client.request('/media/jobs/'+media_id(alignment_id)+'/words')
 
 @mcp.tool(description=t('transcribe_tool'),annotations=WRITE)
-def transcribe_media(request_id:str,asset_id:str,source_kind:Literal['download','audio']='download',language:Literal['he','ru','en']='he')->dict:
+def transcribe_media(request_id:str,asset_id:str,source_kind:Literal['download','audio','music','clip']='download',language:Literal['he','ru','en']='he')->dict:
     return media_request(request_id,'/media/transcribe',dict(asset_id=asset_id,source_kind=source_kind,language=language))
 
 @mcp.tool(description=t('caption_effect_tool'),annotations=WRITE)

@@ -6,6 +6,7 @@ CLI login, never a credential embedded in this source, UI, URLs or logs.
 Every installer is verified against its release manifest before execution.
 """
 import hashlib
+import tempfile
 import json
 import os
 import re
@@ -26,7 +27,7 @@ _CACHE = {"status": "not_checked", "available": False, "version": None,
           "error": "", "source": "github_releases"}
 _MAX_SIZE = 4 * 1024 * 1024 * 1024
 _CHECK_INTERVAL = 6 * 60 * 60
-_LAST_CHECK = 0.0
+_LAST_CHECK = None
 _SCHEDULING = threading.Lock()
 _VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)-rc(\d+)$")
 _ASSET = re.compile(r"EmberVideo-Setup-\d+\.\d+\.\d+-rc\d+\.exe")
@@ -41,6 +42,23 @@ def installed():
     return (ROOT / "VERSION").read_text(encoding="utf-8-sig").strip()
 
 
+def audit(action):
+    try:
+        folder=ROOT/'.tools/setup'
+        folder.mkdir(parents=True,exist_ok=True)
+        row={key:_CACHE.get(key) for key in ('status','version','received','size','sha256','error')}
+        row.update(action=action,installed=installed(),utc=time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()))
+        with (folder/'installer-live.log').open('a',encoding='utf-8') as log:
+            log.write(json.dumps(row)+'\n')
+    except (OSError,ValueError,TypeError):
+        pass
+
+def _valid_download(path):
+    if path.is_symlink() or not path.is_file() or path.stat().st_size!=_CACHE.get('size'):
+        return False
+    with path.open('rb') as f:
+        return hashlib.file_digest(f,'sha256').hexdigest()==_CACHE.get('sha256')
+
 def _current():
     return dict(_CACHE, installed=installed(), channel="rc",
                 update_supported=True)
@@ -53,10 +71,12 @@ def local_status():
 def update_status():
     """Schedule a rate-limited check without blocking dashboard or starting setup."""
     global _LAST_CHECK
+    if _CACHE.get('status') in ('staged','downloading','installer_started'):
+        return _current()
     now = time.monotonic()
-    if now - _LAST_CHECK >= _CHECK_INTERVAL:
+    if _LAST_CHECK is None or now - _LAST_CHECK >= _CHECK_INTERVAL:
         with _SCHEDULING:
-            if now - _LAST_CHECK >= _CHECK_INTERVAL:
+            if _LAST_CHECK is None or now - _LAST_CHECK >= _CHECK_INTERVAL:
                 _LAST_CHECK = now
                 threading.Thread(target=check_updates, daemon=True,
                                  name="ember-update-check").start()
@@ -68,6 +88,7 @@ def _local_directory():
     if not policy.is_file():
         return None
     data = json.loads(policy.read_text(encoding="utf-8-sig"))
+    if not isinstance(data,dict):raise ValueError("Invalid source")
     folder = data.get("directory")
     if not isinstance(folder, str) or not folder:
         raise ValueError("Missing owner-controlled update directory")
@@ -145,11 +166,12 @@ def _release_manifest():
         raise ValueError("Invalid GitHub Releases response")
     candidates = []
     for release in releases:
+        if not isinstance(release,dict) or not isinstance(release.get("tag_name"),str):continue
         tag = release.get("tag_name", "")
         match = tag.startswith("v") and version_tuple(tag[1:])
         if release.get("draft") or not match:
             continue
-        assets = {asset.get("name"): asset for asset in release.get("assets", [])}
+        assets = {asset.get("name"): asset for asset in release.get("assets", []) if isinstance(asset,dict)}
         manifest_asset = assets.get("release-manifest.json")
         if manifest_asset:
             candidates.append((version_tuple(tag[1:]), release, assets, manifest_asset))
@@ -158,12 +180,19 @@ def _release_manifest():
     version, release, assets, manifest_asset = max(candidates, key=lambda item: item[0])
     raw = b"".join(_asset_bytes(manifest_asset["id"], 128 * 1024))
     manifest = json.loads(raw.decode("utf-8-sig"))
+    if not isinstance(manifest,dict):raise ValueError("Invalid manifest")
     if manifest.get("version") != release["tag_name"][1:]:
         raise ValueError("Release manifest version does not match GitHub tag")
     filename = manifest.get("filename", "")
     if filename not in assets:
         raise ValueError("Installer not attached to GitHub release")
-    return manifest, {"source": "github_releases",
+    if not isinstance(assets[filename].get("size"),int) or not 0<assets[filename]["size"]<=_MAX_SIZE:
+        raise ValueError("Invalid asset size")
+    published=assets[filename].get('digest')
+    if published and str(published).lower()!='sha256:'+str(manifest.get('sha256')).lower():
+        raise ValueError('Release digest conflict')
+    manifest["notes"] = manifest.get("notes") or release.get("body") or ""
+    return manifest, {"size": assets[filename].get("size"),"source": "github_releases",
                       "asset_id": assets[filename]["id"],
                       "release_tag": release["tag_name"]}
 
@@ -175,7 +204,7 @@ def _validate_manifest(manifest):
     now, newer = version_tuple(installed()), version_tuple(version)
     if manifest.get("channel") != "rc" or now is None or newer is None:
         raise ValueError("Unexpected release channel or version")
-    if not isinstance(filename, str) or not _ASSET.fullmatch(filename):
+    if filename != f"EmberVideo-Setup-{manifest.get('version')}.exe" or not isinstance(filename, str) or not _ASSET.fullmatch(filename):
         raise ValueError("Invalid installer filename")
     if not isinstance(sha, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", sha):
         raise ValueError("Installer SHA-256 missing")
@@ -191,31 +220,44 @@ def check_updates():
         local = _local_directory()
         if local is not None:
             manifest = json.loads((local / "release-manifest.json").read_text(encoding="utf-8-sig"))
+            if not isinstance(manifest,dict):raise ValueError("Invalid manifest")
+            _validate_manifest(manifest)
             candidate = (local / manifest.get("filename", "")).resolve(strict=True)
             if candidate.parent != local:
                 raise ValueError("Installer path leaves trusted local release directory")
-            source = {"source": "local_manifest", "source_dir": str(local)}
+            source = {"size": candidate.stat().st_size, "source": "local_manifest", "source_dir": str(local)}
         else:
             manifest, source = _release_manifest()
         newer = _validate_manifest(manifest)
+        if not 0<source['size']<=_MAX_SIZE:raise ValueError('Invalid installer size')
+        if (_CACHE.get('status')=='staged' and _CACHE.get('sha256')==manifest['sha256'].lower()
+                and _CACHE.get('filename')==manifest['filename'] and _valid_download(_staging_directory()/manifest['filename'])):
+            return _current()
         _CACHE.clear()
         _CACHE.update(source)
         _CACHE.update(status="available" if newer else "current",
                       available=newer, version=manifest["version"],
                       filename=manifest["filename"], sha256=manifest["sha256"].lower(),
                       notes=str(manifest.get("notes", ""))[:1024], error="")
+        if newer:
+            existing=_staging_directory()/_CACHE['filename']
+            if _valid_download(existing):
+                _CACHE.update(status='staged',staged=str(existing),received=existing.stat().st_size)
+                audit('recovered_verified_installer')
     except PermissionError:
         _CACHE.update(status="auth_required", available=False, error="github_auth_required")
     except (OSError, ValueError, TypeError, KeyError, httpx.HTTPError):
         _CACHE.update(status="error", available=False, error="release_source_unavailable")
     finally:
-        _LOCK.release()
+        audit("check")
+        _LOCK.release()  # check
     return _current()
 
 
 def _staging_directory():
     target = ROOT / ".tools/setup/staged-updates"
     target.mkdir(parents=True, exist_ok=True)
+    if target.is_junction() or target.is_symlink():raise ValueError('Invalid staging directory')
     return target
 
 
@@ -226,31 +268,47 @@ def stage_update():
     try:
         if not _CACHE.get("available"):
             return dict(_current(), status="not_available")
+        _CACHE.update(status='downloading',received=0,error='')
+        audit('download_start')
         destination = _staging_directory() / _CACHE["filename"]
-        temp = destination.with_suffix(".partial")
-        digest = hashlib.sha256()
-        count = 0
-        if _CACHE.get("source") == "local_manifest":
-            path = (Path(_CACHE["source_dir"]) / _CACHE["filename"]).resolve(strict=True)
-            if path.parent != Path(_CACHE["source_dir"]):
-                raise ValueError("Local source directory changed")
-            if path.stat().st_size > _MAX_SIZE:
-                raise ValueError("Installer exceeds size limit")
-            with path.open("rb") as input_file, temp.open("wb") as output:
-                while block := input_file.read(1024 * 1024):
-                    digest.update(block)
-                    count += len(block)
-                    output.write(block)
-        elif _CACHE.get("source") == "github_releases":
-            with temp.open("wb") as output:
-                for block in _asset_bytes(_CACHE["asset_id"], _MAX_SIZE):
-                    digest.update(block)
-                    count += len(block)
-                    output.write(block)
-        else:
-            raise ValueError("Unknown update source")
-        if not count or digest.hexdigest() != _CACHE["sha256"]:
-            raise ValueError("Installer SHA-256 does not match trusted release")
+        if _valid_download(destination):
+            _CACHE.update(status='staged',staged=str(destination),received=destination.stat().st_size)
+            return _current()
+        def stream():
+            if _CACHE['source']=='github_releases':
+                yield from _asset_bytes(_CACHE['asset_id'],_CACHE['size'])
+            elif _CACHE['source']=='local_manifest':
+                base=Path(_CACHE['source_dir'])
+                path=(base/_CACHE['filename']).resolve(strict=True)
+                if path.parent!=base:raise ValueError('Invalid local file')
+                with path.open('rb') as src:
+                    yield from iter(lambda:src.read(1024*1024),b'')
+            else:raise ValueError('Unknown source')
+        for attempt in range(3):
+            try:
+                count=0
+                _CACHE['received']=0
+                digest=hashlib.sha256()
+                with tempfile.NamedTemporaryFile(dir=destination.parent,delete=False,suffix='.partial') as output:
+                    temp=Path(output.name)
+                    for block in stream():
+                        count+=len(block)
+                        if count>_CACHE['size']:raise ValueError('Size exceeded')
+                        output.write(block)
+                        digest.update(block)
+                        _CACHE['received']=count
+                    output.flush()
+                    os.fsync(output.fileno())
+                if count!=_CACHE['size'] or digest.hexdigest()!=_CACHE['sha256']:
+                    audit('verification_failed')
+                    raise ValueError('Installer integrity failure')
+                audit('verified_sha256')
+                break
+            except (httpx.TransportError,httpx.HTTPStatusError) as exc:
+                if attempt==2 or (isinstance(exc,httpx.HTTPStatusError) and exc.response.status_code<500):raise
+                if temp:temp.unlink(missing_ok=True)
+                audit('retry_'+str(attempt+1))
+                time.sleep(2**attempt)
         os.replace(temp, destination)
         _CACHE.update(status="staged", staged=str(destination), error="")
     except PermissionError:
@@ -263,7 +321,8 @@ def stage_update():
                 temp.unlink(missing_ok=True)
             except OSError:
                 pass
-        _LOCK.release()
+        audit("stage")
+        _LOCK.release()  # stage
     return _current()
 
 
@@ -285,13 +344,26 @@ def launch_update():
                 digest.update(block)
         if digest.hexdigest() != _CACHE.get("sha256"):
             raise ValueError("Staged installer integrity changed")
-        subprocess.Popen([str(path), "--update-dir", str(ROOT)],
+        if path.is_symlink() or path.name!=_CACHE.get('filename') or not _validate_manifest(dict(_CACHE,channel='rc')):
+            raise ValueError('Release changed')
+        process=subprocess.Popen([str(path), "--update-dir", str(ROOT)],
                          cwd=str(path.parent),
                          creationflags=(getattr(subprocess, "DETACHED_PROCESS", 0)
                                         | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0)))
         _CACHE["status"] = "installer_started"
+        def observe():
+            code=process.wait()
+            with _LOCK:
+                if _CACHE.get('staged')!=str(path) or _CACHE.get('status')!='installer_started':return
+                if code==0 and installed()==_CACHE['version']:
+                    _CACHE.update(status='current',available=False,error='')
+                else:
+                    _CACHE.update(status='staged',error='installer_launch_failed')
+                audit('installer_exit_'+str(code))
+        threading.Thread(target=observe,daemon=True,name='ember-install-result').start()
     except (OSError, ValueError):
         _CACHE.update(status="error", error="installer_launch_failed")
     finally:
-        _LOCK.release()
+        audit("launch")
+        _LOCK.release()  # launch
     return _current()

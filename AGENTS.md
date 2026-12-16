@@ -1,3 +1,35 @@
+## Ember Video 0.3.440-rc26 | Stage 2 source | 2026-12-16
+
+- Import local images, audio and video by picker or drop. Identify legacy duplicates, attach media to projects, and use library tracks and clips for transcription, scenes and dubbing.
+- Reconcile components using receipts and content hashes. Preserve existing choices, isolate reference reconstruction, and record managed rollback and installation outcomes.
+- Check for releases when the manager starts and every six hours while active. Verify staged installers before user-confirmed execution.
+
+Current delivery is source in MellowYAK/EmberVideo on `rc12-copper`. RC25 remains the last reported release, RC22 the last reported VM installation. No RC26 EXE or release has been produced. The next task is the owner's Windows build. [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md) is the entry point. Older delivery instructions below are historical.
+
+Use the current PROJECT_HANDOFF.md and the branch tip. Keep owner builds separate from agent work. No chat source packages, local agents, release, tests, dry runs or Actions. Preserve existing source and update the tracked file index with each source change.
+
+### Historical notes
+
+## RC26 stage 1 | 2026-12-16 | Source checkpoint
+
+Ember Video 0.3.440-rc26, branch rc12-copper, base a89a414bf4f71b2cfd5cc4b3ed9d16af75ba7e1d. This cloud delivery supersedes the earlier build-first instruction. RC25 remains the last reported release. No push, Actions, Windows build, launch, installation or acceptance in this stage.
+
+- Added content receipts for environments, model files, graphics, video and media, checks of wheel and Hugging Face metadata where available, an inventory of 464 bundled sound files, isolated FLEURS reconstruction, signed prerequisite reuse, rollback backups and structured outcomes.
+- The management service schedules release discovery on startup and every six hours. Verified downloads can be recovered after restart. The owner confirms execution. Credentials remain external.
+- Next task is stage 2. Start with legacy asset duplicate detection and studio integration, review Hebrew and Russian labels and outstanding RC26 requirements, then prepare the source commit. Windows build and release belong to stage 3. GitHub Actions remains prohibited until explicitly authorized.
+
+See PROJECT_HANDOFF.md for scope, residual risks and operating details.
+
+### Earlier checkpoint (historical)
+
+## 0.3.440-rc26 | Cloud source checkpoint | 2026-12-16
+
+- Added local file import into Images, Music and Clips, SHA-256 duplicate detection, file counts and per-file errors in the Hebrew and Russian UI.
+- Enabled first dashboard check immediately, periodic discovery, release notes, byte progress and audit records. Manual installation still requires confirmation and a second digest check.
+- Extended dependency logging, wizard selections, environment preservation, Hebrew ASR file reconciliation, FLEURS reconstruction and source/tray rollback.
+
+See PROJECT_HANDOFF.md for the current build procedure, pending verification and limitations. Next step is Windows cloud compilation. RC25 remains published. Earlier entries below are historical.
+
 # Ember Video project rules
 - This is the independent media project. Never import game application code or use its directory as a runtime dependency.
 - Read README.md and release history before changing code. Preserve unrelated edits and user media.

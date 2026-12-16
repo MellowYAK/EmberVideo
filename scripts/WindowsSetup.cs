@@ -90,7 +90,7 @@ partial class Setup:Form {
   body=new Label{Left=32,Top=165,Width=515,Height=130,ForeColor=Color.FromArgb(68,79,99),Font=new Font("Segoe UI",11)};right.Controls.Add(body);
   content=new Panel{Left=30,Top=295,Width=525,Height=220};right.Controls.Add(content);
   back=new Button{Left=30,Top=535,Width=110,Height=42,FlatStyle=FlatStyle.Flat};next=new Button{Left=390,Top=535,Width=150,Height=42,FlatStyle=FlatStyle.Flat,BackColor=EmberBrand.Ink,ForeColor=Color.White};cancel=new Button{Left=260,Top=535,Width=120,Height=42,FlatStyle=FlatStyle.Flat};
-  right.Controls.AddRange(new Control[]{back,next,cancel});back.Click+=delegate{SavePage();page--;DrawPage();};next.Click+=delegate{SavePage();if(page==0&&!ValidateFolder())return;if(page==1&&!detected)return;if(page<LastPage){page++;DrawPage();}else Install();};cancel.Click+=delegate{Close();};languages.SelectedIndexChanged+=delegate{SavePage();lang=languages.SelectedIndex==1?"ru":"en";DrawPage();};FormClosing+=delegate(object sender,FormClosingEventArgs e){if(busy){e.Cancel=true;RequestStop();}};DrawPage();StartupTrace("WINDOW_CREATED");Shown+=delegate{StartupTrace("WINDOW_SHOWN");BeginInvoke(new Action(delegate{Picture("screens/"+WizardPanels[page]);DetectHardware();}));};
+  right.Controls.AddRange(new Control[]{back,next,cancel});back.Click+=delegate{SavePage();page--;DrawPage();};next.Click+=delegate{SavePage();if(page==0&&!ValidateFolder())return;if(page==0)LoadExistingChoices();if(page==1&&!detected)return;if(page<LastPage){page++;DrawPage();}else Install();};cancel.Click+=delegate{Close();};languages.SelectedIndexChanged+=delegate{SavePage();lang=languages.SelectedIndex==1?"ru":"en";DrawPage();};FormClosing+=delegate(object sender,FormClosingEventArgs e){if(busy){e.Cancel=true;RequestStop();}};DrawPage();StartupTrace("WINDOW_CREATED");Shown+=delegate{StartupTrace("WINDOW_SHOWN");BeginInvoke(new Action(delegate{Picture("screens/"+WizardPanels[page]);DetectHardware();}));};
  }
  string Found(string key){string v;return inventory.TryGetValue(key,out v)?v:"";}
  string Dependency(string key){return Found(key).Length>0?L("reuse")+" "+Found(key):L("will_install");}
@@ -158,6 +158,32 @@ partial class Setup:Form {
    return m.Success&&m.Groups[1].Value.Contains("\""+stage+"\"")?L("previous_complete"):L("repair_needed");
   }catch{return L("repair_needed");}
  }
+ string choicesFolder="";
+ string OptionsValue(string json,string key){
+  var match=System.Text.RegularExpressions.Regex.Match(json,"\\\""+key+"\\\"\\s*:\\s*\\\"([a-z0-9,-]+)\\\"",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+  return match.Success?match.Groups[1].Value.ToLowerInvariant():"";
+ }
+ void LoadExistingChoices(){
+  string dest=CurrentDestination();
+  if(String.Equals(dest,choicesFolder,StringComparison.OrdinalIgnoreCase))return;
+  choicesFolder=dest;
+  string json="";
+  try{
+   string previous=Path.Combine(dest,".tools","setup","attempt-options.json");
+   if(File.Exists(previous)&&new FileInfo(previous).Length<65536)json=File.ReadAllText(previous);
+  }catch(IOException){}catch(UnauthorizedAccessException){}
+  string[] keys={"components","models","packs"};
+  string[] defaults={"audio,dubbing,image,video,training","chatterbox,espeech,qwen,cosyvoice,enhance,he-pronunciation,whisper,hebrew-turbo,hebrew-full,zimage,ltx","music,sounds,voices-en,voices-he,voices-ru"};
+  var sets=new[]{chosen,models,packs};
+  for(int i=0;i<keys.Length;i++){
+   string value=OptionsValue(json,keys[i]);
+   sets[i].Clear();
+   foreach(string id in defaults[i].Split(',')){
+    if(value==""||value=="all"||Array.IndexOf(value.Split(','),id)>=0)sets[i].Add(id);
+   }
+  }
+  optionalGit=OptionsValue(json,"tools")!="required";
+ }
  void SavePage(){if(page==0&&path!=null)folder=path.Text.Trim();}
  string Models(){var list=new System.Collections.Generic.List<string>(models);list.Sort();return list.Count==0?"none":String.Join(",",list.ToArray());}
  string Packs(){var list=new System.Collections.Generic.List<string>(packs);list.Sort();return list.Count==0?"none":String.Join(",",list.ToArray());}
@@ -172,7 +198,7 @@ partial class Setup:Form {
  }
  void ModelRow(int i,string id,string stage,string marker,bool allowed,bool required=false){
   string dir=CurrentDestination();bool installed=Reusable(dir,stage,marker);
-  Row(i,L("model_"+id),!allowed?L("unsupported_component"):installed?L("previous_complete"):required?L("required"):Receipt(dir,stage,marker),allowed&&!installed&&(models.Contains(id)||required),allowed&&!installed&&!required,delegate(bool value){if(value)models.Add(id);else models.Remove(id);});
+  Row(i,L("model_"+id),!allowed?L("unsupported_component"):installed?L("previous_complete"):required?L("required"):Receipt(dir,stage,marker),allowed&&(models.Contains(id)||required),allowed&&!required,delegate(bool value){if(value)models.Add(id);else models.Remove(id);});
  }
  void DrawPage(){
   if(page<0||page>LastPage)return;
@@ -206,7 +232,7 @@ partial class Setup:Form {
    string[] stages={"voice-engines","dubbing","image","video","training"};
    string[] markers={@".tools\voice\venv\Scripts\python.exe",@".tools\voice\dubbing-venv\Scripts\python.exe",@".tools\t2i\installed.json",@".tools\i2v\installed.json",@".tools\voice\training"};
    for(int i=0;i<ids.Length;i++){string id=ids[i];bool supported=(id!="video"&&id!="training"||compute=="cuda")&&(id!="image"||compute!="cpu");bool old=Reusable(dir,stages[i],markers[i]);
-    var ck=new CheckBox{Top=28+i*50,Width=485,Height=24,Text=L("component_"+id),Checked=supported&&chosen.Contains(id)&&!old,Enabled=supported&&!old};ck.CheckedChanged+=delegate{if(ck.Checked)chosen.Add(id);else chosen.Remove(id);};content.Controls.Add(ck);
+    var ck=new CheckBox{Top=28+i*50,Width=485,Height=24,Text=L("component_"+id),Checked=supported&&chosen.Contains(id),Enabled=supported};ck.CheckedChanged+=delegate{if(ck.Checked)chosen.Add(id);else chosen.Remove(id);};content.Controls.Add(ck);
     content.Controls.Add(new Label{Left=22,Top=52+i*50,Width=470,Height=24,Text=supported?Receipt(dir,stages[i],markers[i]):L("unsupported_component"),ForeColor=Color.FromArgb(90,100,118)});
    }
   }
@@ -228,15 +254,15 @@ partial class Setup:Form {
   }
   if(page==6){
    bool musicReady=Reusable(CurrentDestination(),"pack-music",@".tools\ember-video\media\music");
-   Row(0,L("pack_music"),musicReady?L("previous_complete"):L("music_details"),packs.Contains("music")&&!musicReady,!musicReady,delegate(bool value){if(value)packs.Add("music");else packs.Remove("music");});
+   Row(0,L("pack_music"),musicReady?L("previous_complete"):L("music_details"),packs.Contains("music"),true,delegate(bool value){if(value)packs.Add("music");else packs.Remove("music");});
    bool soundsReady=Reusable(CurrentDestination(),"pack-sounds",@"assets\audio");
-   Row(1,L("pack_sounds"),soundsReady?L("previous_complete"):L("sounds_details"),packs.Contains("sounds")&&!soundsReady,!soundsReady,delegate(bool value){if(value)packs.Add("sounds");else packs.Remove("sounds");});
+   Row(1,L("pack_sounds"),soundsReady?L("previous_complete"):L("sounds_details"),packs.Contains("sounds"),true,delegate(bool value){if(value)packs.Add("sounds");else packs.Remove("sounds");});
   }
   if(page==7){
    string[] ids={"voices-en","voices-ru","voices-he"};
    string[][] expected={new[]{"joe.mp3","kathleen.mp3","vctk_p225.wav","vctk_p226.wav","vctk_p227.wav","vctk_p228.wav","vctk_p229.wav","vctk_p232.wav"},new[]{"denis.mp3","dmitri.mp3","fleurs_ru_ru_male.wav","fleurs_ru_ru_female.wav"},new[]{"fleurs_he_il_male.wav","fleurs_he_il_female.wav"}};
    for(int i=0;i<ids.Length;i++){string id=ids[i];bool ready=true;foreach(string file in expected[i])if(!File.Exists(Path.Combine(CurrentDestination(),"assets","local_voices",file)))ready=false;
-    Row(i,L("pack_"+id),ready?L("previous_complete"):L("public_voice_details"),packs.Contains(id)&&!ready,!ready,delegate(bool value){if(value)packs.Add(id);else packs.Remove(id);});}
+    Row(i,L("pack_"+id),ready?L("previous_complete"):L("public_voice_details"),packs.Contains(id),true,delegate(bool value){if(value)packs.Add(id);else packs.Remove(id);});}
    content.Controls.Add(new Label{Top=164,Width=500,Height=60,Text=L("private_voices_excluded"),ForeColor=Color.FromArgb(90,100,118)});
   }
   if(page==LastPage){
@@ -372,7 +398,19 @@ partial class Setup:Form {
   using(var file=new FileStream(logPath,FileMode.Append,FileAccess.Write,FileShare.ReadWrite))
   using(var log=new StreamWriter(file,new System.Text.UTF8Encoding(false))){
    log.AutoFlush=true;object gate=new object();var flushClock=Stopwatch.StartNew();
-   Action<string> report=delegate(string line){if(line==null)return;lock(gate){log.WriteLine(DateTime.Now.ToString("o")+" "+line);log.Flush();if(flushClock.Elapsed.TotalSeconds>=5||line.StartsWith("EMBER_STAGE:")||line.StartsWith("EMBER_DIAG:")||line.StartsWith("INSTALL_ATTEMPT_")||line.StartsWith("===")){file.Flush(true);flushClock.Restart();}}AddLog(line);};
+   var secrets=new System.Collections.Generic.List<string>();
+   foreach(System.Collections.DictionaryEntry pair in Environment.GetEnvironmentVariables()){
+    string value=Convert.ToString(pair.Value);
+    if(value.Length>=8&&System.Text.RegularExpressions.Regex.IsMatch(Convert.ToString(pair.Key),"(?i)token|password|secret|api_key|credential"))secrets.Add(value);
+   }
+   Action<string> report=delegate(string line){if(line==null)return;
+    foreach(string secret in secrets)line=line.Replace(secret,"[redacted]");
+    line=System.Text.RegularExpressions.Regex.Replace(line,@"(?i)(?:--)?(?:api[-_]key|password|access_token|token|secret)[""']?\s*(?:[=:]|\s)\s*[""']?[^""',}\s]+","[redacted]");
+    line=System.Text.RegularExpressions.Regex.Replace(line,@"(?i)(https?://)[^/\s@]+@","$1[redacted]@");
+    line=System.Text.RegularExpressions.Regex.Replace(line,@"(?i)(https?://[^?\s]+)\?\S+","$1?[redacted]");
+    line=System.Text.RegularExpressions.Regex.Replace(line,@"(?i)(authorization\s*[:=]\s*(bearer|basic)?\s*|(token|password|secret|api_key)\s*[:=]\s*)\S+|(gh[pousr]_|github_pat_|hf_)[A-Za-z0-9_]+","[redacted]");
+    lock(gate){log.WriteLine(DateTime.Now.ToString("o")+" "+line);log.Flush();if(flushClock.Elapsed.TotalSeconds>=5||line.StartsWith("EMBER_STAGE:")||line.StartsWith("EMBER_DIAG:")||line.StartsWith("INSTALL_ATTEMPT_")||line.StartsWith("===")){file.Flush(true);flushClock.Restart();}}AddLog(line);};
+   report("ATTEMPT_ID "+Guid.NewGuid().ToString("N"));
    report("INSTALL_ATTEMPT_START version="+ReleaseVersion()+" previous_version="+(File.Exists(Path.Combine(dir,"VERSION"))?File.ReadAllText(Path.Combine(dir,"VERSION")).Trim():"none")+" profile="+compute+" components="+Components()+" destination="+dir+" trigger=owner_confirmed");
    report("INSTALL_SELECTION origin=user_wizard compute="+compute+" components="+Components()+" models="+Models()+" packs="+Packs()+" tools="+(optionalGit?"all":"required")+" package_only="+packageOnly);
    report("INSTALL_HISTORY selection_receipt="+File.Exists(Path.Combine(dir,".tools","setup","attempt-options.json"))+" action=explicit_user_selection_preferred");
@@ -386,7 +424,7 @@ partial class Setup:Form {
    }
    backup=Path.Combine(dir,".tools","setup","rollback-"+DateTime.UtcNow.ToString("yyyyMMddHHmmssfff"));
    bool updating=Existing(dir);
-   extractionStarted=Existing(dir);
+   extractionStarted=updating; if(updating)Directory.CreateDirectory(backup);
    report("EMBER_STAGE:stage_extract");
    using(Stream input=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberPayload"))
    using(var zip=new ZipArchive(input,ZipArchiveMode.Read)){
@@ -428,7 +466,7 @@ partial class Setup:Form {
        continue;
       }
       Directory.CreateDirectory(Path.GetDirectoryName(p));
-      string temporary=p+".ember-update";
+      string temporary=p+"."+Guid.NewGuid().ToString("N")+".ember-update";
       report("FILE_DECISION action="+(File.Exists(p)?"update":"install")+" reason="+(updating?"release_payload_changed_or_missing":"fresh_install")+" path="+relative+" bytes="+entry.Length);
       if(updating&&File.Exists(p)){
        string prior=Path.Combine(backup,relative.Replace('/',Path.DirectorySeparatorChar));
@@ -443,7 +481,13 @@ partial class Setup:Form {
    }
    string trayTarget=Path.Combine(dir,"EmberTray.exe");
    if(updating&&File.Exists(trayTarget)){Directory.CreateDirectory(backup);File.Copy(trayTarget,Path.Combine(backup,"EmberTray.exe"),true);}
-   using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberTrayBinary"))using(var dst=File.Create(trayTarget))input.CopyTo(dst);
+   if(updating&&!File.Exists(trayTarget))created.Add("EmberTray.exe");
+   string trayTemp=trayTarget+"."+Guid.NewGuid().ToString("N");
+   try{
+    using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberTrayBinary"))
+    using(var dst=new FileStream(trayTemp,FileMode.CreateNew))input.CopyTo(dst);
+    if(File.Exists(trayTarget))File.Replace(trayTemp,trayTarget,null);else File.Move(trayTemp,trayTarget);
+   }finally{if(File.Exists(trayTemp))File.Delete(trayTemp);}
    OnUI(delegate{progress.Style=ProgressBarStyle.Marquee;progress.MarqueeAnimationSpeed=25;});
    if(stopRequested)throw new OperationCanceledException("Stop requested before dependency installation");
    report("EMBER_STAGE:stage_prepare");
@@ -459,13 +503,17 @@ partial class Setup:Form {
     p.ErrorDataReceived+=delegate(object sender,DataReceivedEventArgs e){report(e.Data);};
     if(!p.Start())throw new InvalidOperationException("Could not start installer");
     p.BeginOutputReadLine();p.BeginErrorReadLine();p.WaitForExit();int code=p.ExitCode;
-    report("INSTALL_ATTEMPT_END exit_code="+code+" stop_requested="+stopRequested+" result="+(code==0?"success":"failure")+" prior_version="+(updating?"existing":"none")+" requested_version="+ReleaseVersion());
+    string finish=Path.Combine(logDir,"setup-finish.json");
+    string outcome=code==0?"success":"failure";
+    if(code==0&&File.Exists(finish)&&File.ReadAllText(finish).Contains("installed_with_warnings"))outcome="installed_with_warnings";
+    report("INSTALL_ATTEMPT_END exit_code="+code+" stop_requested="+stopRequested+" result="+outcome+" prior_version="+(updating?"existing":"none")+" requested_version="+ReleaseVersion());
     if(code==0)committed=true;
     return code;
    }
    }catch(Exception ex){report("INSTALL_ATTEMPT_FAILED "+ex.ToString());throw;}
    finally{
     if(extractionStarted&&!committed&&backup!=null&&Directory.Exists(backup)){
+     report("ROLLBACK_START changed="+changed.Count+" created="+created.Count+" backup="+backup);
      report("EMBER_STAGE:rollback_sources");
      foreach(string relative in changed){
       try{string source=Path.Combine(backup,relative.Replace('/',Path.DirectorySeparatorChar));string target=Path.Combine(dir,relative.Replace('/',Path.DirectorySeparatorChar));if(File.Exists(source)){Directory.CreateDirectory(Path.GetDirectoryName(target));File.Copy(source,target,true);}}
@@ -477,6 +525,7 @@ partial class Setup:Form {
      }
      string trayBackup=Path.Combine(backup,"EmberTray.exe");
      if(File.Exists(trayBackup))try{File.Copy(trayBackup,Path.Combine(dir,"EmberTray.exe"),true);}catch(Exception restore){report("ROLLBACK_WARNING tray "+restore.GetType().Name);}
+     report("ROLLBACK_END backup="+backup);
     }
    }
   }

@@ -15,7 +15,7 @@ def report():print(f'EMBER_TRANSFER: {len(ready)}|{len(expected)}|closed',flush=
 report()
 def fetch(url,name):
  p=models/name
- if not p.exists():
+ if not p.is_file() or not p.stat().st_size:
   import shutil
   tmp=p.with_suffix(p.suffix+'.part')
   with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=90) as response,tmp.open('wb') as output:shutil.copyfileobj(response,output)
@@ -27,13 +27,17 @@ evidence=[]
 for src,dst in [('ru','en'),('en','ru'),('he','en'),('en','he'),('ar','en')]:
  row=next(r for r in index if r['from_code']==src and r['to_code']==dst)
  p=fetch(row['links'][0],src+'-'+dst+'.argosmodel');target=models/(src+'-'+dst)
- if not target.exists():
-  target.mkdir()
-  with zipfile.ZipFile(p) as z:
+ target.mkdir(exist_ok=True)
+ with zipfile.ZipFile(p) as z:
    for member in z.infolist():
     dest=(target/member.filename).resolve()
     if not dest.is_relative_to(target.resolve()):raise ValueError('archive_path')
-   z.extractall(target)
+    if member.is_dir():continue
+    with z.open(member) as f:expected_hash=hashlib.file_digest(f,'sha256').hexdigest()
+    if dest.is_file():
+     with dest.open('rb') as f:
+      if hashlib.file_digest(f,'sha256').hexdigest()==expected_hash:continue
+    z.extract(member,target)
  evidence.append(dict(**row,sha256=hashlib.sha256(p.read_bytes()).hexdigest()))
 url='https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2'
 p=fetch(url,'segmentation.tar.bz2')

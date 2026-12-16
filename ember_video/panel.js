@@ -10,8 +10,15 @@ el('start-all').onclick=()=>act('/start-selected',{services:[...el('services').c
 el('start-selected').onclick=()=>{if(!selection.size){el('message').textContent=labels.hub_choose;return;}act('/start-selected',{services:[...selection]});};
 let lastDiagnostics=null,updateBusy=false;
 function l(key){return labels['hub_'+key]||key;}
-function renderUpdates(u){if(!u)return;const summary=el('update-summary');summary.replaceChildren();summary.append(node('p',l('update_installed')+': '+(u.installed||'')));summary.append(node('p',l('update_available')+': '+(u.version||l('update_unknown'))));summary.append(node('p',l('update_state_'+u.status)+(u.error?' ('+u.error+')':'')));el('stage-update').disabled=!u.available||updateBusy;el('install-update').disabled=u.status!=='staged'||updateBusy;el('check-updates').disabled=updateBusy;}
-async function updateAction(action){if(updateBusy)return;updateBusy=true;el('update-summary').textContent=l('working');try{const result=await api('/update-'+action,{});renderUpdates(result);}catch(error){el('update-summary').textContent=error.message;}finally{updateBusy=false;await refresh();await renderInventory();}}
+function renderUpdates(u){if(!u)return;const summary=el('update-summary');summary.replaceChildren();summary.append(node('p',l('update_installed')+': '+(u.installed||'')));summary.append(node('p',l('update_available')+': '+(u.version||l('update_unknown'))));summary.append(node('p',l('update_state_'+u.status)+(u.error?' '+l('update_error_'+u.error):'')));if(u.notes)summary.append(node('p',u.notes));
+if(u.status==='downloading'){
+ const bar=node('progress');
+ if(u.size){bar.max=u.size;bar.value=u.received||0;}
+ summary.append(bar,node('span',' '+((u.received||0)/1048576).toFixed(1)+' MiB'));
+}
+el('stage-update').disabled=u.status==='downloading'||!u.available||updateBusy;el('install-update').disabled=u.status!=='staged'||updateBusy;el('check-updates').disabled=updateBusy;}
+async function updateAction(action){if(updateBusy)return;updateBusy=true;el('update-summary').textContent=l('working');const timer=action==='stage'?setInterval(()=>api('/update-status').then(u=>{if(updateBusy&&u.status==='downloading')renderUpdates(u);}).catch(()=>{}),600):null;
+try{const result=await api('/update-'+action,{});renderUpdates(result);}catch(error){el('update-summary').textContent=error.message;}finally{clearInterval(timer);updateBusy=false;await refresh();await renderInventory();}}
 async function renderInventory(){
  try{
   const data=await api('/update-inventory'),target=el('update-inventory');

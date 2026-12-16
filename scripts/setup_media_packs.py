@@ -1,5 +1,5 @@
 """Optional public reference voices and original starter music. No private voice data."""
-import hashlib,io,json,math,os,tempfile,wave,struct
+import subprocess,time,hashlib,io,json,math,os,tempfile,wave,struct
 from pathlib import Path
 
 def digest(path):
@@ -18,7 +18,7 @@ def voice_entries(root,packs):
         if not (src.lower().endswith(('.wav','.mp3')) or ('/datasets/google/fleurs/' in src and 'source_row' in entry)):continue
         yield entry
 
-def install_voice(root,entry,fetch,pip,run):
+def install_voice(root,entry,fetch,pip,run,env):
     import shutil
     dest=root/'assets/local_voices'/entry['file']
     expected=entry['sha256']
@@ -32,14 +32,21 @@ def install_voice(root,entry,fetch,pip,run):
         if url.lower().endswith(('.wav','.mp3')):
             fetch(url,staged,expected)
         else:
-            py=root/'.venv/Scripts/python.exe'
+            py=env(root/'.tools/setup/reference-venv')
             source=root/'.tools/cache/public-voices'/(hashlib.sha256(url.encode()).hexdigest()+'.parquet')
             fetch(url,source)
             pip(py,'pyarrow==20.0.0',limit=1800)
             pip(py,'soundfile==0.13.1',limit=1800)
-            run(py,Path(__file__).resolve(),'--fleurs',source,str(entry['source_row']),entry['source_path'],staged)
-            if digest(staged)!=expected:
-                run(py,Path(__file__).resolve(),'--normalize',staged,expected)
+            for attempt in range(2):
+                try:
+                    run(py,Path(__file__).resolve(),'--fleurs',source,str(entry['source_row']),entry['source_path'],staged,expected)
+                    if digest(staged)!=expected:raise ValueError('Reference digest mismatch')
+                    break
+                except (ValueError,subprocess.CalledProcessError):
+                    if attempt:raise
+                    print('Repairing cached reference source: '+entry['file'],flush=True)
+                    source.rename(source.with_name(source.name+'.rejected-'+str(time.time_ns())))
+                    fetch(url,source)
         if digest(staged)!=expected:
             raise ValueError('Public reference reconstruction hash mismatch: '+entry['file'])
         if dest.is_file():
@@ -63,24 +70,37 @@ def normalize(staged,expected):
             wav.setnchannels(samples.shape[1]);wav.setsampwidth(2);wav.setframerate(rate)
             wav.writeframes(samples.astype('<i2').tobytes())
 
-def fleurs(source,row_no,source_path,target):
+def fleurs(source,row_no,source_path,target,expected):
     import pyarrow.parquet as pq
     import soundfile as sf
+    import numpy as np
     table=pq.ParquetFile(source)
-    offset=0
-    for batch in table.iter_batches(batch_size=32,columns=['audio']):
-        if offset+len(batch)<=row_no:offset+=len(batch);continue
-        data=batch.column(0)[row_no-offset].as_py()
-        if Path(data.get('path') or '').name!=Path(source_path).name:raise ValueError('FLEURS source identity mismatch')
-        samples,rate=sf.read(io.BytesIO(data['bytes']),dtype='int16',always_2d=True)
-        if samples.shape[1]!=1:raise ValueError('Expected mono FLEURS reference')
-        raw=data['bytes']
-        if raw[:4]==b'RIFF' and raw[8:12]==b'WAVE':
+    # Prefer the recorded row. Converted Parquet revisions can reorder rows.
+    def candidates():
+        for direct in (True,False):
+            offset=0
+            for batch in table.iter_batches(batch_size=16,columns=['audio']):
+                if direct and offset>row_no:break
+                for index in range(len(batch)):
+                    if (offset+index==row_no)!=direct:continue
+                    data=batch.column(0)[index].as_py()
+                    if data and Path(data.get('path') or '').name==Path(source_path).name:
+                        yield data['bytes']
+                offset+=len(batch)
+    for raw in candidates():
+        if hashlib.sha256(raw).hexdigest()==expected:
             target.write_bytes(raw)
-        else:
-            sf.write(str(target),samples,rate,subtype='PCM_16')
-        return
-    raise ValueError('FLEURS source row missing')
+            return
+        samples,rate=sf.read(io.BytesIO(raw),dtype='float32',always_2d=True)
+        if samples.shape[1]!=1:continue
+        scaled=np.clip(samples,-1,1)
+        for pcm in (samples,scaled*32767,np.rint(scaled*32767),np.clip(scaled*32768,-32768,32767)):
+            if pcm is not samples:pcm=pcm.astype('<i2')
+            sf.write(str(target),pcm,rate,subtype='PCM_16')
+            if digest(target)==expected:return
+            normalize(target,expected)
+            if digest(target)==expected:return
+    raise ValueError('No matching FLEURS reference identity and SHA-256')
 
 def install_music(root):
     # Deterministic original instrumental loops, not imported commercial or Mixkit tracks.
@@ -92,7 +112,15 @@ def install_music(root):
     for title,notes,seconds,genre,mood,bpm in tracks:
         ident=hashlib.sha256(('ember-original-music-v1:'+title).encode()).hexdigest()[:32]
         folder=root/'.tools/ember-video/media/music'/ident
-        if (folder/'meta.json').is_file() and (folder/'audio.wav').is_file():continue
+        audio=folder/'audio.wav'
+        valid=False
+        if audio.exists():
+            try:
+                with wave.open(str(audio),'rb') as f:
+                    valid=(f.getnchannels(),f.getsampwidth(),f.getframerate(),f.getnframes())==(2,2,rate,seconds*rate) and len(f.readframes(seconds*rate))==seconds*rate*4
+            except (EOFError,OSError,wave.Error):pass
+        if valid and (folder/'meta.json').is_file():continue
+        if audio.exists() and not valid:audio.rename(audio.with_name('audio.saved-'+str(time.time_ns())))
         folder.mkdir(parents=True,exist_ok=True)
         pending=folder/'audio.wav.part'
         with wave.open(str(pending),'wb') as wav:
@@ -107,9 +135,11 @@ def install_music(root):
                     q=int(max(-1,min(1,v))*32767)
                     buf.extend(struct.pack('<hh',q,q))
                 wav.writeframes(buf)
-        os.replace(pending,folder/'audio.wav')
+        if valid:pending.unlink()
+        else:os.replace(pending,audio)
         import shutil
-        shutil.copyfile(folder/'audio.wav',folder/'original')
+        if not (folder/'original').exists():shutil.copyfile(audio,folder/'original')
+        if (folder/'meta.json').exists():continue
         data=dict(id=ident,name=title,description='Original Ember Video starter instrumental loop',tags=['starter','instrumental'],genre=genre,category='Ember starter music',favorite=False,culture='',mood=mood,occasion='',pace='slow' if bpm<85 else 'medium',bpm=bpm,source='Ember Video original procedural composition',license_note='Original starter track; CC0-1.0',trim_start=0,trim_end=None,revision=1,duration=seconds,original_name=title+'.wav',archived=False)
         pending=folder/'meta.json.part';pending.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf-8');os.replace(pending,folder/'meta.json')
         print('Installed music: '+title,flush=True)
@@ -118,5 +148,5 @@ if __name__=='__main__':
     import sys
     if len(sys.argv)==4 and sys.argv[1]=='--normalize':
         normalize(Path(sys.argv[2]),sys.argv[3]);raise SystemExit(0)
-    if len(sys.argv)!=6 or sys.argv[1]!='--fleurs':raise SystemExit('Invalid arguments')
-    fleurs(Path(sys.argv[2]),int(sys.argv[3]),sys.argv[4],Path(sys.argv[5]))
+    if len(sys.argv)!=7 or sys.argv[1]!='--fleurs':raise SystemExit('Invalid arguments')
+    fleurs(Path(sys.argv[2]),int(sys.argv[3]),sys.argv[4],Path(sys.argv[5]),sys.argv[6])
