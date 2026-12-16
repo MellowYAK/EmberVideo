@@ -411,7 +411,12 @@ partial class Setup:Form {
         }
        }
       }
-      if(same){done++;continue;}
+      if(same){
+       done++;System.Threading.Interlocked.Exchange(ref lastActivity,DateTime.UtcNow.Ticks);
+       int reused=done;
+       if(done%20==0||done==total)OnUI(delegate{progress.Value=reused*100/total;stageLabel.Text=L("stage_extract")+" — "+reused+"/"+total;itemPhase="extract";itemDone=reused;itemTotal=total;itemFailed=0;});
+       continue;
+      }
       Directory.CreateDirectory(Path.GetDirectoryName(p));
       string temporary=p+".ember-update";
       if(updating&&File.Exists(p)){
