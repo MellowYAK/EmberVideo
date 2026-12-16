@@ -11,7 +11,19 @@ el('start-selected').onclick=()=>{if(!selection.size){el('message').textContent=
 let lastDiagnostics=null,updateBusy=false;
 function l(key){return labels['hub_'+key]||key;}
 function renderUpdates(u){if(!u)return;const summary=el('update-summary');summary.replaceChildren();summary.append(node('p',l('update_installed')+': '+(u.installed||'')));summary.append(node('p',l('update_available')+': '+(u.version||l('update_unknown'))));summary.append(node('p',l('update_state_'+u.status)+(u.error?' ('+u.error+')':'')));el('stage-update').disabled=!u.available||updateBusy;el('install-update').disabled=u.status!=='staged'||updateBusy;el('check-updates').disabled=updateBusy;}
-async function updateAction(action){if(updateBusy)return;updateBusy=true;el('update-summary').textContent=l('working');try{const result=await api('/update-'+action,{});renderUpdates(result);}catch(error){el('update-summary').textContent=error.message;}finally{updateBusy=false;await refresh();}}
+async function updateAction(action){if(updateBusy)return;updateBusy=true;el('update-summary').textContent=l('working');try{const result=await api('/update-'+action,{});renderUpdates(result);}catch(error){el('update-summary').textContent=error.message;}finally{updateBusy=false;await refresh();await renderInventory();}}
+async function renderInventory(){
+ try{
+  const data=await api('/update-inventory'),target=el('update-inventory');
+  target.replaceChildren();
+  const items=Object.entries(data.items||{});
+  if(!items.length)return;
+  const title=node('h3',l('update_inventory_title'));target.append(title);
+  const ul=node('ul');
+  for(const [name,entry] of items){ul.append(node('li',name+' · '+l('update_item_'+entry.status)));}
+  target.append(ul);
+ }catch(error){el('update-inventory').textContent=error.message;}
+}
 function renderDiagnostics(data){lastDiagnostics=data;const parent=el('diagnostics');parent.replaceChildren();parent.append(node('p',l('connection_summary')+': '+l('summary_'+data.summary)));parent.append(node('p',l('checked_at')+': '+(data.checked_at||'')));for(const [name,row] of Object.entries(data.steps||{})){const part=node('div');part.className='service-row';const state=node('strong',l('state_'+row.state));state.className=row.state==='ok'?'good':'bad';part.append(node('span',l('diag_'+name)+' : '),state);if(row.http)part.append(node('span',' HTTP '+row.http));if(row.reason)part.append(node('p',l('reason_'+row.reason)));if(row.action)part.append(node('p',l('action_'+row.action)));parent.append(part);}}
 el('diagnose').onclick=async()=>{if(el('diagnose').disabled)return;el('diagnose').disabled=true;try{el('diagnostics').textContent=labels.hub_working;const data=await api('/connection-diagnostics');renderDiagnostics(data);}catch(error){el('diagnostics').textContent=error.message;}finally{el('diagnose').disabled=false;}};
 el('copy-diagnostics').onclick=async()=>{if(!lastDiagnostics)return;const clean=JSON.stringify(lastDiagnostics,null,2);if(navigator.clipboard && navigator.clipboard.writeText)try{await navigator.clipboard.writeText(clean);}catch(error){el('message').textContent=error.message;}};
@@ -19,4 +31,4 @@ el('check-updates').onclick=()=>updateAction('check');
 el('stage-update').onclick=()=>updateAction('stage');
 el('install-update').onclick=()=>{if(!window.confirm(l('update_confirm')))return;updateAction('install');};
 el('ui-language').onchange=async e=>{uiLanguage=e.target.value;document.cookie='ember_language='+uiLanguage+';path=/;max-age=31536000;SameSite=Strict';await refresh();};
-refresh();setInterval(()=>{if(!busy)refresh();},5000);
+refresh();renderInventory();setInterval(()=>{if(!busy)refresh();},5000);
