@@ -1,3 +1,6 @@
+# Windows 0.3.440-rc12
+Copper installer. See RC12-HANDOFF.md for packaging, capabilities and validation scope.
+
 # Windows 0.3.440-rc9
 Installer filenames and default installation folder derive from VERSION. Keep the distribution workspace fixed; bump VERSION for every new installer release. Private backups are not included.
 

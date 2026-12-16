@@ -197,6 +197,7 @@ def core():
     for name in ('voice','ember-video','services','setup'):(TOOLS/name).mkdir(parents=True,exist_ok=True)
     config=TOOLS/'services/runtime.json'
     if not config.exists() and not (TOOLS/'services/host.json').exists():config.write_text('{"public_url":"http://127.0.0.1:8893"}\n',encoding='utf-8')
+EXTRAS=set(os.environ.get('EMBER_EXTRAS','v1,chatterbox,espeech,cosyvoice,qwen,enhance,he,asr').split(','))
 def base_audio(cuda):
     py=env(VOICE/'venv')
     suffix='+cu124' if cuda else '+cpu'
@@ -204,10 +205,10 @@ def base_audio(cuda):
         pip(py,'torch==2.6.0'+suffix,'torchaudio==2.6.0'+suffix,'--index-url','https://download.pytorch.org/whl/'+('cu124' if cuda else 'cpu'))
     locks(py,'voice',('torch','torchaudio'))
     pip(py,'--no-deps','-r',ROOT/'ember_video/requirements-video.txt')
-    snapshot(py,'Systran/faster-whisper-small',cache=MODELS/'whisper')
-    snapshot(py,'ResembleAI/chatterbox',patterns=['*.safetensors','*.pt','*.json','*.model','*.txt','README.md','LICENSE*'])
-    fetch('https://huggingface.co/thewh1teagle/phonikud-onnx/resolve/b806189fe1fc0085b1012b7560ffb5e8ecfd72a2/phonikud-1.0.int8.onnx',MODELS/'phonikud-1.0.int8.onnx','113afb58d3140502aa1e7691cdc6b240b56cf97e5852fc870e1a7fb5a400dd62')
-    fetch('https://github.com/thewh1teagle/dicta-onnx/releases/download/model-files-v1.0/dicta-1.0.int8.onnx',MODELS/'dicta-1.0.int8.onnx')
+    if 'asr' in EXTRAS:snapshot(py,'Systran/faster-whisper-small',cache=MODELS/'whisper')
+    if 'chatterbox' in EXTRAS:snapshot(py,'ResembleAI/chatterbox',patterns=['*.safetensors','*.pt','*.json','*.model','*.txt','README.md','LICENSE*'])
+    if 'he' in EXTRAS:fetch('https://huggingface.co/thewh1teagle/phonikud-onnx/resolve/b806189fe1fc0085b1012b7560ffb5e8ecfd72a2/phonikud-1.0.int8.onnx',MODELS/'phonikud-1.0.int8.onnx','113afb58d3140502aa1e7691cdc6b240b56cf97e5852fc870e1a7fb5a400dd62')
+    if 'he' in EXTRAS:fetch('https://github.com/thewh1teagle/dicta-onnx/releases/download/model-files-v1.0/dicta-1.0.int8.onnx',MODELS/'dicta-1.0.int8.onnx')
     return py
 def voice_engine(py,name):
     base=VOICE/'venv/Lib/site-packages'
@@ -306,11 +307,16 @@ def main():
         atomic(receipt,{'status':'installing','current_stage':None,'completed':completed,'requested':requested,'compute':a.compute,'unsupported':omitted,'timestamp':utc(),'verified':False})
         packages();return r
     step('core',core)
+    if 'music' in EXTRAS or 'captions' in EXTRAS:
+        from copper_media import install
+        step('media',lambda:install(ROOT,EXTRAS))
+    if 'dubbing' in selected:EXTRAS.add('asr')
     if selected&{'audio','dubbing','video'}:
         py=step('shared-audio',lambda:base_audio(a.compute=='cuda'))
         if 'audio' in selected:
             all_voice_ok=True
             for name in ('espeech','qwen','cosyvoice','enhance'):
+                if name not in EXTRAS:continue
                 try:step('voice-'+name,lambda name=name:voice_engine(py,name))
                 except Exception as exc:
                     if isinstance(exc,InterruptedError):raise

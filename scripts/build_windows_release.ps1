@@ -20,12 +20,9 @@ if(-not (Test-Path $compiler)){throw 'C# compiler unavailable'}
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
 $out=(Resolve-Path $OutputDirectory).Path
 $assets=Join-Path $root 'assets\installer'
-$gen=Join-Path $out 'EmberBrandBuild.exe'
-& $compiler /nologo /codepage:65001 /main:BrandAssets /target:exe "/out:$gen" /reference:System.Drawing.dll "$root\scripts\EmberBrand.cs"
-if($LASTEXITCODE -ne 0){throw 'Graphic asset compiler failed'}
-& $gen $assets
-if($LASTEXITCODE -ne 0){throw 'Graphic asset creation failed'}
-Remove-Item -LiteralPath $gen
+$art=Join-Path $out 'copper.zip'
+& $py.Source -c "import pathlib,zipfile,sys; root=pathlib.Path(sys.argv[1]); z=zipfile.ZipFile(sys.argv[2],'w'); [z.write(f,f.relative_to(root).as_posix()) for f in sorted(root.rglob('*')) if f.is_file()]; z.close()" (Join-Path $assets 'copper') $art
+if($LASTEXITCODE -ne 0){throw 'Artwork packaging failed'}
 $tray=Join-Path $out 'EmberTray.exe'
 & $compiler /nologo /codepage:65001 /main:EmberTray /target:winexe /platform:x64 "/out:$tray" "/win32icon:$assets\ember.ico" "/resource:$root\scripts\setup-strings.tsv,EmberStrings" /reference:System.Drawing.dll /reference:System.Windows.Forms.dll "$root\scripts\EmberBrand.cs" "$root\scripts\EmberTray.cs"
 if($LASTEXITCODE -ne 0){throw 'Tray compiler failed'}
@@ -34,6 +31,6 @@ $zip=Join-Path $out ("EmberVideo-$version-source.zip")
 & git archive --format=zip -o $zip HEAD
 if($LASTEXITCODE -ne 0){throw 'Source archive failed'}
 $setup=Join-Path $out ("EmberVideo-Setup-$version.exe")
-& $compiler /nologo /codepage:65001 /main:Setup /target:winexe /platform:x64 "/out:$setup" "/win32icon:$assets\ember.ico" "/resource:$root\scripts\setup-strings.tsv,EmberStrings" "/resource:$root\scripts\windows_preflight.ps1,EmberPreflight" "/resource:$root\VERSION,EmberVersion" "/resource:$zip,EmberPayload" "/resource:$tray,EmberTrayBinary" /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$root\scripts\EmberBrand.cs" "$root\scripts\WindowsSetup.cs"
+& $compiler /nologo /codepage:65001 /main:Setup /target:winexe /platform:x64 "/out:$setup" "/win32icon:$assets\ember.ico" "/resource:$root\scripts\setup-strings.tsv,EmberStrings" "/resource:$root\scripts\windows_preflight.ps1,EmberPreflight" "/resource:$root\VERSION,EmberVersion" "/resource:$zip,EmberPayload" "/resource:$art,Copper" "/resource:$tray,EmberTrayBinary" /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$root\scripts\EmberBrand.cs" "$root\scripts\WindowsSetup.cs" "$root\scripts\Copper.cs"
 if($LASTEXITCODE -ne 0){throw 'Setup compiler failed'}
 Get-Item $setup,$zip,$tray|Select-Object FullName,Length
