@@ -26,6 +26,9 @@ def atomic(path,data):
     os.replace(tmp,path)
 def event(kind,**data):
     STATE.mkdir(parents=True,exist_ok=True)
+    # Child process stdout is captured by WindowsSetup into installer-live.log.
+    # Avoid leaking credentials by logging only structured, locally sourced events.
+    print('EMBER_EVENT: '+json.dumps(dict(timestamp=utc(),stage=CURRENT_STAGE,event=kind,**data),ensure_ascii=False,default=str),flush=True)
     with (STATE/'install-events.jsonl').open('a',encoding='utf-8') as f:
         f.write(json.dumps(dict(timestamp=utc(),stage=CURRENT_STAGE,event=kind,**data),ensure_ascii=False)+'\n');f.flush();os.fsync(f.fileno())
 def checkpoint(status,**data):
@@ -140,7 +143,10 @@ def missing_pins(py,lines):
         m=re.fullmatch(r'([A-Za-z0-9_.-]+)==([^\s;]+)',line.strip())
         if m and actual.get(re.sub(r'[-_.]+','-',m[1]).lower())==m[2]:
             print('Reusing '+line,flush=True)
-        else:missing.append(line)
+            event('dependency_reconcile',requirement=line,found_version=actual.get(re.sub(r'[-_.]+','-',m[1]).lower()),decision='reuse',reason='exact_version_match')
+        else:
+            missing.append(line)
+            event('dependency_reconcile',requirement=line,found_version=actual.get(re.sub(r'[-_.]+','-',m[1]).lower()) if m else None,decision='install_or_update',reason='version_missing_or_incompatible' if m else 'unparsed_requirement')
     return missing
 
 def locks(py,name,skip=()):
@@ -170,7 +176,7 @@ def fetch(url,dest,digest=None):
     def sha(p):
         with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
     if dest.is_file() and dest.stat().st_size>0 and (not digest or sha(dest)==digest):
-        event('download_reused',file=str(dest),bytes=dest.stat().st_size);return dest
+        event('download_reused',file=str(dest),bytes=dest.stat().st_size,source=url,reason='existing_integrity_match' if digest else 'nonempty_existing_file_unverified');return dest
     tmp=dest.with_name(dest.name+'.part')
     meta=tmp.with_name(tmp.name+'.json')
     for attempt in range(4):
@@ -191,6 +197,7 @@ def fetch(url,dest,digest=None):
                 if not partial:offset=0
                 validator=src.headers.get('ETag') or src.headers.get('Last-Modified')
                 total=int(cr[3]) if partial else int(src.headers.get('Content-Length') or 0)
+                event('download_started',file=str(dest),source=url,expected_bytes=total,resume_offset=offset,sha256_expected=digest)
                 atomic(meta,dict(url=url,digest=digest,validator=validator))
                 done=offset;last=time.monotonic()
                 print('EMBER_OPERATION: '+('Resuming ' if offset else 'Downloading ')+dest.name,flush=True)
@@ -208,7 +215,7 @@ def fetch(url,dest,digest=None):
                 tmp.unlink(missing_ok=True);meta.unlink(missing_ok=True)
                 raise ValueError('Hash mismatch: '+dest.name)
             os.replace(tmp,dest);meta.unlink(missing_ok=True)
-            event('download_completed',file=str(dest),bytes=done,hash_verified=bool(digest))
+            event('download_completed',file=str(dest),bytes=done,hash_verified=bool(digest),source=url)
             print('EMBER_TRANSFER: 1|1|closed',flush=True);return dest
         except InterruptedError:raise
         except Exception as exc:
@@ -217,6 +224,7 @@ def fetch(url,dest,digest=None):
                     os.replace(tmp,dest);meta.unlink(missing_ok=True);return dest
                 tmp.unlink(missing_ok=True);meta.unlink(missing_ok=True)
             if attempt==3:raise
+            event('download_retry',file=str(dest),source=url,attempt=attempt+1,error_type=type(exc).__name__,error=str(exc))
             print('Download retry: '+str(exc),flush=True);time.sleep(2**attempt)
 def snapshot(py,repo,revision=None,dest=None,cache=None,patterns=None):
     require_space(ROOT)
@@ -449,6 +457,7 @@ def main():
         status='installed' if existing else 'failed' if previous_failed else 'update' if observed(name) else 'missing'
         inventory_rows[name]={'status':status,'previous_receipt':name in previous}
         print('Inventory: '+name+' | '+status,flush=True)
+        event('component_detected',component=name,status=status,previous_receipt=name in previous,decision='reuse' if existing else 'reconcile',reason='verified_reference_hash' if existing else 'previous_failure' if previous_failed else 'files_present_compatibility_unverified' if observed(name) else 'missing_files')
     atomic(STATE/'component-inventory.json',{'timestamp':utc(),'items':inventory_rows,'selected':sorted(selected),'models':sorted(models),'packs':sorted(packs),'compute':a.compute})
     def category(name):
         if name=='core':return 'system'
@@ -474,8 +483,10 @@ def main():
         check_cancel()
         print('\n=== '+name+' ===',flush=True);category_count(name);event('stage_started');persist('installing',name);checkpoint('running')
         try:
-            if ready(name):print('Reusing installed item: '+name,flush=True);event('stage_reused')
-            else:fn()
+            if ready(name):print('Reusing installed item: '+name,flush=True);event('stage_reused',reason='verified_compatible_reference')
+            else:
+                event('component_decision',component=name,decision='install_or_repair',initiator='user_selected_component',reason='previous_failure' if name in old.get('failed',[]) else 'compatibility_not_verified')
+                fn()
             previous[name]={'compute':a.compute,'version':1,'timestamp':utc()};atomic(ledger,previous)
             completed.append(name);event('stage_completed');persist('installing');packages();count();category_count(name)
         except BaseException as exc:
@@ -487,7 +498,7 @@ def main():
             persist('installing');print('OPTIONAL ITEM INCOMPLETE: '+name+'; continuing',flush=True)
     if 'audio' in selected and models.intersection({'chatterbox','espeech','qwen','cosyvoice'}) and all('voice-'+n in completed for n in ('espeech','qwen','cosyvoice','enhance') if n in models) and ('chatterbox' not in models or 'model-chatterbox' in completed):completed.append('voice-engines')
     persist('installed_with_omissions' if omitted else 'installed')
-    event('provisioning_completed',completed=completed,omitted=omitted)
+    event('provisioning_completed',completed=completed,omitted=omitted,failed=failed)
     checkpoint('completed');packages()
     print('Installation actions completed. Ember was not started.',flush=True)
 if __name__=='__main__':main()
