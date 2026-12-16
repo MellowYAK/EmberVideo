@@ -122,6 +122,11 @@ partial class Setup:Form {
   SavePage();DrawPage();
  }
  bool VirtualMachine(){return detected&&Found("virtual_machine")=="true";}
+ bool LimitedMemory(){
+  double ram;
+  return Double.TryParse(Found("ram").Replace(',','.'),System.Globalization.NumberStyles.Float,
+     System.Globalization.CultureInfo.InvariantCulture,out ram)&&ram>0&&ram<8;
+ }
  bool SupportedProfile(string id){return id=="cpu"||(detected&&(Array.IndexOf(Found("available").Split(','),id)>=0||(packageOnly&&VirtualMachine())));}
  string Components(){var list=new System.Collections.Generic.List<string>(chosen);list.RemoveAll(x=>((x=="video"||x=="training")&&compute!="cuda")||(x=="image"&&compute=="cpu"));list.Sort();return list.Count==0?"core":String.Join(",",list.ToArray());}
  bool Existing(string dir){return (File.Exists(Path.Combine(dir,"VERSION"))&&File.Exists(Path.Combine(dir,"Setup.ps1"))&&File.Exists(Path.Combine(dir,"ember_video","manage.py")))||(Path.GetFileName(dir).StartsWith("EmberVideo-",StringComparison.OrdinalIgnoreCase)&&File.Exists(Path.Combine(dir,".tools","setup","installer-live.log")));}
@@ -236,7 +241,7 @@ partial class Setup:Form {
    modeGroup.Controls.AddRange(new Control[]{standard,
     new Label{Left=22,Top=27,Width=474,Height=42,Text=L("resource_standard_body")},
     low,new Label{Left=22,Top=97,Width=474,Height=42,Text=L("resource_low_body")},
-    new Label{Left=22,Top=140,Width=474,Height=22,Text=VirtualMachine()?L("resource_vm_recommendation"):""}});
+    new Label{Left=22,Top=140,Width=474,Height=22,Text=VirtualMachine()?L("resource_vm_recommendation"):LimitedMemory()?L("resource_memory_recommendation"):""}});
    content.Controls.Add(modeGroup);
    var detail=new CheckBox{Top=379,Width=500,Text=L("resource_verbose_pip"),Checked=verbosePip};
    detail.CheckedChanged+=delegate{verbosePip=detail.Checked;};

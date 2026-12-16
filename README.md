@@ -8,6 +8,10 @@ RC28 is a source checkpoint. The owner builds with YakCompiler and verifies Wind
 - Retry against the same destination after the previous process ends. Existing component receipts are revalidated with SHA-256; completed stages are kept, partial downloads are resumed where validators permit, and a damaged wheel RECORD is logged and reconciled at the component boundary. The pinned ESpeech source package uses the short-path pip adapter and explicit local build tools.
 - RC27 evidence includes WHEA 0x124 after storage delays, a subsequent oversized CSV field, and an independent legacy wheel-build failure. The storage root cause and the relationship between the reboot, the large log and the RECORD failure remain unconfirmed. I/O latency telemetry is unavailable in this installer. Disk checks cover known staging sizes and minimum free-space reserves; model servers and pip do not always expose total transient sizes.
 
+תיאור המצבים בעברית:
+- **התקנה רגילה (Standard)** — התקנה במהירות רגילה, עם שימוש מבוקר במשאבים. מומלצת לרוב המחשבים.
+- **התקנה מבוקרת (Low Resource / VM)** — מפחיתה עומס על המעבד, הזיכרון והדיסק. עשויה להימשך יותר זמן ומומלצת למחשבים חלשים ולמכונות וירטואליות.
+
 Owner acceptance: build the exact Git commit, verify a Standard install and a Low Resource VM retry at the same destination, then check component reuse, ESpeech/CosyVoice, cancellation/restart, and the current attempt's logs. Publish binaries only after owner's validation.
 
 ## RC27 — active Git development checkpoint

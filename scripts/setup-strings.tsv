@@ -197,3 +197,4 @@ resource_low	Low Resource / VM installation	Установка с низкой �
 resource_low_body	Reduces CPU, memory and disk load. May take longer. Recommended for low-resource computers and virtual machines.	Снижает нагрузку на процессор, память и диск. Может занять больше времени. Рекомендуется для слабых компьютеров и виртуальных машин.
 resource_vm_recommendation	Low Resource is recommended for this virtual machine.	Для этой виртуальной машины рекомендуется режим с низкой нагрузкой.
 resource_verbose_pip	Save verbose pip diagnostics	Сохранить подробную диагностику pip
+resource_memory_recommendation	Low Resource is recommended for this computer’s memory.	Для этого компьютера рекомендуется режим с низкой нагрузкой из-за объёма памяти.

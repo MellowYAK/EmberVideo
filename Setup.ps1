@@ -55,7 +55,7 @@ function Write-RunManifest([string]$Status){
  $tmp=$target+'.tmp'
  $record=@{attempt=(Split-Path $script:runDir -Leaf);status=$Status;resource_mode=$ResourceMode;version=(Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'VERSION')).Trim();timestamp=(Get-Date -Format o)}
  [IO.File]::WriteAllText($tmp,($record|ConvertTo-Json -Compress))
- if([IO.File]::Exists($target)){[IO.File]::Replace($tmp,$target,$null)}else{[IO.File]::Move($tmp,$target)}
+ if([IO.File]::Exists($target)){[IO.File]::Replace($tmp,$target,[NullString]::Value)}else{[IO.File]::Move($tmp,$target)}
 }
 $finishReceipt=Join-Path $journalDir 'setup-finish.json'
 if(Test-Path -LiteralPath $finishReceipt){Move-Item -LiteralPath $finishReceipt -Destination (Join-Path $journalDir ('finish-'+[guid]::NewGuid().ToString('N')+'.json'))}
@@ -65,7 +65,8 @@ if($Resume){
  }
  $previous=Join-Path $journalDir 'attempt-options.json'
  if(Test-Path -LiteralPath $previous){
-  $saved=Get-Content -LiteralPath $previous -Raw|ConvertFrom-Json
+  try{$saved=Get-Content -LiteralPath $previous -Raw|ConvertFrom-Json}catch{$saved=$null;Write-Warning 'Saved installer options could not be read; using current selections and defaults'}
+  if($null -ne $saved){
   if(-not $PSBoundParameters.ContainsKey('Components')){$Components=$saved.components}
   if(-not $PSBoundParameters.ContainsKey('Models') -and $null -ne $saved.models){$Models=$saved.models}
   if(-not $PSBoundParameters.ContainsKey('Packs') -and $null -ne $saved.packs){$Packs=$saved.packs}
@@ -73,6 +74,7 @@ if($Resume){
   if(-not $PSBoundParameters.ContainsKey('Compute')){$Compute=$saved.compute}
   if(-not $PSBoundParameters.ContainsKey('Language')){$Language=$saved.language}
   if(-not $PSBoundParameters.ContainsKey('ResourceMode') -and $saved.resource_mode -in @('standard','low')){$ResourceMode=$saved.resource_mode}
+  }
  }
  $cancelMarker=Join-Path $journalDir 'cancel.request'
  if(Test-Path -LiteralPath $cancelMarker){Remove-Item -LiteralPath $cancelMarker}
@@ -81,7 +83,7 @@ function Save-AttemptOptions($Options){
  $target=Join-Path $journalDir 'attempt-options.json'
  $tmp=$target+'.tmp'
  [IO.File]::WriteAllText($tmp,($Options|ConvertTo-Json -Compress))
- if([IO.File]::Exists($target)){[IO.File]::Replace($tmp,$target,$null)}else{[IO.File]::Move($tmp,$target)}
+ if([IO.File]::Exists($target)){[IO.File]::Replace($tmp,$target,[NullString]::Value)}else{[IO.File]::Move($tmp,$target)}
 }
 Assert-EmberComponents $Components
 Write-RunManifest 'running'
