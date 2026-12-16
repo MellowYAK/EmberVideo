@@ -148,8 +148,8 @@ class EmberTray : ApplicationContext {
    });
    if(closing)return;
    string connection=result[0],updates=result[1];
-   string state=connection=="error"?"error":updates=="available"?"warning":connection=="ok"?"ok":connection=="warning"?"warning":"unknown";
-   if(state!=lastIndicator){var old=currentIcon;currentIcon=BrandedIcon(state);tray.Icon=currentIcon;lastIndicator=state;if(old!=null)old.Dispose();}
+   string iconState=connection=="error"?"error":updates=="available"?"warning":connection=="ok"?"ok":connection=="warning"?"warning":"unknown";
+   if(iconState!=lastIndicator){var old=currentIcon;currentIcon=BrandedIcon(iconState);tray.Icon=currentIcon;lastIndicator=iconState;if(old!=null)old.Dispose();}
    string tip="Ember Video "+Version()+" | "+L("connection_"+connection);
    if(updates=="available")tip+=" | "+L("update_available");
    tray.Text=tip.Length>63?tip.Substring(0,63):tip;
