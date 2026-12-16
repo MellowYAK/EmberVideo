@@ -1,0 +1,33 @@
+# Changelog
+Actual source changes only. Release delivery and runtime acceptance are separate; older details retained in README and docs/RELEASE_HISTORY.md.
+
+## 0.3.440-rc23 — 2026-12-16
+- Fixed missing SoundFile dependency in FLEURS reference provisioning; pinned soundfile==0.13.1 alongside pyarrow.
+- Moved normalization to the provisioned application interpreter; retained exact row identity and final hash requirements.
+- Updated VERSION and diagnostics version reference, README and VALIDATION.
+- Built Windows installer and published prerelease v0.3.440-rc23; owner runtime acceptance pending. Source 3fbd884.
+
+## 0.3.440-rc22
+- On-demand connection diagnostics, local/public instance comparison, DNS/TCP/TLS/OAuth/relay status and optional authenticated MCP initialize/tools/list.
+- Trusted local or authenticated GitHub release discovery, SHA256 staging, tray update controls and Windows breakaway installer handoff.
+- In-place updates preserve data/settings with managed-source backup/rollback; Hebrew/Russian UI.
+- Source 887a3e0, 96460a2, 1f90866; final prerelease published.
+
+## RC21
+- Resumable downloads and targeted reference repair (c56b710).
+## RC20
+- Incremental repair and completion with optional omissions (c89d517).
+## RC19
+- Python runtime provisioning recovery and retained diagnostics (7ef179e).
+## RC18
+- PowerShell Tools validation collision fix and MCP tunnel selection (595e7b6).
+## RC17
+- VM package option and progress propagated to nested model installers (f4e12a9).
+## RC16
+- Detailed category/download/install counts and explicit VM GPU package option (149d5ad).
+## RC15
+- Hardware-safe modular installer, optional licensed reference voices and original starter music, item counts instead of ETA (e9f76dc).
+## RC14
+- Restored classic RC11 installation flow with Copper artwork and bilingual explanations (b343206).
+## Earlier history
+See [README](README.md), [release history](docs/RELEASE_HISTORY.md), [RC12](RC12-HANDOFF.md), [RC13](RC13-HANDOFF.md), [RC14](RC14-HANDOFF.md), [RC15](RC15-HANDOFF.md). Historical runtime claims retain their original scope.
