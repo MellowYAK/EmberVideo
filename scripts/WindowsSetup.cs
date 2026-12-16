@@ -446,7 +446,7 @@ partial class Setup:Form {
    if(stopRequested)throw new OperationCanceledException("Stop requested before dependency installation");
    report("EMBER_STAGE:stage_prepare");
    string args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+Path.Combine(dir,"Setup.ps1")+"\" -Resume";
-   if(!File.Exists(Path.Combine(dir,".tools","setup","attempt-options.json")))args+=" -Components "+Components()+" -Compute "+compute+" -Language "+lang+" -Models "+Models()+" -Packs "+Packs()+" -Tools "+(optionalGit?"all":"required");
+   report("INSTALL_OPTIONS_SOURCE user_wizard_previous_receipt_ignored=true");args+=" -Components "+Components()+" -Compute "+compute+" -Language "+lang+" -Models "+Models()+" -Packs "+Packs()+" -Tools "+(optionalGit?"all":"required");
    if(packageOnly&&VirtualMachine())args+=" -PackageOnly";
    string bridgeConfig=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"EmberVideo-PrivateBridge.json");
    if(File.Exists(bridgeConfig))args+=" -BridgeConfig \""+bridgeConfig+"\"";
