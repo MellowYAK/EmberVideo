@@ -27,6 +27,7 @@ _CACHE = {"status": "not_checked", "available": False, "version": None,
 _MAX_SIZE = 4 * 1024 * 1024 * 1024
 _CHECK_INTERVAL = 6 * 60 * 60
 _LAST_CHECK = 0.0
+_SCHEDULING = threading.Lock()
 _VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)-rc(\d+)$")
 _ASSET = re.compile(r"EmberVideo-Setup-\d+\.\d+\.\d+-rc\d+\.exe")
 
@@ -53,11 +54,12 @@ def update_status():
     """Schedule a rate-limited check without blocking dashboard or starting setup."""
     global _LAST_CHECK
     now = time.monotonic()
-    if now - _LAST_CHECK >= _CHECK_INTERVAL and _LOCK.acquire(blocking=False):
-        _LAST_CHECK = now
-        _LOCK.release()
-        threading.Thread(target=check_updates, daemon=True,
-                         name="ember-update-check").start()
+    if now - _LAST_CHECK >= _CHECK_INTERVAL:
+        with _SCHEDULING:
+            if now - _LAST_CHECK >= _CHECK_INTERVAL:
+                _LAST_CHECK = now
+                threading.Thread(target=check_updates, daemon=True,
+                                 name="ember-update-check").start()
     return _current()
 
 
