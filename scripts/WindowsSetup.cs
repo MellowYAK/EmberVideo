@@ -421,6 +421,7 @@ partial class Setup:Form {
        }
       }
       if(same){
+       report("FILE_DECISION action=reuse reason=sha256_identical path="+relative);
        done++;System.Threading.Interlocked.Exchange(ref lastActivity,DateTime.UtcNow.Ticks);
        int reused=done;
        if(done%20==0||done==total)OnUI(delegate{progress.Value=reused*100/total;stageLabel.Text=L("stage_extract")+" — "+reused+"/"+total;itemPhase="extract";itemDone=reused;itemTotal=total;itemFailed=0;});
@@ -428,6 +429,7 @@ partial class Setup:Form {
       }
       Directory.CreateDirectory(Path.GetDirectoryName(p));
       string temporary=p+".ember-update";
+      report("FILE_DECISION action="+(File.Exists(p)?"update":"install")+" reason="+(updating?"release_payload_changed_or_missing":"fresh_install")+" path="+relative+" bytes="+entry.Length);
       if(updating&&File.Exists(p)){
        string prior=Path.Combine(backup,relative.Replace('/',Path.DirectorySeparatorChar));
        Directory.CreateDirectory(Path.GetDirectoryName(prior));File.Copy(p,prior,true);changed.Add(relative);
@@ -457,7 +459,7 @@ partial class Setup:Form {
     p.ErrorDataReceived+=delegate(object sender,DataReceivedEventArgs e){report(e.Data);};
     if(!p.Start())throw new InvalidOperationException("Could not start installer");
     p.BeginOutputReadLine();p.BeginErrorReadLine();p.WaitForExit();int code=p.ExitCode;
-    report("INSTALL_ATTEMPT_END exit_code="+code+" stop_requested="+stopRequested);
+    report("INSTALL_ATTEMPT_END exit_code="+code+" stop_requested="+stopRequested+" result="+(code==0?"success":"failure")+" prior_version="+(updating?"existing":"none")+" requested_version="+ReleaseVersion());
     if(code==0)committed=true;
     return code;
    }
