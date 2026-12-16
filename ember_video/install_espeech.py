@@ -11,7 +11,7 @@ def main():
     (target/'Lib/site-packages/shared_audio.pth').write_text(str(HOME/'venv/Lib/site-packages')+'\n',encoding='utf-8')
     subprocess.run([str(target/'Scripts/python.exe'),str(ROOT/'scripts/setup_pip_progress.py'),'install','f5-tts==1.1.22','numpy==1.26.4','matplotlib==3.10.3','contourpy==1.3.2','pyarrow==20.0.0','datasets==3.6.0'],check=True)
     for repo,revision in SOURCES.items():
-        code='from huggingface_hub import snapshot_download; snapshot_download('+repr(repo)+',revision='+repr(revision)+',local_dir='+repr(str(HOME/'models'/repo.split('/')[-1]))+')'
+        code='import os; from huggingface_hub import snapshot_download; snapshot_download('+repr(repo)+',revision='+repr(revision)+',local_dir='+repr(str(HOME/'models'/repo.split('/')[-1]))+",max_workers=1 if os.environ.get('EMBER_SETUP_LOW_RESOURCE') else 8)"
         subprocess.run([str(base),'-c',code],check=True)
 
 if __name__=='__main__':main()

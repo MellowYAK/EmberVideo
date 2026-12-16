@@ -191,3 +191,9 @@ verifying_component	Verifying existing files:	Проверка имеющихс�
 verified_files	Files verified	Проверено файлов
 failed_components	Components needing repair	Компоненты для восстановления
 stage_collect_logs	Collecting installation diagnostics	Сбор журналов установки
+resource_standard	Standard installation	Стандартная установка
+resource_standard_body	Normal installation speed with controlled resource usage. Recommended for most computers.	Обычная скорость установки с контролируемым использованием ресурсов. Рекомендуется для большинства компьютеров.
+resource_low	Low Resource / VM installation	Установка с низкой нагрузкой / для ВМ
+resource_low_body	Reduces CPU, memory and disk load. May take longer. Recommended for low-resource computers and virtual machines.	Снижает нагрузку на процессор, память и диск. Может занять больше времени. Рекомендуется для слабых компьютеров и виртуальных машин.
+resource_vm_recommendation	Low Resource is recommended for this virtual machine.	Для этой виртуальной машины рекомендуется режим с низкой нагрузкой.
+resource_verbose_pip	Save verbose pip diagnostics	Сохранить подробную диагностику pip

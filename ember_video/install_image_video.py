@@ -30,12 +30,12 @@ def main():
     pins=json.loads((ROOT/'ember_video/image_video_models.json').read_text())
     code='''from huggingface_hub import hf_hub_download,snapshot_download
 from pathlib import Path
-import json,sys
+import json,os,sys
 r=Path(sys.argv[1]);pins=json.loads(sys.argv[2])
 hf_hub_download('Lightricks/LTX-Video-2B-0.9.6-Distilled-04-25','LICENSE',revision='416c86a16b0186b4fde93fbf57070fe0b7139716',local_dir=str(r/'models/distilled-license'))
 for name in ['ltxv-2b-0.9.6-distilled-04-25.safetensors','ltx-video-2b-v0.9.5.license.txt','README.md']:
  hf_hub_download('Lightricks/LTX-Video',name,revision=pins['Lightricks/LTX-Video'],local_dir=str(r/'models/ltx'))
-snapshot_download('PixArt-alpha/PixArt-XL-2-1024-MS',revision=pins['PixArt-alpha/PixArt-XL-2-1024-MS'],local_dir=str(r/'models/text'),allow_patterns=['text_encoder/*','tokenizer/*','README.md'])
+snapshot_download('PixArt-alpha/PixArt-XL-2-1024-MS',revision=pins['PixArt-alpha/PixArt-XL-2-1024-MS'],local_dir=str(r/'models/text'),allow_patterns=['text_encoder/*','tokenizer/*','README.md'],max_workers=1 if os.environ.get('EMBER_SETUP_LOW_RESOURCE') else 8)
 '''
     run([base,'-c',code,HOME,json.dumps(pins)])
     (HOME/'model-revisions.json').write_text(json.dumps(pins,indent=2))

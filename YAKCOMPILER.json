@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc27",
+  "version": "0.3.440-rc28",
   "channel": "rc",
   "ready": true,
-  "notes": "Visible integrity scan progress, public GitHub update checks, consolidated installation diagnostics, short pip build paths and sound manifest correction."
+  "notes": "Per-attempt diagnostics, verified component reuse after interrupted installation, wheel RECORD repair, isolated ESpeech legacy build and optional low-resource provisioning."
 }

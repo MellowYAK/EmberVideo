@@ -18,6 +18,12 @@ STATE=TOOLS/'setup'
 import component_state as cs
 CURRENT_STAGE='initializing'
 CANCEL=STATE/'cancel.request'
+RUN_DIR=STATE
+LOW_RESOURCE=False
+VERBOSE_PIP=False
+VERSION=''
+WORK_TEMP=None
+DIRECT_SUMMARY=False
 def utc():return datetime.datetime.now(datetime.timezone.utc).isoformat()
 def atomic(path,data):
     path.parent.mkdir(parents=True,exist_ok=True)
@@ -39,18 +45,20 @@ def clean(value):
 
 import builtins
 def print(*args,**options):
-    builtins.print(*(clean(str(x)) for x in args),**options)
+    safe=tuple(clean(str(x)) for x in args)
+    builtins.print(*safe,**options)
+    if DIRECT_SUMMARY:
+        with (RUN_DIR/'summary.log').open('a',encoding='utf-8') as log:
+            builtins.print(utc(),*safe,file=log)
 
 def event(kind,**data):
     data=clean(data)
     STATE.mkdir(parents=True,exist_ok=True)
-    # Child process stdout is captured by WindowsSetup into installer-live.log.
+    # The native wizard captures the same stream in this attempt’s summary.
     # Avoid leaking credentials by logging only structured, locally sourced events.
-    builtins.print('EMBER_EVENT: '+json.dumps(dict(timestamp=utc(),stage=CURRENT_STAGE,event=kind,**data),ensure_ascii=False,default=str),flush=True)
-    with (STATE/'install-events.jsonl').open('a',encoding='utf-8') as f:
-        f.write(json.dumps(dict(timestamp=utc(),stage=CURRENT_STAGE,event=kind,**data),ensure_ascii=False)+'\n');f.flush();os.fsync(f.fileno())
+    print('EMBER_EVENT: '+json.dumps(dict(timestamp=utc(),stage=CURRENT_STAGE,event=kind,**data),ensure_ascii=False,default=str),flush=True)
 def checkpoint(status,**data):
-    atomic(STATE/'current-operation.json',dict(timestamp=utc(),stage=CURRENT_STAGE,status=status,**clean(data)))
+    atomic(RUN_DIR/'current-operation.json',dict(timestamp=utc(),stage=CURRENT_STAGE,status=status,**clean(data)))
 def _packages():
     result={}
     for folder in [ROOT/'.venv']+list(VOICE.glob('*venv'))+[TOOLS/'i2v/venv',TOOLS/'setup/reference-venv']:
@@ -68,9 +76,36 @@ def require_space(path,minimum=512*1024**2):
     import shutil
     free=shutil.disk_usage(path).free
     if free<minimum:raise OSError(112,f'Insufficient disk space: {free/1024**3:.2f} GiB free; free space and repair.')
-def run(*args,limit=7200):
+def memory_available():
+    if os.name!='nt':return None
+    class MemoryStatus(ctypes.Structure):
+        _fields_=[('length',ctypes.c_ulong),('load',ctypes.c_ulong)]+[
+            (name,ctypes.c_ulonglong) for name in
+            ('total','available','page_total','page_available','virtual_total','virtual_available','extended')]
+    status=MemoryStatus()
+    status.length=ctypes.sizeof(status)
+    return status.available if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else None
+
+def resource_gate():
+    if not LOW_RESOURCE:return
+    minimum=int(os.environ.get('EMBER_SETUP_MIN_RAM_MB','512'))*1024**2
+    for delay in (1,2,4,8,0):
+        check_cancel()
+        available=memory_available()
+        if available is None or available>=minimum+(128*1024**2 if delay!=1 else 0):return
+        event('resource_pressure',available_ram=available,minimum_ram=minimum,free_disk=shutil.disk_usage(ROOT).free,wait_seconds=delay)
+        if not delay:raise OSError('Available memory stayed below the low-resource installation threshold')
+        until=time.monotonic()+delay
+        while time.monotonic()<until:
+            check_cancel()
+            time.sleep(0.25)
+
+def run(*args,limit=7200,pip_detail=False):
     check_cancel()
-    require_space(ROOT)
+    require_space(ROOT,2*1024**3 if pip_detail else 512*1024**2)
+    system_volume=Path(os.environ.get('SystemDrive','C:')+'\\') if os.name=='nt' else ROOT
+    if system_volume!=Path(ROOT.anchor):require_space(system_volume)
+    resource_gate()
     args=[str(x) for x in args]
     # Commands are local installer operations. Never persist credentials in URLs.
     display=re.sub(r'(https?://)[^/\s@]+@',r'\1[redacted]@',subprocess.list2cmdline(args))
@@ -80,13 +115,26 @@ def run(*args,limit=7200):
     checkpoint('running',command=display,last_output=None)
     start=last=time.monotonic();last_message=None;last_notice=0;last_checkpoint=0;batch_count=None
     proc=subprocess.Popen(args,cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',bufsize=1)
-    lines=queue.Queue()
+    lines=queue.Queue(maxsize=256)
+    closed=threading.Event()
+    def enqueue(line):
+        while not closed.is_set():
+            try:
+                lines.put(line,timeout=0.25)
+                return
+            except queue.Full:pass
     def reader():
         try:
-            for line in proc.stdout:lines.put(line.rstrip('\r\n'))
-        finally:lines.put(None)
+            with proc.stdout:
+                for line in proc.stdout:
+                    if closed.is_set():break
+                    enqueue(line.rstrip('\r\n'))
+        finally:enqueue(None)
     threading.Thread(target=reader,daemon=True).start()
+    detail=None
+    detail_path=RUN_DIR/'pip-detail.log'
     try:
+        if pip_detail:detail=detail_path.open('ab')
         while True:
             check_cancel()
             now=time.monotonic()
@@ -107,6 +155,16 @@ def run(*args,limit=7200):
                     time.sleep(1)
                 break
             line=clean(line)
+            if detail:
+                row=(utc()+' '+line+'\n').encode('utf-8')
+                if detail.tell()+len(row)>16*1024**2:
+                    detail.close()
+                    detail_path.replace(RUN_DIR/'pip-detail.previous.log')
+                    detail=detail_path.open('ab')
+                detail.write(row)
+            if re.search(r'\b(?:Skipping|Found) link:',line,re.I):
+                last=now
+                continue
             print(line,flush=True)
             match=re.search(r'Fetching\s+\d+\s+files:.*?\b(\d+)\s*/\s*(\d+)\b',line)
             if match:print('EMBER_TRANSFER: '+match.group(1)+'|'+match.group(2)+'|closed',flush=True)
@@ -135,6 +193,9 @@ def run(*args,limit=7200):
         try:packages()
         except Exception as e:print('Package inventory unavailable: '+str(e),flush=True)
         raise
+    finally:
+        closed.set()
+        if detail:detail.close()
 def env(folder):
     exe=folder/'Scripts/python.exe'
     check_cancel()
@@ -144,6 +205,8 @@ def env(folder):
         info=dict(line.split(' = ',1) for line in cfg.read_text(encoding='utf-8',errors='replace').splitlines() if ' = ' in line)
         valid=info.get('version','').startswith('3.12.') and (Path(info.get('home',''))/'python.exe').is_file()
         event('python_environment',path=str(folder),version=info.get('version'),compatible=valid)
+    if valid and info.get('include-system-site-packages','false').strip().lower()!='false':
+        valid=False
     if not valid:
         if folder.exists() and any(folder.iterdir()):
             if folder.is_symlink() or getattr(folder,'is_junction',lambda:False)():raise ValueError('External environment requires manual repair')
@@ -169,8 +232,8 @@ def pip(py,*args,limit=7200):
             try:return str(value.relative_to(ROOT))
             except ValueError:return str(value)
         return value
-    run(py,ROOT/'scripts/setup_pip_progress.py','--disable-pip-version-check','--no-input','--timeout','60','--retries','3','install','--progress-bar','off',*(local_arg(x) for x in args),limit=limit)
-    packages()
+    flags=('-vv',) if VERBOSE_PIP else ()
+    run(py,ROOT/'scripts/setup_pip_progress.py',*flags,'--disable-pip-version-check','--no-input','--timeout','60','--retries','3','install','--progress-bar','off',*(local_arg(x) for x in args),limit=limit,pip_detail=True)
 def installed_pins(py):
     site=py.parent.parent/'Lib/site-packages'
     return {re.sub(r'[-_.]+','-',d.metadata.get('Name','')).lower():d.version for d in importlib.metadata.distributions(path=[str(site)])}
@@ -205,7 +268,12 @@ def locks(py,name,skip=()):
         pip(py,'setuptools==80.9.0','wheel==0.45.1',limit=900)
         pip(py,'--no-deps','--no-build-isolation',*whisper,limit=900)
         lines=[line for line in lines if line not in whisper]
-    file=TOOLS/'setup'/('requirements-'+name+'.txt')
+    stream=[line for line in lines if line.strip().lower()=='transformers-stream-generator==0.0.5']
+    if stream:
+        pip(py,'setuptools==78.1.0','wheel==0.45.1',limit=900)
+        pip(py,'--no-deps','--no-build-isolation',*stream,limit=900)
+        lines=[line for line in lines if line not in stream]
+    file=RUN_DIR/('requirements-'+name+'.txt')
     file.write_text('\n'.join(lines)+'\n',encoding='utf-8')
     if lines:pip(py,'--no-deps','-r',file)
 def link(py,paths):
@@ -254,6 +322,7 @@ def fetch(url,dest,digest=None):
                 if not partial:offset=0
                 validator=src.headers.get('ETag') or src.headers.get('Last-Modified')
                 total=int(cr[3]) if partial else int(src.headers.get('Content-Length') or 0)
+                require_space(dest.parent,max(0,total-offset)+512*1024**2)
                 event('download_started',file=str(dest),source=url,expected_bytes=total,resume_offset=offset,sha256_expected=digest)
                 atomic(meta,dict(url_key=key,digest=digest,validator=validator))
                 done=offset;last=time.monotonic()
@@ -289,6 +358,7 @@ def fetch(url,dest,digest=None):
 def snapshot(py,repo,revision=None,dest=None,cache=None,patterns=None):
     require_space(ROOT)
     opts={'repo_id':repo}
+    if LOW_RESOURCE:opts['max_workers']=1
     if revision:opts['revision']=revision
     if dest:opts['local_dir']=str(dest)
     if cache:opts['cache_dir']=str(cache)
@@ -317,15 +387,19 @@ def base_audio(cuda,models):
 def hebrew_pronunciation():
     fetch('https://huggingface.co/thewh1teagle/phonikud-onnx/resolve/b806189fe1fc0085b1012b7560ffb5e8ecfd72a2/phonikud-1.0.int8.onnx',MODELS/'phonikud-1.0.int8.onnx','113afb58d3140502aa1e7691cdc6b240b56cf97e5852fc870e1a7fb5a400dd62')
     fetch('https://github.com/thewh1teagle/dicta-onnx/releases/download/model-files-v1.0/dicta-1.0.int8.onnx',MODELS/'dicta-1.0.int8.onnx')
+prepared_voice=set()
+
 def voice_engine(py,name):
     base=VOICE/'venv/Lib/site-packages'
     paths={'espeech':[base],'cosyvoice':[VOICE/'espeech-venv/Lib/site-packages',base],
            'qwen':[base],'enhance':[VOICE/'espeech-venv/Lib/site-packages',base,VOICE/'resemble-runtime']}
-    if name in ('cosyvoice','enhance'):
+    if name in ('cosyvoice','enhance') and 'espeech' not in prepared_voice:
         overlay=env(VOICE/'espeech-venv');link(overlay,[base]);locks(overlay,'espeech')
+        prepared_voice.add('espeech')
     exe=env(VOICE/(name+'-venv'));link(exe,paths[name]);locks(exe,name)
     if name!='cosyvoice':
         run(py,ROOT/('ember_video/install_'+name+'.py'))
+        prepared_voice.add(name)
         return
     folder=VOICE/'cosyvoice-source'
     if not folder.exists():run('git','clone','--no-checkout','https://github.com/QwenAudio/CosyVoice.git',folder)
@@ -404,11 +478,29 @@ def effective_compute(requested):
     return 'cpu'
 
 def main():
+    global RUN_DIR, LOW_RESOURCE, VERBOSE_PIP, VERSION, WORK_TEMP, DIRECT_SUMMARY
     p=argparse.ArgumentParser()
     p.add_argument('--repair',default='',help='Comma-separated installation stage IDs to reconcile explicitly')
     p.add_argument('--components',default='all');p.add_argument('--compute',choices=['cuda','amd','intel','generic','cpu'],default='cpu')
     p.add_argument('--models',default='all');p.add_argument('--packs',default='all');p.add_argument('--package-only',action='store_true')
+    p.add_argument('--resource-mode',choices=['standard','low'],default='standard')
+    p.add_argument('--verbose-pip',action='store_true')
+    p.add_argument('--run-dir',type=Path)
     a=p.parse_args()
+    LOW_RESOURCE=a.resource_mode=='low'
+    VERBOSE_PIP=a.verbose_pip
+    VERSION=(ROOT/'VERSION').read_text(encoding='utf-8-sig').strip()
+    stamp=datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')+'_'+str(os.getpid())
+    RUN_DIR=a.run_dir or STATE/'runs'/stamp
+    DIRECT_SUMMARY=not os.environ.get('EMBER_SETUP_RUN_DIR')
+    RUN_DIR.mkdir(parents=True,exist_ok=True)
+    (RUN_DIR/'pip-detail.log').touch(exist_ok=True)
+    if LOW_RESOURCE:
+        require_space(ROOT,2*1024**3)
+        WORK_TEMP=RUN_DIR/'tmp'
+        WORK_TEMP.mkdir(exist_ok=True)
+        os.environ.update(TEMP=str(WORK_TEMP),TMP=str(WORK_TEMP),HF_HUB_DISABLE_XET='1',EMBER_SETUP_LOW_RESOURCE='1')
+        event('resource_policy',available_ram=memory_available(),free_disk=shutil.disk_usage(ROOT).free,io_latency='unavailable',staging=str(WORK_TEMP))
     try:
         selected=selection(a.components,OPTIONS)
         models=selection(a.models,MODEL_OPTIONS)
@@ -442,8 +534,12 @@ def main():
     if 'video' in selected and 'ltx' not in models:print('Local video weights not selected; existing weights preserved.',flush=True)
     for key,path in {'HF_HOME':MODELS,'TORCH_HOME':TOOLS/'cache/torch','XDG_CACHE_HOME':TOOLS/'cache','EMBER_VOICE_HOME':VOICE,'EMBER_VIDEO_HOME':TOOLS/'ember-video'}.items():
         path.mkdir(parents=True,exist_ok=True);os.environ[key]=str(path)
-    os.environ.pop('PIP_NO_CACHE_DIR',None)
-    os.environ.update(PIP_CACHE_DIR=str(TOOLS/'cache/pip'),PYTHONUTF8='1',MAX_JOBS='2',OMP_NUM_THREADS='2',MKL_NUM_THREADS='2')
+    for key in ('PIP_NO_CACHE_DIR','PIP_LOG','PIP_VERBOSE','PIP_TARGET','PIP_PREFIX','PIP_USER'):
+        os.environ.pop(key,None)
+    threads='1' if LOW_RESOURCE else '2'
+    os.environ.pop('PYTHONPATH',None)
+    os.environ.update(PIP_CACHE_DIR=str(TOOLS/'cache/pip'),PYTHONUTF8='1',PYTHONNOUSERSITE='1',
+                      MAX_JOBS=threads,CMAKE_BUILD_PARALLEL_LEVEL=threads,OMP_NUM_THREADS=threads,MKL_NUM_THREADS=threads)
     suffix='+cu124' if a.compute=='cuda' else '+cpu'
     constraints=STATE/'compute-constraints.txt';constraints.parent.mkdir(parents=True,exist_ok=True)
     journal.save(constraints)
@@ -453,7 +549,6 @@ def main():
     if a.compute!='cuda':os.environ.update(CUDA_VISIBLE_DEVICES='-1',HIP_VISIBLE_DEVICES='-1')
     STATE.mkdir(exist_ok=True);receipt=STATE/'online-install.json';completed=[];failed=[]
     journal.save(STATE/'compute.json')
-    journal.save(STATE/'installed-items.json')
     journal.save(STATE/'component-inventory.json')
     atomic(STATE/'compute.json',{'profile':actual_compute if a.package_only else a.compute,'package_profile':a.compute,'package_only':a.package_only,'requested_profile':requested_compute,'voice_backend':'cuda' if a.compute=='cuda' and not a.package_only else 'cpu','image_backend':'external' if a.package_only else ('cuda' if a.compute=='cuda' else ('vulkan' if a.compute in ('amd','intel','generic') else 'external')),'unsupported':omitted,'driver_action':'none','acceleration_verified':False})
     from setup_media_packs import install_music,install_voice,voice_entries
@@ -487,6 +582,12 @@ def main():
     ledger=STATE/'installed-items.json'
     previous=cs.read(ledger)
     old=cs.read(receipt)
+    interrupted=old.get('current_stage') if old.get('status') in ('installing','interrupted') else None
+    if interrupted:
+        event('resume_detected',previous_attempt=old.get('attempt'),component=interrupted)
+    attempt=dict(attempt=RUN_DIR.name,version=VERSION,resource_mode=a.resource_mode,
+                 started=utc(),staging=str(WORK_TEMP or RUN_DIR),previous_attempt=old.get('attempt'))
+    atomic(RUN_DIR/'provisioning.json',dict(attempt,status='scanning'))
     inventory=cs.Inventory(a.compute,models,event,check_cancel)
     forced=set(filter(None,a.repair.split(',')))
     unknown=forced-{n for n,_,_ in plan}
@@ -516,7 +617,7 @@ def main():
         print('EMBER_COUNT: inventory|'+str(scan_index)+'|'+str(len(plan))+'|0',flush=True)
         print('EMBER_SCAN: '+name+'|'+str(inventory.checked_files)+'|'+str(inventory.checked_bytes),flush=True)
         event('inventory_started',component=name,completed=scan_index,total=len(plan))
-        try:existing=ready(name) and name not in forced and name not in old.get('failed',[])
+        try:existing=ready(name) and name not in forced and name not in old.get('failed',[]) and name!=interrupted
         except InterruptedError:raise
         except (OSError,ValueError) as exc:
             event('inventory_unavailable',component=name,error=str(exc))
@@ -550,7 +651,8 @@ def main():
             try:event('environment_summary',packages=json.loads((STATE/'installed-packages.json').read_text(encoding='utf-8'))['environments'])
             except (OSError,ValueError,KeyError):pass
             event('final_summary',status=status,outcomes=outcomes,completed=completed,failed=failed,skipped=omitted)
-        atomic(receipt,dict(status=status,current_stage=current,completed=completed,failed=failed,requested=requested,models=sorted(models),packs=sorted(packs),components=sorted(selected),compute=a.compute,package_only=a.package_only,actual_compute=actual_compute,unsupported=omitted,total=total,timestamp=utc(),verified=False,error=clean(error)))
+        atomic(RUN_DIR/'provisioning.json',dict(attempt,status=status,current_stage=current,completed=completed,failed=failed,error=clean(error),timestamp=utc()))
+        atomic(receipt,dict(attempt=RUN_DIR.name,version=VERSION,status=status,current_stage=current,completed=completed,failed=failed,requested=requested,models=sorted(models),packs=sorted(packs),components=sorted(selected),compute=a.compute,package_only=a.package_only,actual_compute=actual_compute,unsupported=omitted,total=total,timestamp=utc(),verified=False,error=clean(error)))
     count()
     for name,fn,optional in plan:
         global CURRENT_STAGE
@@ -558,6 +660,7 @@ def main():
         check_cancel()
         print('\n=== '+name+' ===',flush=True);category_count(name);event('stage_started');persist('installing',name);checkpoint('running')
         mark=len(journal.entries)
+        overlay=()
         try:
             reuse=inventory_rows[name]['status']=='installed'
             if not reuse and name in ('voice-enhance','voice-cosyvoice') and outcomes.get('voice-espeech') in ('installed','reconciled','repaired'):
@@ -567,8 +670,10 @@ def main():
                 raise RuntimeError('ESpeech dependency failed')
             if reuse:print('Reusing installed item: '+name,flush=True);event('stage_reused',reason='verified_compatible_files')
             else:
+                resource_gate()
                 event('component_decision',component=name,decision='install_or_repair',initiator='user_selected_component',reason='previous_failure' if name in old.get('failed',[]) else 'compatibility_not_verified')
-                cs.prepare(name,inventory,journal)
+                overlay=(VOICE/'espeech-venv',) if 'espeech' in prepared_voice and name in ('voice-cosyvoice','voice-enhance') else ()
+                cs.prepare(name,inventory,journal,preserve=overlay)
                 if name.startswith('voice-ref-'):
                     reference=next(x for x in references if 'voice-ref-'+x['id']==name)
                     journal.save(ROOT/'assets/local_voices'/reference['file'])
@@ -580,13 +685,17 @@ def main():
                     previous[name]=dict(snapshot_record,compute=a.compute,version=2,timestamp=utc())
                 else:previous[name]=dict(version=2,timestamp=utc())
                 atomic(ledger,previous)
+                journal.commit_component(mark)
             outcomes[name]=('reused' if reuse else 'repaired' if inventory.damage.get(name) or name in old.get('failed',[]) else 'updated' if inventory_rows[name]['status']=='update' and inventory_rows[name]['previous_receipt'] else 'reconciled' if inventory_rows[name]['status']=='update' else 'installed')
             inventory_rows[name].update(status='installed',outcome=outcomes[name])
             event('component_result',component=name,outcome=outcomes[name])
 
-            completed.append(name);event('stage_completed');persist('installing');packages();count();category_count(name)
+            if name=='voice-espeech' or name in ('voice-cosyvoice','voice-enhance') and not reuse:prepared_voice.add('espeech')
+            completed.append(name);event('stage_completed');persist('installing');count();category_count(name)
         except BaseException as exc:
             journal.restore(mark)
+            if name=='voice-espeech' or name in ('voice-cosyvoice','voice-enhance') and not overlay:
+                prepared_voice.discard('espeech')
             if name in old.get('failed',[]):event('repair_incomplete',component=name)
             outcomes[name]='failed'
             inventory_rows[name].update(status='failed',outcome='failed')
@@ -605,9 +714,17 @@ if __name__=='__main__':
     journal=cs.Journal(event)
     try:
         main()
-        if journal.entries:cs.persist(journal.folder/'completed.json',dict(timestamp=utc()))
+        if journal.folder.exists():cs.persist(journal.folder/'completed.json',dict(timestamp=utc()))
     except BaseException as exc:
         event('attempt_failed',reason=type(exc).__name__,detail=str(exc))
+        if RUN_DIR!=STATE:
+            current=cs.read(RUN_DIR/'provisioning.json')
+            current.update(attempt=RUN_DIR.name,version=VERSION,
+                           status='interrupted' if isinstance(exc,(InterruptedError,KeyboardInterrupt)) else 'failed',
+                           error=clean(str(exc)),timestamp=utc())
+            atomic(RUN_DIR/'provisioning.json',current)
         journal.restore()
         event('attempt_rolled_back')
         sys.exit(1)
+    finally:
+        if WORK_TEMP:shutil.rmtree(WORK_TEMP,ignore_errors=True)

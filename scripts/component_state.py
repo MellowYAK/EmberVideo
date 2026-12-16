@@ -1,6 +1,6 @@
 """Content receipts and reversible updates for installer-owned Windows resources."""
 from pathlib import Path
-import hashlib, json, os, shutil, time
+import csv, hashlib, json, os, shutil, time
 
 ROOT=Path(__file__).absolute().parents[1]
 TOOLS=ROOT/'.tools'
@@ -81,7 +81,19 @@ def files(root):
             if not file.endswith(('.pyc','.part','.lock','.tmp','.incomplete')):
                 yield Path(base)/file
 
-def recipe(name,compute,models):
+# RC28 changes installer mechanics; RC27 selected the same runtime versions.
+# Compare against the exact previous recipe, including every unchanged input.
+RC27_RECIPE_INPUTS={
+    'ember_video/install_espeech.py': '954c45b4d8e32da24622058c92f518bff41310e907b0f128f6ef3e06bad96915',
+    'ember_video/install_qwen.py': '7ce3fe9956c450bc894b0476f6db60b0aef20703e3e01f9477ed4e4160a16441',
+    'ember_video/install_enhance.py': 'dbcdaa0703689313141a49f163e245ac5fa98a8653b82bfbc66257fe8f1803e5',
+    'ember_video/install_image_video.py': 'dcec099c49551ba51fa84fcbb891f069df10518e4f58bce27ad5164e7d8cd8f9',
+    'scripts/install_hebrew_asr.py': '60f041312796151f5e6182093ad09977799798630e99a34958f3414f6ccb8d41',
+    'scripts/online_setup.py': '685735e99e8db32bc8689db263b573903524417c979d960d4742c67d4d875caa',
+    'scripts/component_state.py': '12a93e6a973a86eb371e479620eb75e2ec9fdebdd2d162d2c0434fe3126448bf',
+}
+
+def recipe(name,compute,models,legacy=False):
     sources=[ROOT/'scripts/online_setup.py',ROOT/'scripts/component_state.py']
     if name=='core':sources.append(ROOT/'requirements.txt')
     elif name.startswith('pack-'):sources.extend([ROOT/'scripts/setup_media_packs.py',ROOT/'requirements-windows/sounds.json'])
@@ -91,8 +103,9 @@ def recipe(name,compute,models):
         sources.extend([ROOT/'ember_video/requirements-video.txt',ROOT/'ember_video/image_video_models.json',
                         ROOT/'scripts/install_dubbing.py',ROOT/'scripts/install_hebrew_asr.py',ROOT/'ember_video/transcription.py'])
         sources.extend(sorted((ROOT/'requirements-windows').glob('*manifest.json')))
+    hashes=[RC27_RECIPE_INPUTS.get(p.relative_to(ROOT).as_posix()) if legacy else None for p in sources]
     return [compute if name!='core' else 'system',name=='shared-audio' and 'chatterbox' in models,
-            hashlib.sha256(''.join(digest(p) for p in sources).encode()).hexdigest(),str(ROOT)]
+            hashlib.sha256(''.join(old or digest(p) for p,old in zip(sources,hashes)).encode()).hexdigest(),str(ROOT)]
 
 class Journal:
     """Record only touched resources. Keep backups until native setup commits."""
@@ -100,6 +113,9 @@ class Journal:
         self.event=event
         self.folder=STATE/('dependency-backup-'+str(time.time_ns()))
         self.entries=[]
+    def commit_component(self,mark):
+        # Completed components remain usable after subsequent failures.
+        del self.entries[mark:]
     def save(self,p,move=False):
         if any(p==item[0] for item in self.entries):return
         if p.is_junction() or p.is_symlink():raise ValueError('Cannot replace linked dependency: '+str(p))
@@ -107,11 +123,12 @@ class Journal:
         self.folder.mkdir(parents=True,exist_ok=True)
         exists=p.exists()
         if exists:
-            if move:os.replace(p,dest)
-            elif p.is_dir():shutil.copytree(p,dest,symlinks=True)
-            else:shutil.copy2(p,dest)
+            if not move and p.is_dir():shutil.copytree(p,dest,symlinks=True)
+            elif not move:shutil.copy2(p,dest)
+        persist(self.folder/'journal.json',[[str(x.relative_to(ROOT)),y.name,z]
+                for x,y,z in self.entries+[(p,dest,exists)]])
+        if exists and move:os.replace(p,dest)
         self.entries.append((p,dest,exists))
-        persist(self.folder/'journal.json',[[str(x.relative_to(ROOT)),y.name,z] for x,y,z in self.entries])
         self.event('rollback_saved',path=str(p),backup=str(dest),existing=exists)
     def restore(self,mark=0):
         errors=[]
@@ -167,7 +184,8 @@ class Inventory:
                 cfg=root/'pyvenv.cfg'
                 if not (root/'Scripts/python.exe').is_file() or not cfg.is_file():raise ValueError('Missing environment '+str(root))
                 info=dict(x.split(' = ',1) for x in cfg.read_text(encoding='utf-8',errors='replace').splitlines() if ' = ' in x)
-                if not info.get('version','').startswith('3.12.') or not (Path(info.get('home',''))/'python.exe').is_file():
+                if (not info.get('version','').startswith('3.12.') or not (Path(info.get('home',''))/'python.exe').is_file()
+                        or info.get('include-system-site-packages','false').strip().lower()!='false'):
                     raise ValueError('Incompatible Python '+str(root))
             before=len(result)
             for p in files(root):
@@ -193,8 +211,11 @@ class Inventory:
         try:
             actual=self.scan(name)
             bad=[k for k,v in prior['files'].items() if actual.get(k)!=v]
+            if not bad and prior.get('recipe')==recipe(name,self.compute,self.models,legacy=True):
+                for folder in envs(name):
+                    bad.extend(broken_packages(folder,self.cancel,self))
             self.damage[name]=bad
-            compatible=prior.get('recipe')==recipe(name,self.compute,self.models)
+            compatible=prior.get('recipe') in (recipe(name,self.compute,self.models),recipe(name,self.compute,self.models,legacy=True))
             self.event('integrity_check',component=name,checked=len(actual),changed_or_missing=bad[:40],count=len(bad),recipe_compatible=compatible)
             return not bad and compatible
         except InterruptedError:raise
@@ -206,13 +227,16 @@ class Inventory:
         self.progress(name,force=True)
         data=self.scan(name)
         mismatches=upstream_issues(name,self)
-        if mismatches:raise ValueError('Model metadata mismatch: '+str(mismatches[:4]))
+        for folder in envs(name):
+            mismatches.extend(broken_packages(folder,self.cancel,self))
+        if mismatches:raise ValueError('Component integrity mismatch: '+str(mismatches[:4]))
         self.event('receipt_saved',component=name,verified_files=len(data),method='local_sha256')
         return dict(recipe=recipe(name,self.compute,self.models),files=data)
 
-def prepare(name,inventory,journal):
+def prepare(name,inventory,journal,preserve=()):
     damaged=set(inventory.damage.get(name,[]))
     for folder in envs(name):
+        if folder in preserve:continue
         if folder.exists() and not (folder/'Scripts/python.exe').is_file() and any(folder.iterdir()):
             journal.save(folder,move=True)
             continue
@@ -281,14 +305,36 @@ def upstream_issues(name,inventory):
 def broken_packages(folder,cancel,inventory=None):
     """Check installed wheel RECORD hashes before adopting untracked environments."""
     import importlib.metadata,base64
+    # A bounded increase also fits the 32-bit C long used by Windows Python 3.12.
+    if csv.field_size_limit()<1024**2:csv.field_size_limit(1024**2)
     site=folder/'Lib/site-packages'
     if not site.is_dir():return []
     for package in importlib.metadata.distributions(path=[str(site)]):
-        for f in package.files or ():
+        metadata=Path(package._path)
+        record=metadata/'RECORD'
+        try:
+            if metadata.name.endswith('.dist-info'):
+                with record.open(encoding='utf-8',newline='') as source:
+                    for row in csv.reader(source,strict=True):
+                        cancel()
+                        if len(row)!=3 or not row[0] or any(ord(ch)<32 for ch in row[0]):
+                            raise csv.Error('Invalid wheel RECORD row')
+                        candidate=Path(row[0])
+                        if candidate.is_absolute() or candidate.drive or not (site/candidate).resolve().is_relative_to(folder.resolve()):
+                            raise csv.Error('Wheel RECORD path escapes the environment')
+            entries=package.files or ()
+            if metadata.name.endswith('.dist-info') and not entries:
+                raise csv.Error('Empty wheel RECORD')
+        except InterruptedError:
+            raise
+        except (csv.Error,OSError,ValueError,RuntimeError) as exc:
+            if inventory:inventory.event('wheel_record_invalid',component=inventory.component,path=str(record),error_type=type(exc).__name__,error=str(exc))
+            return [record.relative_to(ROOT).as_posix()]
+        for f in entries:
             if not f.hash or f.hash.mode!='sha256' or str(f).endswith('.pyc'):continue
             cancel()
             path=Path(package.locate_file(f))
-            if not path.resolve().is_relative_to(site.resolve()):continue
+            if not path.resolve().is_relative_to(folder.resolve()):continue
             if not path.is_file() or base64.urlsafe_b64encode(bytes.fromhex(inventory.hash(path) if inventory else digest(path))).decode().rstrip('=')!=f.hash.value:
                 return [path.relative_to(ROOT).as_posix()]
     return []

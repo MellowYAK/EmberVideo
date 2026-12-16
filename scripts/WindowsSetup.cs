@@ -10,7 +10,8 @@ partial class Setup:Form {
  int page=0;string lang="en";string folder=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);string compute="cpu";bool manualCompute=false,detected=false,packageOnly=false; System.Collections.Generic.Dictionary<string,string> inventory=new System.Collections.Generic.Dictionary<string,string>();bool full=true,busy=false; System.Collections.Generic.HashSet<string> chosen=new System.Collections.Generic.HashSet<string>(new[]{"audio","dubbing","image","video","training"});int result=0;
  System.Collections.Generic.HashSet<string> models=new System.Collections.Generic.HashSet<string>(new[]{"chatterbox","espeech","qwen","cosyvoice","enhance","he-pronunciation","whisper","hebrew-turbo","hebrew-full","zimage","ltx"});
  System.Collections.Generic.HashSet<string> packs=new System.Collections.Generic.HashSet<string>(new[]{"music","sounds","voices-en","voices-he","voices-ru"});
- bool optionalGit=true;
+ bool optionalGit=true,verbosePip=false;
+ string resourceMode="standard",attemptLog="";
  int itemDone=0,itemTotal=0,itemFailed=0;
  string itemPhase="",downloadProgress="",categoryProgress="",transferProgress="",installProgress="",scanProgress="",failedComponents="";
  const int LastPage=8;
@@ -184,6 +185,7 @@ partial class Setup:Form {
    }
   }
   optionalGit=OptionsValue(json,"tools")!="required";
+  resourceMode=OptionsValue(json,"resource_mode")=="low"?"low":"standard";
  }
  void SavePage(){if(page==0&&path!=null)folder=path.Text.Trim();}
  string Models(){var list=new System.Collections.Generic.List<string>(models);list.Sort();return list.Count==0?"none":String.Join(",",list.ToArray());}
@@ -226,6 +228,19 @@ partial class Setup:Form {
    Row(1,"Microsoft Visual C++ Runtime",Dependency("vc")+" • "+L("required"),Found("vc").Length==0,false,delegate{});
    Row(2,"Git for Windows",Dependency("git")+(GitRequired()?" • "+L("required"):""),Found("git").Length==0&&(optionalGit||GitRequired()),Found("git").Length==0&&!GitRequired(),delegate(bool value){optionalGit=value;});
    Row(3,"FFmpeg / yt-dlp",L("bundled_tools"),true,false,delegate{});
+   var modeGroup=new Panel{Top=211,Width=510,Height=162};
+   var standard=new RadioButton{Top=2,Width=500,Text=L("resource_standard"),Checked=resourceMode=="standard"};
+   var low=new RadioButton{Top=72,Width=500,Text=L("resource_low"),Checked=resourceMode=="low"};
+   standard.CheckedChanged+=delegate{if(standard.Checked)resourceMode="standard";};
+   low.CheckedChanged+=delegate{if(low.Checked)resourceMode="low";};
+   modeGroup.Controls.AddRange(new Control[]{standard,
+    new Label{Left=22,Top=27,Width=474,Height=42,Text=L("resource_standard_body")},
+    low,new Label{Left=22,Top=97,Width=474,Height=42,Text=L("resource_low_body")},
+    new Label{Left=22,Top=140,Width=474,Height=22,Text=VirtualMachine()?L("resource_vm_recommendation"):""}});
+   content.Controls.Add(modeGroup);
+   var detail=new CheckBox{Top=379,Width=500,Text=L("resource_verbose_pip"),Checked=verbosePip};
+   detail.CheckedChanged+=delegate{verbosePip=detail.Checked;};
+   content.Controls.Add(detail);
   }
   if(page==3){
    string dir=CurrentDestination();content.Controls.Add(new Label{Top=0,Width=520,Height=25,Text=L("core")+" — "+Receipt(dir,"core",@".tools\setup\online-install.json")});
@@ -268,7 +283,7 @@ partial class Setup:Form {
   }
   if(page==LastPage){
    string target=CurrentDestination();if(Existing(target))Picture("screens/repair");
-   content.Controls.Add(new TextBox{ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,Width=510,Height=176,Text=target+"\r\n"+compute.ToUpperInvariant()+(packageOnly?" — "+L("vm_package_test"):"")+"\r\n"+L("components")+": "+Components()+"\r\n"+L("engines")+": "+Models()+"\r\n"+L("media_packs")+": "+Packs()+"\r\n"+L("driver_unchanged")});
+   content.Controls.Add(new TextBox{ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,Width=510,Height=176,Text=target+"\r\n"+compute.ToUpperInvariant()+(packageOnly?" — "+L("vm_package_test"):"")+"\r\n"+L("components")+": "+Components()+"\r\n"+L("engines")+": "+Models()+"\r\n"+L("media_packs")+": "+Packs()+"\r\n"+L(resourceMode=="low"?"resource_low":"resource_standard")+"\r\n"+L("driver_unchanged")});
    bool sidecar=File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"EmberVideo-PrivateBridge.json"));
    bool existingRelay=File.Exists(Path.Combine(target,".tools","services","host.json"));
    bool localConfig=File.Exists(Path.Combine(target,"EmberVideo-PrivateBridge.json"));
@@ -400,44 +415,33 @@ partial class Setup:Form {
    }
    if(result==0&&partial){elapsedLabel.Text+="\n"+itemDone+"/"+itemTotal+" · "+L("failed_items")+" "+itemFailed;} if(result==0){string desktop=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop),"Start Ember Video.lnk");string start=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Start Ember Video.lnk");body.Text+="\n"+L(File.Exists(desktop)?"desktop_ready":File.Exists(start)?"start_menu_ready":"shortcut_missing");} cancel.Visible=true;cancel.Enabled=true;cancel.Text=L("close");
    var logs=new Button{Left=30,Top=535,Width=210,Height=42,Text=L("open_log"),FlatStyle=FlatStyle.Flat};
-   logs.Click+=delegate{string log=Path.Combine(dir,".tools","setup","installer-live.log");if(File.Exists(log))Process.Start(new ProcessStartInfo("notepad.exe","\""+log+"\""){UseShellExecute=true});else MessageBox.Show(L("log_missing"));};
+   logs.Click+=delegate{string log=attemptLog;if(File.Exists(log))Process.Start(new ProcessStartInfo("notepad.exe","\""+log+"\""){UseShellExecute=true});else MessageBox.Show(L("log_missing"));};
    cancel.Parent.Controls.Add(logs);Picture("screens/"+(result==0?"ready":"repair"));
   }
  }
- void CollectDiagnostics(string logDir,Action<string> report){
-  var paths=new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
-  foreach(string name in new[]{"setup-stages.log","install-events.jsonl","hardware-inventory.json","compute-constraints.txt","compute.json","attempt-options.json","online-install.json","setup-finish.json","current-operation.json","component-inventory.json","installed-items.json","installed-packages.json"}){
-   string path=Path.Combine(logDir,name);if(File.Exists(path))paths.Add(path);
+ void WriteManifest(string runDir,string status,int code){
+  string path=Path.Combine(runDir,"manifest.json"),temp=path+".tmp";
+  string json="{\"attempt\":\""+Path.GetFileName(runDir)+"\",\"version\":\""+ReleaseVersion()
+    +"\",\"resource_mode\":\""+resourceMode+"\",\"status\":\""+status
+    +"\",\"exit_code\":"+(code<0?"null":code.ToString(System.Globalization.CultureInfo.InvariantCulture))
+    +",\"timestamp\":\""+DateTimeOffset.Now.ToString("o")+"\"}";
+  using(var stream=new FileStream(temp,FileMode.Create,FileAccess.Write,FileShare.None)){
+   byte[] bytes=System.Text.Encoding.UTF8.GetBytes(json);stream.Write(bytes,0,bytes.Length);stream.Flush(true);
   }
-  try{
-   foreach(string path in Directory.GetFiles(logDir,"*.log",SearchOption.TopDirectoryOnly))
-    if(!String.Equals(Path.GetFileName(path),"installer-live.log",StringComparison.OrdinalIgnoreCase))paths.Add(path);
-   foreach(string folder in Directory.GetDirectories(logDir,"dependency-backup-*",SearchOption.TopDirectoryOnly)){
-    if((File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)continue;
-    string journal=Path.Combine(folder,"journal.json");if(File.Exists(journal))paths.Add(journal);
-   }
-  }catch(Exception error){report("DIAGNOSTIC_COLLECTION_WARNING "+error.Message);}
-  string startup=StartupLog();if(File.Exists(startup))paths.Add(startup);
-  if(!String.IsNullOrEmpty(startup)){string launcher=Path.Combine(Path.GetDirectoryName(startup),"setup-launcher.log");if(File.Exists(launcher))paths.Add(launcher);}
-  report("DIAGNOSTIC_COLLECTION_START files="+paths.Count);
-  foreach(string path in paths){
-   try{
-    if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0){report("DIAGNOSTIC_SKIPPED_LINK "+path);continue;}
-    report("DIAGNOSTIC_SOURCE "+path);
-    using(var input=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite))
-    using(var reader=new StreamReader(input,System.Text.Encoding.UTF8,true)){
-     string line;while((line=reader.ReadLine())!=null)report("[diagnostic:"+Path.GetFileName(path)+"] "+line);
-    }
-   }catch(Exception error){report("DIAGNOSTIC_READ_FAILED "+path+" "+error.Message);}
-  }
-  report("DIAGNOSTIC_COLLECTION_END");
+  if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
  }
  int ExtractAndInstall(string dir){
   if(!LocalDestination(dir))throw new IOException(L("local_destination_required"));
   Directory.CreateDirectory(dir);
   string logDir=Path.Combine(dir,".tools","setup");Directory.CreateDirectory(logDir);
-  string logPath=Path.Combine(logDir,"installer-live.log");
-  using(var file=new FileStream(logPath,FileMode.Append,FileAccess.Write,FileShare.ReadWrite))
+  using(var installLock=new FileStream(Path.Combine(logDir,"install.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
+  string runDir=Path.Combine(logDir,"runs",DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss",System.Globalization.CultureInfo.InvariantCulture)+"_"+Guid.NewGuid().ToString("N").Substring(0,8));
+  Directory.CreateDirectory(runDir);
+  attemptLog=Path.Combine(runDir,"summary.log");
+  WriteManifest(runDir,"running",-1);
+  using(File.Create(Path.Combine(runDir,"pip-detail.log"))){}
+  int exitCode=-1;
+  using(var file=new FileStream(attemptLog,FileMode.CreateNew,FileAccess.Write,FileShare.ReadWrite))
   using(var log=new StreamWriter(file,new System.Text.UTF8Encoding(false))){
    log.AutoFlush=true;object gate=new object();var flushClock=Stopwatch.StartNew();
    var secrets=new System.Collections.Generic.List<string>();
@@ -446,13 +450,14 @@ partial class Setup:Form {
     if(value.Length>=8&&System.Text.RegularExpressions.Regex.IsMatch(Convert.ToString(pair.Key),"(?i)token|password|secret|api_key|credential"))secrets.Add(value);
    }
    Action<string> report=delegate(string line){if(line==null)return;
+    if(System.Text.RegularExpressions.Regex.IsMatch(line,@"(?i)\b(?:Skipping|Found) link:"))return;
     foreach(string secret in secrets)line=line.Replace(secret,"[redacted]");
     line=System.Text.RegularExpressions.Regex.Replace(line,@"(?i)(?:--)?(?:api[-_]key|password|access_token|token|secret)[""']?\s*(?:[=:]|\s)\s*[""']?[^""',}\s]+","[redacted]");
     line=System.Text.RegularExpressions.Regex.Replace(line,@"(?i)(https?://)[^/\s@]+@","$1[redacted]@");
     line=System.Text.RegularExpressions.Regex.Replace(line,@"(?i)(https?://[^?\s]+)\?\S+","$1?[redacted]");
     line=System.Text.RegularExpressions.Regex.Replace(line,@"(?i)(authorization\s*[:=]\s*(bearer|basic)?\s*|(token|password|secret|api_key)\s*[:=]\s*)\S+|(gh[pousr]_|github_pat_|hf_)[A-Za-z0-9_]+","[redacted]");
-    lock(gate){log.WriteLine(DateTime.Now.ToString("o")+" "+line);log.Flush();if(flushClock.Elapsed.TotalSeconds>=5||line.StartsWith("EMBER_STAGE:")||line.StartsWith("EMBER_DIAG:")||line.StartsWith("INSTALL_ATTEMPT_")||line.StartsWith("===")){file.Flush(true);flushClock.Restart();}}if(!line.StartsWith("[diagnostic:"))AddLog(line);};
-   report("ATTEMPT_ID "+Guid.NewGuid().ToString("N"));
+    lock(gate){log.WriteLine(DateTime.Now.ToString("o")+" "+line);log.Flush();if(flushClock.Elapsed.TotalSeconds>=5||line.StartsWith("EMBER_STAGE:")||line.StartsWith("EMBER_DIAG:")||line.StartsWith("INSTALL_ATTEMPT_")||line.StartsWith("===")){file.Flush(true);flushClock.Restart();}}AddLog(line);};
+   report("ATTEMPT_ID "+Path.GetFileName(runDir)+" resource_mode="+resourceMode);
    report("INSTALL_ATTEMPT_START version="+ReleaseVersion()+" previous_version="+(File.Exists(Path.Combine(dir,"VERSION"))?File.ReadAllText(Path.Combine(dir,"VERSION")).Trim():"none")+" profile="+compute+" components="+Components()+" destination="+dir+" trigger=owner_confirmed");
    report("INSTALL_SELECTION origin=user_wizard compute="+compute+" components="+Components()+" models="+Models()+" packs="+Packs()+" tools="+(optionalGit?"all":"required")+" package_only="+packageOnly);
    report("INSTALL_HISTORY selection_receipt="+File.Exists(Path.Combine(dir,".tools","setup","attempt-options.json"))+" action=explicit_user_selection_preferred");
@@ -480,8 +485,11 @@ partial class Setup:Form {
    bool updating=Existing(dir);
    extractionStarted=updating; if(updating)Directory.CreateDirectory(backup);
    report("EMBER_STAGE:stage_extract");
+   long stagingBytes=64L*1024*1024;
    using(Stream input=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberPayload"))
    using(var zip=new ZipArchive(input,ZipArchiveMode.Read)){
+    foreach(var entry in zip.Entries)stagingBytes+=2*entry.Length;
+    if(new DriveInfo(Path.GetPathRoot(dir)).AvailableFreeSpace<stagingBytes)throw new IOException("Insufficient free space for installer extraction and rollback");
     int done=0,total=Math.Max(1,zip.Entries.Count);var extractionClock=Stopwatch.StartNew();
     foreach(var entry in zip.Entries){
      if(stopRequested)throw new OperationCanceledException("Stop requested during extraction");
@@ -494,7 +502,7 @@ partial class Setup:Form {
        throw new InvalidDataException("Release entry resolves into an existing junction");
       pathAncestor=Path.GetDirectoryName(pathAncestor);
      }
-     if(String.IsNullOrEmpty(entry.Name)){Directory.CreateDirectory(p);report("DIRECTORY_READY path="+entry.FullName);}
+     if(String.IsNullOrEmpty(entry.Name)){Directory.CreateDirectory(p);}
      else{
       string relative=entry.FullName.Replace('\\','/');
       if(relative.StartsWith(".tools/",StringComparison.OrdinalIgnoreCase)||relative.StartsWith(".venv/",StringComparison.OrdinalIgnoreCase)||relative==".env"||relative.StartsWith("data/",StringComparison.OrdinalIgnoreCase)||relative.StartsWith("projects/",StringComparison.OrdinalIgnoreCase)||relative.StartsWith("media/",StringComparison.OrdinalIgnoreCase)||(!packs.Contains("sounds")&&relative.StartsWith("assets/audio/",StringComparison.OrdinalIgnoreCase))){report("FILE_DECISION action=preserve reason=private_data_or_unselected_pack path="+relative);done++;continue;}
@@ -513,7 +521,6 @@ partial class Setup:Form {
        }
       }
       if(same){
-       report("FILE_DECISION action=reuse reason=sha256_identical path="+relative);
        done++;System.Threading.Interlocked.Exchange(ref lastActivity,DateTime.UtcNow.Ticks);
        int reused=done;
        if(done%20==0||done==total)OnUI(delegate{progress.Value=reused*100/total;stageLabel.Text=L("stage_extract")+" — "+reused+"/"+total;itemPhase="extract";itemDone=reused;itemTotal=total;itemFailed=0;});
@@ -548,16 +555,19 @@ partial class Setup:Form {
    report("EMBER_STAGE:stage_prepare");
    string args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+Path.Combine(dir,"Setup.ps1")+"\" -Resume";
    report("INSTALL_OPTIONS_SOURCE user_wizard_previous_receipt_ignored=true");args+=" -Components "+Components()+" -Compute "+compute+" -Language "+lang+" -Models "+Models()+" -Packs "+Packs()+" -Tools "+(optionalGit?"all":"required");
+   args+=" -ResourceMode "+resourceMode;
+   if(verbosePip)args+=" -VerbosePip";
    if(packageOnly&&VirtualMachine())args+=" -PackageOnly";
    string bridgeConfig=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"EmberVideo-PrivateBridge.json");
    if(File.Exists(bridgeConfig))args+=" -BridgeConfig \""+bridgeConfig+"\"";
    var info=new ProcessStartInfo("powershell.exe",args){WorkingDirectory=dir,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=System.Text.Encoding.UTF8,StandardErrorEncoding=System.Text.Encoding.UTF8};
+   info.EnvironmentVariables["EMBER_SETUP_RUN_DIR"]=runDir;
    info.EnvironmentVariables["PYTHONUTF8"]="1";info.EnvironmentVariables["PYTHONUNBUFFERED"]="1";
    using(var p=new Process{StartInfo=info}){
     p.OutputDataReceived+=delegate(object sender,DataReceivedEventArgs e){report(e.Data);};
     p.ErrorDataReceived+=delegate(object sender,DataReceivedEventArgs e){report(e.Data);};
     if(!p.Start())throw new InvalidOperationException("Could not start installer");
-    p.BeginOutputReadLine();p.BeginErrorReadLine();p.WaitForExit();int code=p.ExitCode;
+    p.BeginOutputReadLine();p.BeginErrorReadLine();p.WaitForExit();int code=p.ExitCode;exitCode=code;
     string finish=Path.Combine(logDir,"setup-finish.json");
     string outcome=code==0?"success":"failure";
     if(code==0&&File.Exists(finish)&&File.ReadAllText(finish).Contains("installed_with_warnings"))outcome="installed_with_warnings";
@@ -582,9 +592,12 @@ partial class Setup:Form {
      if(File.Exists(trayBackup))try{File.Copy(trayBackup,Path.Combine(dir,"EmberTray.exe"),true);}catch(Exception restore){report("ROLLBACK_WARNING tray "+restore.GetType().Name);}
      report("ROLLBACK_END backup="+backup);
     }
-    if(committed)report("EMBER_STAGE:stage_collect_logs");
-    CollectDiagnostics(logDir,report);
+    try{WriteManifest(runDir,committed?"completed":stopRequested?"interrupted":"failed",exitCode);}
+    catch(Exception error){report("MANIFEST_WRITE_FAILED "+error.Message);}
+    report("ATTEMPT_DIAGNOSTICS "+runDir);
+    file.Flush(true);
    }
+  }
   }
  }
 }

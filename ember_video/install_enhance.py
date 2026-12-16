@@ -26,7 +26,7 @@ def main():
     p.write_text(s,encoding='utf-8')
     (target/'Lib/site-packages/shared_audio.pth').write_text('\n'.join(map(str,[HOME/'espeech-venv/Lib/site-packages',HOME/'venv/Lib/site-packages',runtime]))+'\n',encoding='utf-8')
     subprocess.run([str(target/'Scripts/python.exe'),str(ROOT/'scripts/setup_pip_progress.py'),'install','omegaconf==2.3.0','resampy==0.4.3','tabulate==0.9.0'],check=True)
-    code="from huggingface_hub import snapshot_download; snapshot_download('ResembleAI/resemble-enhance',revision="+repr(MODEL)+",local_dir="+repr(str(HOME/'models/resemble-enhance'))+",allow_patterns=['enhancer_stage2/*','README.md'])"
+    code="import os; from huggingface_hub import snapshot_download; snapshot_download('ResembleAI/resemble-enhance',revision="+repr(MODEL)+",local_dir="+repr(str(HOME/'models/resemble-enhance'))+",allow_patterns=['enhancer_stage2/*','README.md'],max_workers=1 if os.environ.get('EMBER_SETUP_LOW_RESOURCE') else 8)"
     subprocess.run([str(HOME/'venv/Scripts/python.exe'),'-c',code],check=True)
     hp=HOME/'models/resemble-enhance/enhancer_stage2/hparams.yaml'
     original=hp.with_suffix('.upstream.yaml')

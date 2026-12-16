@@ -4,6 +4,7 @@ Older pip variants still retain normal console output if a hook is unavailable.
 """
 import functools
 import os
+import shutil
 import tempfile
 from pathlib import Path
 import sys
@@ -91,12 +92,12 @@ if __name__=='__main__':
         # nested build names; legacy setup.py then exceeds MAX_PATH (206).
         # Use a unique short child on a writable local volume, not registry edits.
         candidates=[Path(__file__).resolve().anchor,os.environ.get('LOCALAPPDATA',''),os.environ.get('TEMP','')]
-        for candidate in candidates:
+        for candidate in dict.fromkeys(candidates):
             if not candidate:continue
             base=Path(candidate)/'EmberTmp'
             try:
                 base.mkdir(parents=True,exist_ok=True)
-                if base.is_symlink() or base.is_junction():continue
+                if base.is_symlink() or base.is_junction() or shutil.disk_usage(base).free<2*1024**3:continue
                 temporary=tempfile.TemporaryDirectory(prefix='p',dir=base)
                 break
             except OSError:continue

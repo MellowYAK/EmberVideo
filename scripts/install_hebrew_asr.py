@@ -25,7 +25,7 @@ def main():
             files[name]=prior
             print('Reusing verified '+name,flush=True)
             continue
-        snapshot_download(repo,revision=revision,local_dir=str(folder),allow_patterns=[name],force_download=bool(prior))
+        snapshot_download(repo,revision=revision,local_dir=str(folder),allow_patterns=[name],force_download=bool(prior),max_workers=1)
         files[name]=inspect(path)
         if not files[name]['bytes'] or (prior and prior!=files[name]):raise ValueError('Model integrity mismatch: '+name)
         print('Provisioned '+name+' '+json.dumps(files[name]),flush=True)
