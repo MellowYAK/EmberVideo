@@ -397,6 +397,21 @@ partial class Setup:Form {
      else{
       string relative=entry.FullName.Replace('\\','/');
       if(relative.StartsWith(".tools/",StringComparison.OrdinalIgnoreCase)||relative.StartsWith(".venv/",StringComparison.OrdinalIgnoreCase)||relative==".env"||relative.StartsWith("data/",StringComparison.OrdinalIgnoreCase)||relative.StartsWith("projects/",StringComparison.OrdinalIgnoreCase)||relative.StartsWith("media/",StringComparison.OrdinalIgnoreCase)||(!packs.Contains("sounds")&&relative.StartsWith("assets/audio/",StringComparison.OrdinalIgnoreCase))){done++;continue;}
+      // Files that are byte-identical to the embedded release are not rewritten.
+      // Leave user data and junction targets untouched (guarded above).
+      bool same=false;
+      if(updating&&File.Exists(p)){
+       using(var embedded=entry.Open())using(var current=File.OpenRead(p)){
+        if(current.Length==entry.Length){
+         using(var sha=System.Security.Cryptography.SHA256.Create()){
+          var incoming=sha.ComputeHash(embedded);
+          var existing=sha.ComputeHash(current);
+          same=System.Linq.Enumerable.SequenceEqual(incoming,existing);
+         }
+        }
+       }
+      }
+      if(same){done++;continue;}
       Directory.CreateDirectory(Path.GetDirectoryName(p));
       string temporary=p+".ember-update";
       if(updating&&File.Exists(p)){
