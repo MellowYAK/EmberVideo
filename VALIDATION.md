@@ -28,3 +28,7 @@ Three resolver tests passed. Synthetic Windows DPAPI roundtrip passed using buil
 Owner requested no tests, no dry run, no GitHub Actions, and no application startup. Windows packaging compilation is permitted. Runtime functionality and GPU/VM interaction are unverified until owner acceptance.
 
 RC23: SoundFile provisioning and interpreter isolation corrected; runtime tests not executed per owner instruction.
+
+
+## RC24 release finalization — 2026-12-16
+Development VERSION: 0.3.440-rc24. Reference replacement safety fix committed in be53bb5. RC22 unidentified optional failures are tracked separately and do not gate this release. Build, publication and deployment remain pending until actual evidence is recorded. No optional tests or application launch.
