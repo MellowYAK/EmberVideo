@@ -5582,8 +5582,7 @@
   "setup.failed": "Установка или проверка не завершена. Исправьте ошибку выше и повторите запуск; существующие данные сохранены.",
   "guide.release_0438.added": "Установщики сервера для Windows и Linux.",
   "guide.release_0438.changed": "Запуск служб учитывает платформу и настройку SSH-моста.",
-  "guide.release_0438.compatibility": "Модели устанавливаются отдельно; полный запуск в Linux пока не проверен."
-,
+  "guide.release_0438.compatibility": "Модели устанавливаются отдельно; полный запуск в Linux пока не проверен.",
   "server.video.hub_action_approve_connection": "Подтвердите запрос",
   "server.video.hub_action_authorize": "Авторизуйтесь через OAuth",
   "server.video.hub_action_check_network": "Проверьте сеть",
@@ -5642,7 +5641,7 @@
   "server.video.hub_update_confirm": "Открыть отдельный установщик? Службы Ember будут остановлены перед обновлением.",
   "server.video.hub_update_install": "Установить обновление",
   "server.video.hub_update_installed": "Установленная версия",
-  "server.video.hub_update_note": "Обновления загружаются из доверенной локальной папки владельца. Проверка запускается вручную.",
+  "server.video.hub_update_note": "Проверка обновлений GitHub выполняется автоматически не чаще раза в шесть часов при использовании панели. Загрузка и установка требуют подтверждения владельца. Проекты, модели и настройки сохраняются.",
   "server.video.hub_update_stage": "Подготовить обновление",
   "server.video.hub_update_state_available": "Доступно обновление",
   "server.video.hub_update_state_busy": "Выполняется",
@@ -5656,8 +5655,6 @@
   "server.video.hub_update_state_staged": "Обновление проверено",
   "server.video.hub_update_unknown": "Неизвестно",
   "server.video.hub_updates_title": "Обновления Ember Video",
-  "server.video.hub_working": "Выполняется…"
-,
   "server.video.hub_reason_authenticated_tools_list": "Авторизованные MCP initialize и tools/list завершены",
   "server.video.hub_reason_denied": "Доступ отклонён",
   "server.video.hub_reason_expired_or_denied": "Доступ отклонён или истёк",
@@ -5670,5 +5667,5 @@
   "server.video.hub_reason_mcp_tools_error": "Не удалось получить инструменты",
   "server.video.hub_reason_mcp_tools_http": "HTTP ошибка списка инструментов",
   "server.video.hub_reason_mcp_tools_invalid": "Неверный список инструментов",
-  "server.video.hub_update_state_auth_required": "Для приватного репозитория требуется вход в GitHub"
+  "server.video.hub_update_state_auth_required": "Требуется авторизация GitHub с доступом к приватному репозиторию"
 }
