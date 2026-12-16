@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 import httpx
@@ -24,6 +25,8 @@ _LOCK = threading.Lock()
 _CACHE = {"status": "not_checked", "available": False, "version": None,
           "error": "", "source": "github_releases"}
 _MAX_SIZE = 4 * 1024 * 1024 * 1024
+_CHECK_INTERVAL = 6 * 60 * 60
+_LAST_CHECK = 0.0
 _VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)-rc(\d+)$")
 _ASSET = re.compile(r"EmberVideo-Setup-\d+\.\d+\.\d+-rc\d+\.exe")
 
@@ -47,6 +50,13 @@ def local_status():
 
 
 def update_status():
+    """Check on first dashboard access and at most every six hours.
+
+    This never stages or executes an installer. The owner confirms installation.
+    """
+    global _LAST_CHECK
+    if time.monotonic() - _LAST_CHECK >= _CHECK_INTERVAL:
+        check_updates()
     return _current()
 
 
@@ -170,9 +180,11 @@ def _validate_manifest(manifest):
 
 
 def check_updates():
+    global _LAST_CHECK
     if not _LOCK.acquire(blocking=False):
         return dict(_current(), status="busy")
     try:
+        _LAST_CHECK = time.monotonic()
         local = _local_directory()
         if local is not None:
             manifest = json.loads((local / "release-manifest.json").read_text(encoding="utf-8-sig"))
