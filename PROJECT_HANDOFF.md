@@ -5,7 +5,7 @@ Checkpoint: 2026-12-16. Start here in every new conversation.
 Standalone local audio/video production studio with browser UI, HTTP API and authenticated MCP gateway. Narration, voice profiles/training, dubbing/transcription, scenes/captions, media rendering, image/video engines and publishing integrations. Ember Table is separate; optional integration is HTTP only.
 - Repository: https://github.com/MellowYAK/EmberVideo ; active development branch: rc12-copper (not default main).
 - Release checkout: D:/EmberVideo-Release-0.3.440-rc18/FILES/release-git. Maintained runtime checkout per architecture: E:/EmberVideo/app; voice/data junction targets E:/EmberVideo/voice and E:/EmberVideo/data. Fresh installations use .venv and .tools. Latest owner installation log used E:/en/EmberVideo-0.3.440-rc19; do not assume that folder name equals installed version.
-- Development VERSION and published release: 0.3.440-rc23, source commit 3fbd884db44fcf01554dca402d839388cc125a2d. Release: https://github.com/MellowYAK/EmberVideo/releases/tag/v0.3.440-rc23 .
+- Development VERSION: 0.3.440-rc24; published release: 0.3.440-rc23, source commit 3fbd884db44fcf01554dca402d839388cc125a2d. Release: https://github.com/MellowYAK/EmberVideo/releases/tag/v0.3.440-rc23 .
 - Installer delivered to D:/SHARE/EmberVideo-RC23-FINAL/EmberVideo-Setup-0.3.440-rc23.exe. Build output D:/EmberVideo-Release-0.3.440-rc23/FILES. RC23 not executed; actual installed version remains unconfirmed. Last observed installation attempt RC22 reported exit 0 with optional failures.
 - Installer SHA256: 5a9113c87511f966f37aab5bb626786672e6d6ed5b7f6ca231935a0831e49b0b.
 
@@ -36,4 +36,8 @@ Recover the latest RC22 installation failure evidence (owner log; not committed)
 
 
 ## RC24 development checkpoint — 2026-12-16
-RC24 source checkpoint: be53bb5d9da58575a707b0430c7e5142f321ccc6. Public reference repair now stages and hash-verifies replacement before atomically replacing the existing file, preserving a full-hash backup. Independently verified by source inspection, not attributed to RC22 failures. RC22 log search timed out; older RC19 logs are not equivalent. No runtime tests or launch. Next: recover exact RC22 log, inspect remaining failures, finalize RC24 version/build/delivery; RC23 remains published version.
+RC24 source checkpoint: be53bb5d9da58575a707b0430c7e5142f321ccc6. Public reference repair now stages and hash-verifies replacement before atomically replacing the existing file, preserving a full-hash backup. Independently verified by source inspection, not attributed to RC22 failures. RC22 log search timed out; older RC19 logs are not equivalent. No runtime tests or launch. Next: build, publish and deploy RC24; RC22 evidence recovery is separate.
+
+
+## RC24 release finalization — 2026-12-16
+Development VERSION: 0.3.440-rc24. Reference replacement safety fix committed in be53bb5. RC22 unidentified optional failures are tracked separately and do not gate this release. Build, publication and deployment remain pending until actual evidence is recorded. No optional tests or application launch.
