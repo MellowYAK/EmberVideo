@@ -2,14 +2,14 @@ open	Open dashboard	Открыть панель
 exit	Stop all and exit	Остановить всё и выйти
 confirm_exit	Stop all Ember services and exit? Active jobs may be interrupted.	Остановить все службы Ember и выйти? Активные задачи могут быть прерваны.
 panel_error	Ember dashboard did not start in this session.	Панель Ember не запустилась в этой сессии.
-welcome	From idea to YouTube	От идеи до YouTube
-welcome_body	Plan scripts with AI agents, narrate, edit and publish. The application is included; selected dependencies need an internet connection.	ИИ-агенты помогают написать сценарий, озвучить, смонтировать и опубликовать ролик. Программа включена в установщик; для выбранных зависимостей нужен интернет.
+welcome	From idea to finished video	От идеи до готового видео
+welcome_body	Plan with AI, generate narration, edit scenes, add subtitles and export. Choose your language and destination. The application is included; internet is needed for dependencies.	Планируйте с ИИ, создавайте озвучку, монтируйте сцены, добавляйте субтитры и экспортируйте видео. Выберите язык и папку. Для загрузки зависимостей нужен интернет.
 hardware	Choose your hardware	Выберите оборудование
-hardware_body	NVIDIA: CUDA engines. AMD, Intel and Generic: Vulkan image generation where supported, CPU voice fallback. CPU: no GPU required. Video animation and training may be unavailable without CUDA. Drivers are not installed automatically.	NVIDIA: движки CUDA. AMD, Intel и Generic: изображения через Vulkan при наличии поддержки, голос через CPU. CPU: видеокарта не нужна. Анимация и обучение могут быть недоступны без CUDA. Драйверы автоматически не устанавливаются.
+hardware_body	NVIDIA uses CUDA; AMD, Intel and Generic use Vulkan for supported image tasks with CPU voice fallback. CPU needs no GPU. Video animation and training require CUDA. Existing drivers stay unchanged.	NVIDIA использует CUDA; AMD, Intel и универсальный режим — Vulkan для совместимых задач с изображениями, голос через CPU. Для анимации и обучения нужен CUDA. Драйверы не меняются.
 components	Choose what to install	Выберите компоненты
-components_body	The core is included. Select local tools below. Shared audio dependencies are counted once.	Базовая студия включена. Выберите локальные инструменты. Общие зависимости учитываются один раз.
+components_body	Choose the same installation modules as before. The core is always included. Each row shows what can be reused or repaired. Hover or focus a module to learn more.	Выберите привычные модули установки. Ядро включено всегда. Под каждым модулем показано, что можно использовать или восстановить. Наведите курсор для описания.
 finish	Ready to install	Всё готово к установке
-finish_body	The wizard installs into your selected folder. Existing Ember installations can be repaired in place; runtime data is preserved. Start Ember Video will appear on the desktop and Start menu. No app launch occurs after installation.	Мастер установит программу в выбранную папку. Существующие установки Ember можно восстановить без удаления данных. Ярлык Start Ember Video появится на рабочем столе и в меню Пуск. Программа не запустится автоматически.
+finish_body	Check the destination, hardware and selected modules. Repair keeps compatible dependencies and your existing data. Start Ember Video will appear on the desktop and Start menu.	Проверьте папку, оборудование и модули. Восстановление сохраняет данные и совместимые зависимости. Ярлык Start Ember Video появится на рабочем столе и в меню Пуск.
 back	Back	Назад
 next	Next	Далее
 install	Install	Установить
@@ -28,7 +28,7 @@ amd	AMD Radeon / Vulkan	AMD Radeon / Vulkan
 intel	Intel / Vulkan	Intel / Vulkan
 nvidia	NVIDIA / CUDA	NVIDIA / CUDA
 installing_title	Installing Ember Video	Установка Ember Video
-installing_body	Installation is running. Some packages take time to download. Watch the current step and live activity below.	Установка выполняется. Загрузка некоторых пакетов занимает время. Текущий этап и журнал показаны ниже.
+installing_body	Watch the current step, download activity and time estimates. The artwork previews Ember Video capabilities while setup runs.	Следите за текущим этапом, загрузками и оценками времени. Иллюстрации показывают возможности Ember Video во время установки.
 elapsed	Elapsed:	Прошло:
 working	Installation in progress	Установка выполняется
 stage_extract	Extracting application files	Распаковка файлов программы
@@ -67,27 +67,32 @@ confirm_stop_install	Stop installation? Completed files and logs will be kept. A
 stopping_install	Stop requested. Waiting for the current operation to reach a safe stopping point. Logs are preserved.	Запрошена остановка. Ожидание безопасной точки остановки. Журналы сохраняются.
 stopped_title	Installation stopped	Установка остановлена
 stopped_body	Completed files and diagnostic logs have been preserved. Installation is incomplete.	Готовые файлы и журналы диагностики сохранены. Установка не завершена.
+
 repair_needed	Missing or partial — repair	Отсутствует или частично — восстановить
 previous_complete	Previously completed — reuse compatible files	Ранее завершено — использовать совместимые файлы
 unsupported_component	Unavailable for selected hardware	Недоступно для выбранного оборудования
 confirm_repair	Update or repair this existing Ember installation? Data and compatible dependencies will be kept.	Обновить или восстановить существующую установку Ember? Данные и совместимые зависимости сохранятся.
-component_audio	Voice engines and models	Голосовые движки и модели
-component_dubbing	Dubbing and speech recognition	Дубляж и распознавание речи
+component_audio	Voice engines and models (narration)	Голосовые движки и модели (озвучка)
+component_dubbing	Dubbing and speech recognition (ASR)	Дубляж и распознавание речи (ASR)
 component_image	Local image generation	Локальная генерация изображений
-component_video	Local video animation	Локальная анимация видео
-component_training	Voice training	Обучение голоса
+component_video	Local image-to-video animation	Локальная анимация изображений
+component_training	Voice training (compatible GPU)	Обучение голоса (совместимая видеокарта)
+
 stage_bridge	Configuring private secure bridge	Настройка частного защищённого моста
+
 service_stop_error	Could not stop an existing Ember service. See tray-lifecycle.log; no unrelated processes were stopped.	Не удалось остановить существующую службу Ember. См. tray-lifecycle.log; посторонние процессы не остановлены.
 stage_voice_espeech	Installing ESpeech	Установка ESpeech
 stage_voice_qwen	Installing Qwen voice	Установка Qwen
 stage_voice_cosyvoice	Installing CosyVoice	Установка CosyVoice
 stage_voice_enhance	Installing voice enhancement	Установка улучшения голоса
+
 component_bridge	Secure bridge	Защищённый мост
 bridge_existing	Existing local configuration	Существующая локальная конфигурация
 bridge_available	Private configuration available	Частная конфигурация доступна
 bridge_missing	Not configured — local MCP remains available	Не настроен — локальный MCP доступен
 partial_title	Repair required	Установлено с неполными компонентами
 partial_body	Core installation finished, but some components or final setup actions need attention. Open the log, then repair this same installation without deleting data.	Ядро установлено, но некоторые компоненты или завершающие действия требуют внимания. Откройте журнал и восстановите эту же установку без удаления данных.
+
 local_destination_required	Choose a folder on a local fixed disk (for example C:\EmberVideo). The installer may be run from a network share, but the application cannot be installed there.	Выберите папку на локальном диске (например C:\EmberVideo). Установщик можно запустить из сетевой папки, но приложение устанавливается только на локальный диск.
 eta_unknown	Total ETA: not yet known	До завершения: пока неизвестно
 eta_previous	Approx. total remaining (previous run):	Примерно осталось (предыдущий запуск):
@@ -96,41 +101,11 @@ current_operation	Current operation:	Текущая операция:
 quiet_short	No recent output; process may still be working.	Нет нового вывода; процесс может продолжаться.
 failure_stage	Last stage:	Последний этап:
 see_diagnostic_log	See installation log for exact error and repair details.	См. журнал для точной ошибки и восстановления.
-engines	Voice engines	Голосовые движки
-engines_body	Enable voice on the previous page to choose engines. CosyVoice and Enhance require eSpeech.	Включите голос на предыдущем шаге. Для CosyVoice и Enhance нужен eSpeech.
-chatterbox	Chatterbox · narration	Chatterbox · озвучка
-espeech	eSpeech · speech synthesis	eSpeech · синтез речи
-qwen	Qwen · multilingual speech	Qwen · многоязычная речь
-cosyvoice	CosyVoice · expressive speech	CosyVoice · выразительная речь
-enhance	Enhance · audio cleanup	Enhance · очистка записи
-languages	Language tools	Языковые инструменты
-languages_body	Add pronunciation or recognition models. Private voices stay outside the installer.	Добавьте модели произношения и распознавания. Личные голоса в установщик не входят.
-he	Hebrew · vowel marks and pronunciation	Иврит · огласовки и произношение
-asr	Whisper Small · multilingual recognition	Whisper Small · распознавание речи
-music	Soundtrack	Музыка
-music_body	Create two original 16-second WAV loops in Copper Media for import into your projects.	Создать две оригинальные петли WAV по 16 секунд в папке Copper Media для импорта в проекты.
-music_option	Orbit and Embers · ambient loops	Orbit и Embers · фоновые петли
-dubbing	Dubbing	Дубляж
-dubbing_body	Dubbing includes speech recognition. For Whisper alone, enable voice in Components.	Дубляж включает распознавание речи. Для Whisper без дубляжа включите голос в компонентах.
-subtitles	Subtitles	Субтитры
-subtitles_body	The editor includes captions. Add editable opening cues in English and Russian to Copper Media.	Редактор поддерживает субтитры. Добавьте шаблоны на английском и русском в Copper Media.
-captions	SRT starter templates	Шаблоны SRT
-images	Image generation	Генерация изображений
-images_body	Local artwork uses CUDA or Vulkan. CPU users can import images or use connected providers.	Для локальной генерации нужен CUDA или Vulkan. На CPU доступен импорт и внешние сервисы.
-video	Video animation	Анимация видео
-video_body	Local animation requires NVIDIA CUDA. You can still edit and import video on other profiles.	Для локальной анимации нужен NVIDIA CUDA. Импорт и монтаж доступны в других профилях.
-storage	Review your setup	Проверка установки
-storage_body	Confirm destination and space. Setup preserves existing models and does not launch the studio.	Проверьте папку и место на диске. Модели сохраняются. Автозапуска студии не будет.
-estimate	Estimated space	Оценка места
-available	Free	Свободно
-reserve	Planning estimates only. Cache, temporary files and model revisions can change actual usage.	Размеры ориентировочные. Кэш, временные файлы и версии моделей влияют на расход места.
-low	Less than 512 MiB free. Choose another drive.	Свободно меньше 512 МиБ. Выберите другой диск.
-proceed	Free space is below the estimate. Continue?	Свободного места меньше оценки. Продолжить?
-mismatch	Selected profile differs from detected hardware. Acceleration may fail. Recommended profile —	Профиль отличается от обнаруженного. Ускорение может не работать. Рекомендуется
-repair	Repair installation	Восстановление
-export	Export ZIP	Экспорт ZIP
-stage_media	Preparing media	Подготовка медиа
-git_access	Git could not retrieve the release. Check your network and repository access.	Git не смог получить релиз. Проверьте сеть и права доступа.
+explain_audio	Local narration using compatible voice engines and models. The installer reuses existing compatible packages; audio models may take time and storage.	Локальная озвучка совместимыми движками и моделями. Установщик использует подходящие пакеты повторно; моделям может потребоваться время и место.
+explain_dubbing	Recognize speech, prepare timed transcripts and use compatible local dubbing tools. Existing compatible dependencies are reused.	Распознавайте речь, создавайте синхронизированные расшифровки и используйте локальный дубляж. Совместимые зависимости используются повторно.
+explain_image	Create images on a compatible GPU. CPU-only setup does not include this module. Vulkan support depends on your device and existing driver.	Создавайте изображения на совместимой видеокарте. В режиме CPU этот модуль недоступен. Vulkan зависит от устройства и установленного драйвера.
+explain_video	Animate an image into a short video using the supported NVIDIA CUDA engine. Model downloads may require significant disk space.	Анимируйте изображения в короткие видеоролики с помощью движка NVIDIA CUDA. Для моделей может потребоваться много места.
+explain_training	Install voice training tools for compatible NVIDIA CUDA hardware. Training data and personal voices are not supplied.	Установите инструменты обучения голоса для совместимого оборудования NVIDIA CUDA. Личные голоса и обучающие записи не входят в комплект.
 startup_failed	The Ember Video installer could not open.	Не удалось открыть установщик Ember Video.
 startup_log	Startup log:	Журнал запуска:
 startup_log_unavailable	Could not create a log file.	Не удалось создать файл журнала.

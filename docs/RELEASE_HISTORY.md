@@ -2,6 +2,10 @@
 
 These dated entries can contain obsolete paths and pre-separation behavior. Use [current architecture](ARCHITECTURE.md) and the [root README](../README.md) for operating instructions.
 
+## Release 0.3.440-rc14 — 2026-12-16
+
+- Restored RC11 installer flow and dependency backend. Kept Copper artwork, four-step wizard, bilingual explanations, slideshow and early startup diagnostics. Windows acceptance pending.
+
 ## Release 0.3.440-rc13 — 2026-12-16
 
 - Windows-native Copper installer build, early startup log and visible startup exception handling; artwork failure no longer blocks opening the wizard. Old Mono online build superseded. Runtime acceptance pending.

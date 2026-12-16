@@ -1,3 +1,7 @@
+## 0.3.440-rc14 - 2026-12-16
+
+RC11 setup stages, hardware selection, optional component choices, dependency reuse and repair restored. Visual presentation and bilingual descriptions updated using Copper assets; RC13 startup diagnostics retained. No full Windows installation or GPU tests performed; owner acceptance pending.
+
 ## 0.3.440-rc13 - 2026-12-16
 
 Startup repair: capture startup and fatal exceptions before installation begins; recover from missing/corrupt artwork; build on Windows via the existing Windows release workflow. No Windows runtime installation or GPU acceptance is claimed. The owner will verify installation on a fresh Windows system.

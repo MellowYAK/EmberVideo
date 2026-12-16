@@ -1,3 +1,6 @@
+# Windows 0.3.440-rc14 — classic installer with Copper artwork
+The four-step RC11 wizard and dependency-selection/execution backend are restored. Copper visual resources, new bilingual explanations, component artwork previews, rotating installation slideshow and RC13 startup diagnostics are retained. No additional component installers, per-engine flags, Copper media generation or online source clone are required. Existing compatible dependencies and user data are preserved as in RC11. Windows runtime acceptance remains pending.
+
 # Windows 0.3.440-rc13
 Copper startup repair: Windows-native build, full embedded source, optional artwork fallback, early startup diagnostics and visible fatal-error dialog. The previous Mono-built online EXE is superseded. Start the new installer from an extracted local Windows folder. Startup log: `%LOCALAPPDATA%\EmberVideo\Logs\setup-startup.log` (fallback `%TEMP%\EmberVideo\Logs\setup-startup.log`). No automatic GPU drivers. Windows installation and runtime acceptance remain pending.
 

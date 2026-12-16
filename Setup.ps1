@@ -39,7 +39,6 @@ if($Resume){
  $previous=Join-Path $journalDir 'attempt-options.json'
  if(Test-Path -LiteralPath $previous){
   $saved=Get-Content -LiteralPath $previous -Raw|ConvertFrom-Json
-  if(!$env:EMBER_EXTRAS -and !$PSBoundParameters.ContainsKey('Components')){$env:EMBER_EXTRAS=$saved.extras}
   if(-not $PSBoundParameters.ContainsKey('Components')){$Components=$saved.components}
   if(-not $PSBoundParameters.ContainsKey('Compute')){$Compute=$saved.compute}
   if(-not $PSBoundParameters.ContainsKey('Language')){$Language=$saved.language}
@@ -48,7 +47,7 @@ if($Resume){
  if(Test-Path -LiteralPath $cancelMarker){Remove-Item -LiteralPath $cancelMarker}
 }
 Assert-EmberComponents $Components
-@{extras=$env:EMBER_EXTRAS;components=$Components;compute=$Compute;language=$Language}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $journalDir 'attempt-options.json') -Encoding UTF8
+@{components=$Components;compute=$Compute;language=$Language}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $journalDir 'attempt-options.json') -Encoding UTF8
 # Source-only retry also gets its own console transcript; the EXE separately captures output.
 $transcript=Join-Path $journalDir ('setup-console-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff')+'.log')
 try{Start-Transcript -Path $transcript -ErrorAction Stop|Out-Null}catch{Write-Output ('Transcript unavailable: '+$_.Exception.Message)}
