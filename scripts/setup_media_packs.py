@@ -23,7 +23,7 @@ def install_voice(root,entry,fetch,pip,run):
     expected=entry['sha256']
     if dest.is_file():
         if digest(dest)==expected:print('Reusing '+entry['file'],flush=True);return
-        raise ValueError('Existing reference differs; preserved: '+entry['file'])
+        backup=dest.with_name(dest.name+'.damaged-'+digest(dest)[:12]);os.replace(dest,backup)
     url=entry['source']
     if url.lower().endswith(('.wav','.mp3')):
         fetch(url,dest,expected);return
@@ -35,7 +35,15 @@ def install_voice(root,entry,fetch,pip,run):
         pip(py,'pyarrow==20.0.0',limit=1800)
         staged=Path(tmp)/'reference.wav'
         run(py,Path(__file__).resolve(),'--fleurs',source,str(entry['source_row']),entry['source_path'],staged)
-        if digest(staged)!=expected:raise ValueError('Public reference reconstruction hash mismatch: '+entry['file'])
+        if digest(staged)!=expected:
+            import soundfile as sf
+            samples,rate=sf.read(str(staged),dtype='int16',always_2d=True)
+            sf.write(str(staged),samples,rate,subtype='PCM_16')
+            if digest(staged)!=expected:
+                with wave.open(str(staged),'wb') as wav:
+                    wav.setnchannels(samples.shape[1]);wav.setsampwidth(2);wav.setframerate(rate)
+                    wav.writeframes(samples.astype('<i2').tobytes())
+            if digest(staged)!=expected:raise ValueError('Public reference reconstruction hash mismatch: '+entry['file'])
         dest.parent.mkdir(parents=True,exist_ok=True)
         import shutil
         pending=dest.with_name(dest.name+'.part');shutil.copyfile(staged,pending);os.replace(pending,dest)
@@ -52,7 +60,11 @@ def fleurs(source,row_no,source_path,target):
         if Path(data.get('path') or '').name!=Path(source_path).name:raise ValueError('FLEURS source identity mismatch')
         samples,rate=sf.read(io.BytesIO(data['bytes']),dtype='int16',always_2d=True)
         if samples.shape[1]!=1:raise ValueError('Expected mono FLEURS reference')
-        sf.write(str(target),samples,rate,subtype='PCM_16')
+        raw=data['bytes']
+        if raw[:4]==b'RIFF' and raw[8:12]==b'WAVE':
+            target.write_bytes(raw)
+        else:
+            sf.write(str(target),samples,rate,subtype='PCM_16')
         return
     raise ValueError('FLEURS source row missing')
 

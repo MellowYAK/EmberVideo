@@ -172,24 +172,52 @@ def fetch(url,dest,digest=None):
     if dest.is_file() and dest.stat().st_size>0 and (not digest or sha(dest)==digest):
         event('download_reused',file=str(dest),bytes=dest.stat().st_size);return dest
     tmp=dest.with_name(dest.name+'.part')
-    check_cancel();print('EMBER_TRANSFER: 0|1|closed',flush=True);event('download_started',file=str(dest),url=url)
-    checkpoint('downloading',file=str(dest),url=url,bytes=0)
-    with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'EmberVideo-Setup'}),timeout=120) as src,tmp.open('wb') as out:
-        total=src.headers.get('Content-Length');done=0;last=started=time.monotonic()
-        print('EMBER_OPERATION: Download '+dest.name,flush=True)
-        while True:
-            check_cancel();chunk=src.read(1024*1024)
-            if not chunk:break
-            out.write(chunk);done+=len(chunk)
-            if time.monotonic()-last>=5:
-                print('Downloading '+dest.name+': '+str(done)+' / '+str(total or 'unknown')+' bytes',flush=True)
-                print('EMBER_DOWNLOAD: '+str(done)+'|'+str(total if total and total.isdigit() else 0),flush=True)
-                checkpoint('downloading',file=str(dest),bytes=done,total=total);last=time.monotonic()
-        out.flush();os.fsync(out.fileno())
-    print('EMBER_DOWNLOAD: '+str(done)+'|'+str(total if total and total.isdigit() else 0),flush=True)
-    event('download_received',file=str(dest),bytes=done,total=total)
-    if digest and sha(tmp)!=digest:raise RuntimeError('Hash mismatch: '+dest.name)
-    os.replace(tmp,dest);event('download_completed',file=str(dest),bytes=done,hash_verified=bool(digest));print('EMBER_TRANSFER: 1|1|closed',flush=True);return dest
+    meta=tmp.with_name(tmp.name+'.json')
+    for attempt in range(4):
+        check_cancel()
+        try:
+            prior=json.loads(meta.read_text(encoding='utf-8'))
+        except (OSError,ValueError):prior={}
+        offset=tmp.stat().st_size if tmp.exists() and prior.get('url')==url and prior.get('digest')==digest and (prior.get('validator') or digest) else 0
+        headers={'User-Agent':'EmberVideo-Setup','Accept-Encoding':'identity'}
+        if offset:
+            headers['Range']='bytes='+str(offset)+'-'
+            if prior.get('validator'):headers['If-Range']=prior['validator']
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url,headers=headers),timeout=120) as src:
+                partial=src.status==206
+                cr=re.fullmatch(r'bytes (\d+)-(\d+)/(\d+)',src.headers.get('Content-Range',''))
+                if partial and (not cr or int(cr[1])!=offset):raise IOError('Invalid Content-Range')
+                if not partial:offset=0
+                validator=src.headers.get('ETag') or src.headers.get('Last-Modified')
+                total=int(cr[3]) if partial else int(src.headers.get('Content-Length') or 0)
+                atomic(meta,dict(url=url,digest=digest,validator=validator))
+                done=offset;last=time.monotonic()
+                print('EMBER_OPERATION: '+('Resuming ' if offset else 'Downloading ')+dest.name,flush=True)
+                with tmp.open('ab' if offset else 'wb') as out:
+                    while True:
+                        check_cancel();chunk=src.read(1024*1024)
+                        if not chunk:break
+                        out.write(chunk);done+=len(chunk)
+                        if time.monotonic()-last>=5:
+                            print(f'EMBER_DOWNLOAD: {done}|{total}',flush=True)
+                            checkpoint('downloading',file=str(dest),bytes=done,total=total);last=time.monotonic()
+                    out.flush();os.fsync(out.fileno())
+                if total and done!=total:raise IOError('Incomplete download')
+            if digest and sha(tmp)!=digest:
+                tmp.unlink(missing_ok=True);meta.unlink(missing_ok=True)
+                raise ValueError('Hash mismatch: '+dest.name)
+            os.replace(tmp,dest);meta.unlink(missing_ok=True)
+            event('download_completed',file=str(dest),bytes=done,hash_verified=bool(digest))
+            print('EMBER_TRANSFER: 1|1|closed',flush=True);return dest
+        except InterruptedError:raise
+        except Exception as exc:
+            if getattr(exc,'code',None)==416:
+                if digest and tmp.exists() and sha(tmp)==digest:
+                    os.replace(tmp,dest);meta.unlink(missing_ok=True);return dest
+                tmp.unlink(missing_ok=True);meta.unlink(missing_ok=True)
+            if attempt==3:raise
+            print('Download retry: '+str(exc),flush=True);time.sleep(2**attempt)
 def snapshot(py,repo,revision=None,dest=None,cache=None,patterns=None):
     require_space(ROOT)
     opts={'repo_id':repo}
