@@ -1,3 +1,13 @@
+## YakCompiler | Owner-operated Windows builds
+
+Build entry point is D:\YAKCOMPILER\Start.cmd on the owner's Windows PC. Paste the repository, branch or full commit URL. The bare repository URL selects rc12-copper. The operator builds locally and may publish the verified files to a GitHub prerelease with a separate confirmation. No agent launch, Actions or automatic publication. A ready source is not a tested Windows release. RC25 is still the last reported release.
+
+### Contract for each future source update
+
+Keep YAKCOMPILER.json at the root. Set ready to false during incomplete development. At handoff synchronize version with VERSION, set notes to plain release highlights and ready to true. Keep schema 1, profile ember-video-windows-x64 and channel rc. Never include shell commands, tokens, paths, URLs or publication permissions in this file. Update delivery-files.json last, hashing committed bytes of all tracked files except the index. Commit to rc12-copper and give the owner a link to the exact commit and this handoff. The owner runs YakCompiler without MCP.
+
+The local profile invokes scripts/build_windows_release.ps1 with -OutputDirectory and -SkipSyntaxValidation. Changing that builder requires review and updating its trusted digest in YakCompiler. It produces the existing setup, tray, launch CMD, embedded source archive, SHA256SUMS.txt and release-manifest.json. Preserve their names and rc channel. Publication targets the built SHA, without modifying source code. Record actual release evidence after owner confirmation.
+
 ## Ember Video 0.3.440-rc26 | Stage 2 source | 2026-12-16
 
 - Import local images, audio and video by picker or drop. Identify legacy duplicates, attach media to projects, and use library tracks and clips for transcription, scenes and dubbing.
