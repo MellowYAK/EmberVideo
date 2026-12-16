@@ -7,7 +7,7 @@ using System.Windows.Forms;
 using System.Drawing;
 using System.Threading.Tasks;
 partial class Setup:Form {
- int page=0;string lang="en";string folder=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);string compute="cpu";bool manualCompute=false,detected=false,packageOnly=false; System.Collections.Generic.Dictionary<string,string> inventory=new System.Collections.Generic.Dictionary<string,string>();bool full=true,busy=false,bridgeWanted=false; System.Collections.Generic.HashSet<string> chosen=new System.Collections.Generic.HashSet<string>(new[]{"audio","dubbing","image","video","training"});int result=0;
+ int page=0;string lang="en";string folder=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);string compute="cpu";bool manualCompute=false,detected=false,packageOnly=false; System.Collections.Generic.Dictionary<string,string> inventory=new System.Collections.Generic.Dictionary<string,string>();bool full=true,busy=false; System.Collections.Generic.HashSet<string> chosen=new System.Collections.Generic.HashSet<string>(new[]{"audio","dubbing","image","video","training"});int result=0;
  System.Collections.Generic.HashSet<string> models=new System.Collections.Generic.HashSet<string>(new[]{"chatterbox","espeech","qwen","cosyvoice","enhance","he-pronunciation","whisper","hebrew-turbo","hebrew-full","zimage","ltx"});
  System.Collections.Generic.HashSet<string> packs=new System.Collections.Generic.HashSet<string>(new[]{"music","sounds","voices-en","voices-he","voices-ru"});
  bool optionalGit=true;
@@ -241,7 +241,10 @@ partial class Setup:Form {
    string target=CurrentDestination();if(Existing(target))Picture("screens/repair");
    content.Controls.Add(new TextBox{ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,Width=510,Height=176,Text=target+"\r\n"+compute.ToUpperInvariant()+(packageOnly?" — "+L("vm_package_test"):"")+"\r\n"+L("components")+": "+Components()+"\r\n"+L("engines")+": "+Models()+"\r\n"+L("media_packs")+": "+Packs()+"\r\n"+L("driver_unchanged")});
    bool sidecar=File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"EmberVideo-PrivateBridge.json"));
-   var bridge=new CheckBox{Top=182,Width=490,Height=30,Text=L("component_bridge"),Enabled=sidecar,Checked=sidecar&&bridgeWanted};bridge.CheckedChanged+=delegate{bridgeWanted=bridge.Checked;};content.Controls.Add(bridge);
+   bool existingRelay=File.Exists(Path.Combine(target,".tools","services","host.json"));
+   bool localConfig=File.Exists(Path.Combine(target,"EmberVideo-PrivateBridge.json"));
+   content.Controls.Add(new CheckBox{Top=179,Width=490,Height=30,Text=L("component_bridge"),AutoCheck=false,Checked=true,TabStop=false});
+   content.Controls.Add(new Label{Top=211,Left=19,Width=477,Height=57,Text=L(sidecar||localConfig?"bridge_available":existingRelay?"bridge_existing":"bridge_missing")});
   }
  }
  void OnUI(Action action){
@@ -404,7 +407,7 @@ partial class Setup:Form {
    string args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+Path.Combine(dir,"Setup.ps1")+"\" -Components "+Components()+" -Compute "+compute+" -Language "+lang+" -Models "+Models()+" -Packs "+Packs()+" -Tools "+(optionalGit?"all":"required")+" -Resume";
    if(packageOnly&&VirtualMachine())args+=" -PackageOnly";
    string bridgeConfig=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"EmberVideo-PrivateBridge.json");
-   if(bridgeWanted&&File.Exists(bridgeConfig))args+=" -BridgeConfig \""+bridgeConfig+"\"";
+   if(File.Exists(bridgeConfig))args+=" -BridgeConfig \""+bridgeConfig+"\"";
    var info=new ProcessStartInfo("powershell.exe",args){WorkingDirectory=dir,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=System.Text.Encoding.UTF8,StandardErrorEncoding=System.Text.Encoding.UTF8};
    info.EnvironmentVariables["PYTHONUTF8"]="1";info.EnvironmentVariables["PYTHONUNBUFFERED"]="1";
    using(var p=new Process{StartInfo=info}){

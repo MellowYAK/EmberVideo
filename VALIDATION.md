@@ -1,3 +1,6 @@
+## 0.3.440-rc18 — setup and MCP tunnel
+Keep the Tools selection separate from the .tools directory in Windows PowerShell. Always include the MCP tunnel. Use a private configuration beside the installer or in the target directory, otherwise retain existing settings. No private keys are bundled. Remote connectivity requires a configured relay. VM verification pending.
+
 ## 0.3.440-rc17 — complete nested provisioning progress
 RC16 follow-up before delivery: nested model provisioning invokes the same pip progress adapter; VM package-only CUDA provisioning includes the LTX package path but never claims real GPU compatibility. Dubbing files have a fixed seven-file readiness count. The owner will perform actual Windows and physical GPU acceptance.
 

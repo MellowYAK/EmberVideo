@@ -61,13 +61,13 @@ Assert-EmberComponents $Components
 $transcript=Join-Path $journalDir ('setup-console-'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff')+'.log')
 try{Start-Transcript -Path $transcript -ErrorAction Stop|Out-Null}catch{Write-Output ('Transcript unavailable: '+$_.Exception.Message)}
 
-$tools=Join-Path $PSScriptRoot '.tools'
+$toolsRoot=Join-Path $PSScriptRoot '.tools'
 $downloads=Join-Path ([IO.Path]::GetTempPath()) ('EmberVideo-Setup-'+[guid]::NewGuid().ToString('N'))
 $oldTemp=$env:TEMP;$oldTmp=$env:TMP
 New-Item -ItemType Directory -Force -Path $downloads|Out-Null
 $env:TEMP=$downloads;$env:TMP=$downloads
 try{
-$pythonHome=Join-Path $tools 'python312'
+$pythonHome=Join-Path $toolsRoot 'python312'
 New-Item -ItemType Directory -Force -Path $downloads,$pythonHome | Out-Null
 $python=Join-Path $pythonHome 'python.exe'
 . (Join-Path $PSScriptRoot 'scripts\windows_preflight.ps1')
@@ -85,7 +85,7 @@ $env:EMBER_SETUP_PROFILE=$Compute
 if($PackageOnly){Write-Output ('VM PACKAGE-ONLY TEST: '+$Compute+'; accelerator not validated; no driver installation or inference.')}
 $env:MAX_JOBS='2';$env:OMP_NUM_THREADS='2';$env:MKL_NUM_THREADS='2'
 @{components=$Components;models=$Models;packs=$Packs;tools=$Tools;compute=$Compute;requested_compute=$requestedCompute;package_only=[bool]$PackageOnly;language=$Language}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $journalDir 'attempt-options.json') -Encoding UTF8
-$setupDir=Join-Path $tools 'setup'
+$setupDir=Join-Path $toolsRoot 'setup'
 New-Item -ItemType Directory -Force -Path $setupDir|Out-Null
 $inventory|Add-Member -NotePropertyName selected_profile -NotePropertyValue $Compute -Force
 $inventory|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $setupDir 'hardware-inventory.json') -Encoding UTF8
@@ -155,6 +155,10 @@ if($PackageOnly){$setupArgs+='--package-only'}
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
 Write-Output 'COMPLETED dependency provisioning'
 $bridgeWarning=''
+if(!$BridgeConfig){
+ $localBridge=Join-Path $PSScriptRoot 'EmberVideo-PrivateBridge.json'
+ if(Test-Path -LiteralPath $localBridge -PathType Leaf){$BridgeConfig=$localBridge}
+}
 if($BridgeConfig){
  Stage 'stage_bridge'
  & $python 'scripts/configure_legacy_bridge.py' $BridgeConfig
@@ -164,7 +168,7 @@ $finishWarnings=@()
 if($bridgeWarning){$finishWarnings+=$bridgeWarning}
 Stage 'stage_shortcuts'
 try{
-$setupDir=Join-Path $tools 'setup'
+$setupDir=Join-Path $toolsRoot 'setup'
 New-Item -ItemType Directory -Force -Path $setupDir | Out-Null
 [IO.File]::WriteAllText((Join-Path $setupDir 'language.txt'),$Language)
 $tray=Join-Path $PSScriptRoot 'EmberTray.exe'
