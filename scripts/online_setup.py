@@ -56,7 +56,7 @@ def run(*args,limit=7200):
     print('EMBER_OPERATION: '+display,flush=True)
     print('> '+display,flush=True);event('command_started',command=display,timeout_seconds=limit)
     checkpoint('running',command=display,last_output=None)
-    start=last=time.monotonic();last_message=None;last_notice=0
+    start=last=time.monotonic();last_message=None;last_notice=0;last_checkpoint=0;batch_count=None
     proc=subprocess.Popen(args,cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',bufsize=1)
     lines=queue.Queue()
     def reader():
@@ -85,9 +85,18 @@ def run(*args,limit=7200):
                     time.sleep(1)
                 break
             print(line,flush=True)
+            match=re.search(r'Fetching\s+\d+\s+files:.*?\b(\d+)\s*/\s*(\d+)\b',line)
+            if match:print('EMBER_TRANSFER: '+match.group(1)+'|'+match.group(2)+'|closed',flush=True)
+            if line.strip().startswith('Installing collected packages:'):
+                batch_count=len([x for x in line.split(':',1)[1].split(',') if x.strip()])
+                print(f'EMBER_INSTALL_BATCH: 0|{batch_count}|closed',flush=True)
+            if batch_count is not None and line.strip().startswith('Successfully installed '):
+                print(f'EMBER_INSTALL_BATCH: {batch_count}|{batch_count}|closed',flush=True)
+                batch_count=None
             if line.strip():
                 last=time.monotonic();last_message=line[-2000:]
-                checkpoint('running',command=display,last_output=last_message,pid=proc.pid)
+                if now-last_checkpoint>=5 or line.startswith(('EMBER_INSTALL_BATCH:','EMBER_DIAG:')):
+                    checkpoint('running',command=display,last_output=last_message,pid=proc.pid);last_checkpoint=now
         if proc.returncode!=0:raise subprocess.CalledProcessError(proc.returncode,args)
         event('command_completed',command=display,exit_code=proc.returncode,seconds=round(time.monotonic()-start,1))
         checkpoint('completed',command=display,exit_code=proc.returncode)
@@ -118,7 +127,7 @@ def pip(py,*args,limit=7200):
             try:return str(value.relative_to(ROOT))
             except ValueError:return str(value)
         return value
-    run(py,'-m','pip','--disable-pip-version-check','--no-input','--timeout','60','--retries','3','--log',local_arg(STATE/'pip-detail.log'),'install','--progress-bar','off',*(local_arg(x) for x in args),limit=limit)
+    run(py,ROOT/'scripts/setup_pip_progress.py','--disable-pip-version-check','--no-input','--timeout','60','--retries','3','--log',local_arg(STATE/'pip-detail.log'),'install','--progress-bar','off',*(local_arg(x) for x in args),limit=limit)
     packages()
 def installed_pins(py):
     site=py.parent.parent/'Lib/site-packages'
@@ -163,7 +172,7 @@ def fetch(url,dest,digest=None):
     if dest.is_file() and dest.stat().st_size>0 and (not digest or sha(dest)==digest):
         event('download_reused',file=str(dest),bytes=dest.stat().st_size);return dest
     tmp=dest.with_name(dest.name+'.part')
-    check_cancel();event('download_started',file=str(dest),url=url)
+    check_cancel();print('EMBER_TRANSFER: 0|1|closed',flush=True);event('download_started',file=str(dest),url=url)
     checkpoint('downloading',file=str(dest),url=url,bytes=0)
     with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'EmberVideo-Setup'}),timeout=120) as src,tmp.open('wb') as out:
         total=src.headers.get('Content-Length');done=0;last=started=time.monotonic()
@@ -177,10 +186,10 @@ def fetch(url,dest,digest=None):
                 print('EMBER_DOWNLOAD: '+str(done)+'|'+str(total if total and total.isdigit() else 0),flush=True)
                 checkpoint('downloading',file=str(dest),bytes=done,total=total);last=time.monotonic()
         out.flush();os.fsync(out.fileno())
-    print('EMBER_DOWNLOAD: 0|0',flush=True)
+    print('EMBER_DOWNLOAD: '+str(done)+'|'+str(total if total and total.isdigit() else 0),flush=True)
     event('download_received',file=str(dest),bytes=done,total=total)
     if digest and sha(tmp)!=digest:raise RuntimeError('Hash mismatch: '+dest.name)
-    os.replace(tmp,dest);event('download_completed',file=str(dest),bytes=done,hash_verified=bool(digest));return dest
+    os.replace(tmp,dest);event('download_completed',file=str(dest),bytes=done,hash_verified=bool(digest));print('EMBER_TRANSFER: 1|1|closed',flush=True);return dest
 def snapshot(py,repo,revision=None,dest=None,cache=None,patterns=None):
     require_space(ROOT)
     opts={'repo_id':repo}
@@ -286,14 +295,22 @@ def effective_compute(requested):
 def main():
     p=argparse.ArgumentParser()
     p.add_argument('--components',default='all');p.add_argument('--compute',choices=['cuda','amd','intel','generic','cpu'],default='cpu')
-    p.add_argument('--models',default='all');p.add_argument('--packs',default='all')
+    p.add_argument('--models',default='all');p.add_argument('--packs',default='all');p.add_argument('--package-only',action='store_true')
     a=p.parse_args()
     try:
         selected=selection(a.components,OPTIONS)
         models=selection(a.models,MODEL_OPTIONS)
         packs=selection(a.packs,PACK_OPTIONS)
     except ValueError as exc:p.error(str(exc))
-    requested_compute=a.compute;a.compute=effective_compute(a.compute)
+    requested_compute=a.compute
+    actual_compute=effective_compute(a.compute)
+    if a.package_only:
+        try:inventory=json.loads((STATE/'hardware-inventory.json').read_text(encoding='utf-8-sig'))
+        except (OSError,ValueError):p.error('VM test requires fresh hardware inventory')
+        if inventory.get('virtual_machine') is not True:p.error('Package-only test requires a detected virtual machine')
+        print('VM PACKAGE-ONLY: '+a.compute+'; actual hardware '+actual_compute+'; no GPU runtime validation',flush=True)
+        os.environ.update(CUDA_VISIBLE_DEVICES='-1',HIP_VISIBLE_DEVICES='-1')
+    else:a.compute=actual_compute
     if requested_compute!=a.compute:print('EMBER_HARDWARE_FALLBACK: '+requested_compute+' -> '+a.compute,flush=True)
     requested=sorted(selected);omitted={}
     if a.compute!='cuda':
@@ -321,7 +338,7 @@ def main():
     os.environ['PIP_EXTRA_INDEX_URL']='https://download.pytorch.org/whl/'+('cu124' if a.compute=='cuda' else 'cpu')
     if a.compute!='cuda':os.environ.update(CUDA_VISIBLE_DEVICES='-1',HIP_VISIBLE_DEVICES='-1')
     STATE.mkdir(exist_ok=True);receipt=STATE/'online-install.json';completed=[];failed=[]
-    atomic(STATE/'compute.json',{'profile':a.compute,'requested_profile':requested_compute,'voice_backend':'cuda' if a.compute=='cuda' else 'cpu','image_backend':'cuda' if a.compute=='cuda' else ('vulkan' if a.compute in ('amd','intel','generic') else 'external'),'unsupported':omitted,'driver_action':'none'})
+    atomic(STATE/'compute.json',{'profile':actual_compute if a.package_only else a.compute,'package_profile':a.compute,'package_only':a.package_only,'requested_profile':requested_compute,'voice_backend':'cuda' if a.compute=='cuda' and not a.package_only else 'cpu','image_backend':'external' if a.package_only else ('cuda' if a.compute=='cuda' else ('vulkan' if a.compute in ('amd','intel','generic') else 'external')),'unsupported':omitted,'driver_action':'none','acceleration_verified':False})
     from setup_media_packs import install_music,install_voice,voice_entries
     plan=[]
     def add(name,fn,optional=False):plan.append((name,fn,optional))
@@ -372,26 +389,39 @@ def main():
         if name=='image':return (TOOLS/'t2i/installed.json').is_file() and weights(TOOLS/'t2i')
         if name=='video':return (TOOLS/'i2v/installed.json').is_file() and weights(TOOLS/'i2v/models')
         return False
+    def category(name):
+        if name=='core':return 'system'
+        if name=='shared-audio':return 'audio_dependencies'
+        if name.startswith('voice-ref-'):return 'voices'
+        if name.startswith('voice-') or name in ('model-chatterbox','model-he-pronunciation'):return 'audio_models'
+        if name.startswith('model-') or name=='dubbing':return 'speech_recognition'
+        if name in ('image','video'):return 'image_video'
+        if name.startswith('pack-'):return 'media'
+        return 'system'
     total=len(plan)
+    def category_count(name):
+        cat=category(name)
+        names={n for n,_,_ in plan if category(n)==cat}
+        print('EMBER_CATEGORY: '+cat+'|'+str(len(names.intersection(completed)))+'|'+str(len(names))+'|'+str(len(names.intersection(failed))),flush=True)
     def count():print('EMBER_COUNT: components|'+str(len(completed))+'|'+str(total)+'|'+str(len(failed)),flush=True)
     def persist(status,current=None,error=None):
-        atomic(receipt,dict(status=status,current_stage=current,completed=completed,failed=failed,requested=requested,models=sorted(models),packs=sorted(packs),components=sorted(selected),compute=a.compute,unsupported=omitted,total=total,timestamp=utc(),verified=False,error=error))
+        atomic(receipt,dict(status=status,current_stage=current,completed=completed,failed=failed,requested=requested,models=sorted(models),packs=sorted(packs),components=sorted(selected),compute=a.compute,package_only=a.package_only,actual_compute=actual_compute,unsupported=omitted,total=total,timestamp=utc(),verified=False,error=error))
     count()
     for name,fn,optional in plan:
         global CURRENT_STAGE
         CURRENT_STAGE=name
         check_cancel()
-        print('\n=== '+name+' ===',flush=True);event('stage_started');persist('installing',name);checkpoint('running')
+        print('\n=== '+name+' ===',flush=True);category_count(name);event('stage_started');persist('installing',name);checkpoint('running')
         try:
             if ready(name):print('Reusing installed item: '+name,flush=True);event('stage_reused')
             else:fn()
             previous[name]={'compute':a.compute,'version':1,'timestamp':utc()};atomic(ledger,previous)
-            completed.append(name);event('stage_completed');persist('installing');packages();count()
+            completed.append(name);event('stage_completed');persist('installing');packages();count();category_count(name)
         except BaseException as exc:
             failed.append(name);omitted[name]=str(exc)
             print('EMBER_DIAG: '+name+': '+type(exc).__name__+': '+str(exc),flush=True)
             event('stage_failed',error_type=type(exc).__name__,error=str(exc),traceback=traceback.format_exc())
-            count();persist('interrupted' if isinstance(exc,(InterruptedError,KeyboardInterrupt)) else 'failed',name,str(exc));packages()
+            count();category_count(name);persist('interrupted' if isinstance(exc,(InterruptedError,KeyboardInterrupt)) else 'failed',name,str(exc));packages()
             if not optional or isinstance(exc,(InterruptedError,KeyboardInterrupt)):raise
     if 'audio' in selected and models.intersection({'chatterbox','espeech','qwen','cosyvoice'}) and all('voice-'+n in completed for n in ('espeech','qwen','cosyvoice','enhance') if n in models) and ('chatterbox' not in models or 'model-chatterbox' in completed):completed.append('voice-engines')
     persist('installed_with_omissions' if omitted else 'installed')

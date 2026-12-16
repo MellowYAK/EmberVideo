@@ -1,3 +1,6 @@
+## 0.3.440-rc16 — detailed progress and VM package testing
+Separate category and work-item counts, known transfer counts/bytes, and per-pip-batch package installation completion. Resolver download counts are explicitly marked discovered until the plan closes; subprocesses without a known file total retain stage counts. The optional VM-only package test permits NVIDIA CUDA, AMD/Intel Vulkan/CPU or generic package provisioning without claiming physical GPU acceleration. Normal setup still auto-selects detected compatible hardware. No display driver or CUDA Toolkit installation. Reduced synchronous diagnostic write amplification. RC14 crash dump contains a WHEA device-driver error record naming STORPORT/stornvme and VMware Virtual NVMe Disk; storage stack is implicated, specific root cause unconfirmed. Windows and physical GPU acceptance remain pending.
+
 ## 0.3.440-rc15 — 2026-12-16
 
 RC14 VM log showed a selected CUDA profile but only VMware SVGA 3D; the reboot occurred during PyTorch CUDA installation. This does not establish the Windows root cause. RC15 enforces detected compute capability in both layers and changes installation planning. Build checks only; owner VM and GPU installation acceptance pending.

@@ -64,9 +64,9 @@ function Get-EmberVC {
  return [pscustomobject]@{version='';status='install'}
 }
 function Get-EmberInventory([string]$LocalPython=''){
- $gpus=@();$cpu='';$ram=0;$profile='cpu';$cuda=@();$vk=Test-Path -LiteralPath "$env:WINDIR\System32\vulkan-1.dll"
+ $gpus=@();$cpu='';$ram=0;$virtualMachine=$false;$profile='cpu';$cuda=@();$vk=Test-Path -LiteralPath "$env:WINDIR\System32\vulkan-1.dll"
  try{$cpu=(@(Get-CimInstance Win32_Processor -OperationTimeoutSec 5 -ErrorAction Stop)[0].Name).Trim()}catch{}
- try{$ram=[math]::Round((Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 5 -ErrorAction Stop).TotalPhysicalMemory/1GB,1)}catch{}
+ try{$machine=Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 5 -ErrorAction Stop;$ram=[math]::Round($machine.TotalPhysicalMemory/1GB,1);$virtualMachine=(([string]$machine.Manufacturer+' '+[string]$machine.Model) -match 'VMware|VirtualBox|Virtual Machine|KVM|QEMU|Parallels|Xen')}catch{}
  try{
   foreach($g in @(Get-CimInstance Win32_VideoController -OperationTimeoutSec 5 -ErrorAction Stop)){
    $id=[string]$g.PNPDeviceID;$name=[string]$g.Name
@@ -96,10 +96,10 @@ function Get-EmberInventory([string]$LocalPython=''){
   }
  }
  $py=Get-EmberPython $LocalPython;$git=Get-EmberGit;$vc=Get-EmberVC
- return [pscustomobject]@{profile=$profile;available_profiles=@($available);cpu=$cpu;ram_gb=$ram;gpus=$gpus;vulkan_loader=$vk;cuda_candidates=$cuda;python=$py;git=$git;vc=$vc;driver_action='none';acceleration_verified=$false}
+ return [pscustomobject]@{profile=$profile;virtual_machine=$virtualMachine;available_profiles=@($available);cpu=$cpu;ram_gb=$ram;gpus=$gpus;vulkan_loader=$vk;cuda_candidates=$cuda;python=$py;git=$git;vc=$vc;driver_action='none';acceleration_verified=$false}
 }
 function Write-EmberInventoryLines {
  $inv=Get-EmberInventory
- $fields=@{profile=$inv.profile;available=($inv.available_profiles -join ',');cpu=$inv.cpu;ram=[string]$inv.ram_gb;gpu=(($inv.gpus|ForEach-Object {$_.name+' | '+$_.driver}) -join [Environment]::NewLine);python=$inv.python.version;git=$inv.git.version;vc=$inv.vc.version}
+ $fields=@{profile=$inv.profile;virtual_machine=([string]$inv.virtual_machine).ToLowerInvariant();available=($inv.available_profiles -join ',');cpu=$inv.cpu;ram=[string]$inv.ram_gb;gpu=(($inv.gpus|ForEach-Object {$_.name+' | '+$_.driver}) -join [Environment]::NewLine);python=$inv.python.version;git=$inv.git.version;vc=$inv.vc.version}
  foreach($key in $fields.Keys){Write-Output ($key+'='+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$fields[$key])))}
 }

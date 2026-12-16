@@ -7,12 +7,12 @@ using System.Windows.Forms;
 using System.Drawing;
 using System.Threading.Tasks;
 partial class Setup:Form {
- int page=0;string lang="en";string folder=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);string compute="cpu";bool manualCompute=false,detected=false; System.Collections.Generic.Dictionary<string,string> inventory=new System.Collections.Generic.Dictionary<string,string>();bool full=true,busy=false,bridgeWanted=false; System.Collections.Generic.HashSet<string> chosen=new System.Collections.Generic.HashSet<string>(new[]{"audio","dubbing","image","video","training"});int result=0;
+ int page=0;string lang="en";string folder=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);string compute="cpu";bool manualCompute=false,detected=false,packageOnly=false; System.Collections.Generic.Dictionary<string,string> inventory=new System.Collections.Generic.Dictionary<string,string>();bool full=true,busy=false,bridgeWanted=false; System.Collections.Generic.HashSet<string> chosen=new System.Collections.Generic.HashSet<string>(new[]{"audio","dubbing","image","video","training"});int result=0;
  System.Collections.Generic.HashSet<string> models=new System.Collections.Generic.HashSet<string>(new[]{"chatterbox","espeech","qwen","cosyvoice","enhance","he-pronunciation","whisper","hebrew-turbo","hebrew-full","zimage","ltx"});
  System.Collections.Generic.HashSet<string> packs=new System.Collections.Generic.HashSet<string>(new[]{"music","sounds","voices-en","voices-he","voices-ru"});
  bool optionalGit=true;
  int itemDone=0,itemTotal=0,itemFailed=0;
- string itemPhase="",downloadProgress="";
+ string itemPhase="",downloadProgress="",categoryProgress="",transferProgress="",installProgress="";
  const int LastPage=8;
  ProgressBar progress; Label stageLabel, elapsedLabel; RichTextBox liveLog; System.Windows.Forms.Timer activityTimer; System.Diagnostics.Stopwatch elapsed; string currentStage; string lastOperation="",failureReason=""; volatile bool stopRequested; long lastActivity; string installDir; Button stopButton; PictureBox art;Panel content;ComboBox languages;Button back,next,cancel;Label heading,body,step;TextBox path;
  static string ReleaseVersion(){using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberVersion"))using(var reader=new StreamReader(stream))return reader.ReadToEnd().Trim();}
@@ -117,7 +117,8 @@ partial class Setup:Form {
   if(!manualCompute||!SupportedProfile(compute))compute=SupportedProfile(Found("profile"))?Found("profile"):"cpu";
   SavePage();DrawPage();
  }
- bool SupportedProfile(string id){return id=="cpu"||(detected&&Array.IndexOf(Found("available").Split(','),id)>=0);}
+ bool VirtualMachine(){return detected&&Found("virtual_machine")=="true";}
+ bool SupportedProfile(string id){return id=="cpu"||(detected&&(Array.IndexOf(Found("available").Split(','),id)>=0||(packageOnly&&VirtualMachine())));}
  string Components(){var list=new System.Collections.Generic.List<string>(chosen);list.RemoveAll(x=>((x=="video"||x=="training")&&compute!="cuda")||(x=="image"&&compute=="cpu"));list.Sort();return list.Count==0?"core":String.Join(",",list.ToArray());}
  bool Existing(string dir){return (File.Exists(Path.Combine(dir,"VERSION"))&&File.Exists(Path.Combine(dir,"Setup.ps1"))&&File.Exists(Path.Combine(dir,"ember_video","manage.py")))||(Path.GetFileName(dir).StartsWith("EmberVideo-",StringComparison.OrdinalIgnoreCase)&&File.Exists(Path.Combine(dir,".tools","setup","installer-live.log")));}
  bool LocalDestination(string value){
@@ -176,7 +177,7 @@ partial class Setup:Form {
   Picture("screens/"+WizardPanels[page]);step.Text="EMBER VIDEO    /    "+(page+1).ToString("00")+" — "+(LastPage+1).ToString("00");
   string[] keys={"welcome","hardware","tools","components","engines","other_models","media_packs","voice_packs","finish"};
   heading.Text=L(keys[page]);body.Text=L(keys[page]+"_body");back.Text=L("back");back.Enabled=page>0;next.UseVisualStyleBackColor=false;next.BackColor=Color.FromArgb(186,73,12);next.ForeColor=Color.White;next.FlatAppearance.BorderSize=0;next.FlatAppearance.MouseOverBackColor=Color.FromArgb(210,89,19);next.Text=L(page==LastPage?"install":"next");next.Enabled=page!=1||detected;cancel.Text=L("cancel");
-  content.Top=page>=2?244:295;content.Height=page>=2?274:220;body.Height=page>=2?72:130;content.AutoScroll=page>=2;
+  content.Top=page>=1?244:295;content.Height=page>=1?274:220;body.Height=page>=1?72:130;content.AutoScroll=page>=1;
   while(content.Controls.Count>0)content.Controls[0].Dispose();content.AutoScrollPosition=Point.Empty;path=null;
   if(page==0){content.Controls.Add(new Label{Text=L("path"),Top=8,Width=510});path=new TextBox{Left=0,Top=38,Width=370,Text=folder};content.Controls.Add(path);var b=new Button{Text=L("browse"),Left=380,Top=35,Width=130,Height=32};b.Click+=delegate{using(var f=new FolderBrowserDialog()){f.SelectedPath=folder;if(f.ShowDialog()==DialogResult.OK)path.Text=f.SelectedPath;}};content.Controls.Add(b);}
   if(page==1){
@@ -184,7 +185,12 @@ partial class Setup:Form {
    content.Controls.Add(summary);
    string[] ids={"cuda","amd","intel","generic","cpu"};string[] labels={"nvidia","amd","intel","generic","cpu"};
    for(int i=0;i<ids.Length;i++){string value=ids[i];bool supported=SupportedProfile(value);var b=new RadioButton{Text=L(labels[i])+(supported?"":" — "+L("not_detected")),Left=3+(i%2)*255,Top=85+(i/2)*34,Width=250,Checked=compute==value,Enabled=detected&&supported};b.CheckedChanged+=delegate{if(b.Checked&&SupportedProfile(value)){compute=value;manualCompute=true;}};content.Controls.Add(b);}
-   content.Controls.Add(new Label{Left=3,Top=192,Width=510,Height=25,Text=L("driver_unchanged")});
+   content.Controls.Add(new Label{Left=3,Top=190,Width=510,Height=25,Text=L("driver_unchanged")});
+   if(VirtualMachine()){
+    var test=new CheckBox{Left=3,Top=217,Width=500,Height=24,Text=L("vm_package_test"),Checked=packageOnly};
+    test.CheckedChanged+=delegate{packageOnly=test.Checked;if(!SupportedProfile(compute))compute=SupportedProfile(Found("profile"))?Found("profile"):"cpu";manualCompute=packageOnly;DrawPage();};content.Controls.Add(test);
+    content.Controls.Add(new Label{Left=22,Top=241,Width=480,Height=46,Text=L("vm_package_test_body"),ForeColor=Color.FromArgb(150,85,20)});
+   }
   }
   if(page==2){
    Row(0,"Python 3.12 x64",Dependency("python")+" • "+L("required"),Found("python").Length==0,false,delegate{});
@@ -233,7 +239,7 @@ partial class Setup:Form {
   }
   if(page==LastPage){
    string target=CurrentDestination();if(Existing(target))Picture("screens/repair");
-   content.Controls.Add(new TextBox{ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,Width=510,Height=176,Text=target+"\r\n"+compute.ToUpperInvariant()+"\r\n"+L("components")+": "+Components()+"\r\n"+L("engines")+": "+Models()+"\r\n"+L("media_packs")+": "+Packs()+"\r\n"+L("driver_unchanged")});
+   content.Controls.Add(new TextBox{ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,Width=510,Height=176,Text=target+"\r\n"+compute.ToUpperInvariant()+(packageOnly?" — "+L("vm_package_test"):"")+"\r\n"+L("components")+": "+Components()+"\r\n"+L("engines")+": "+Models()+"\r\n"+L("media_packs")+": "+Packs()+"\r\n"+L("driver_unchanged")});
    bool sidecar=File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"EmberVideo-PrivateBridge.json"));
    var bridge=new CheckBox{Top=182,Width=490,Height=30,Text=L("component_bridge"),Enabled=sidecar,Checked=sidecar&&bridgeWanted};bridge.CheckedChanged+=delegate{bridgeWanted=bridge.Checked;};content.Controls.Add(bridge);
   }
@@ -243,7 +249,7 @@ partial class Setup:Form {
   if(InvokeRequired){try{BeginInvoke(action);}catch(InvalidOperationException){}}
   else action();
  }
- void SetStage(string key){OnUI(delegate{currentStage=key.StartsWith("stage_voice_ref_")?L("stage_public_voice")+" "+key.Substring("stage_voice_ref_".Length):L(key);stageLabel.Text=currentStage;downloadProgress="";lastOperation="";});}
+ void SetStage(string key){OnUI(delegate{currentStage=key.StartsWith("stage_voice_ref_")?L("stage_public_voice")+" "+key.Substring("stage_voice_ref_".Length):L(key);stageLabel.Text=currentStage;downloadProgress="";transferProgress="";installProgress="";categoryProgress="";lastOperation="";});}
  void RequestStop(){
   if(!busy||stopRequested)return;
   if(MessageBox.Show(L("confirm_stop_install"),"Ember Video",MessageBoxButtons.YesNo,MessageBoxIcon.None)!=DialogResult.Yes)return;
@@ -272,9 +278,20 @@ partial class Setup:Form {
      progress.Style=ProgressBarStyle.Continuous;progress.Value=Math.Max(0,Math.Min(100,(d+f)*100/t));
     }
    }
+   if(marker.StartsWith("EMBER_CATEGORY:")){
+    string[] fields=marker.Substring(15).Trim().Split('|');int d,t,f;
+    if(fields.Length==4&&Int32.TryParse(fields[1],out d)&&Int32.TryParse(fields[2],out t)&&Int32.TryParse(fields[3],out f))categoryProgress=L("category_"+fields[0])+": "+d+"/"+t+" · "+L("remaining")+" "+Math.Max(0,t-d-f)+(f>0?" · "+L("failed_items")+" "+f:"");
+   }
+   if(marker.StartsWith("EMBER_TRANSFER:")||marker.StartsWith("EMBER_INSTALL_BATCH:")){
+    bool download=marker.StartsWith("EMBER_TRANSFER:");string[] fields=marker.Substring(download?15:20).Trim().Split('|');int d,t;
+    if(fields.Length==3&&Int32.TryParse(fields[0],out d)&&Int32.TryParse(fields[1],out t)){
+     string value=L(download?"download_files":"install_files")+": "+(t==0&&fields[2]=="open"?L("count_preparing"):d+"/"+t+" · "+L("remaining")+" "+Math.Max(0,t-d)+(fields[2]=="open"?" ("+L("discovered_so_far")+")":""));
+     if(download)transferProgress=value;else installProgress=value;
+    }
+   }
    if(marker.StartsWith("EMBER_DOWNLOAD:")){
     string[] fields=marker.Substring(15).Trim().Split('|');long d,t;
-    if(fields.Length==2&&Int64.TryParse(fields[0],out d)&&Int64.TryParse(fields[1],out t))downloadProgress=d>0?L("downloaded")+" "+(d/1048576d).ToString("0.0")+" MiB"+(t>0?" / "+(t/1048576d).ToString("0.0")+" MiB":""):"";
+    if(fields.Length==2&&Int64.TryParse(fields[0],out d)&&Int64.TryParse(fields[1],out t))downloadProgress=(d>0||t>0)?L("downloaded")+" "+(d/1048576d).ToString("0.0")+" MiB"+(t>0?" / "+(t/1048576d).ToString("0.0")+" MiB · "+L("remaining")+" "+(Math.Max(0,t-d)/1048576d).ToString("0.0")+" MiB":""):"";
    }
    if(marker.StartsWith("ERROR:")||marker.StartsWith("INSTALL_ATTEMPT_FAILED")||marker.IndexOf("not enough space",StringComparison.OrdinalIgnoreCase)>=0||marker.IndexOf("Insufficient disk space",StringComparison.OrdinalIgnoreCase)>=0)failureReason=marker;
    if(liveLog.TextLength>80000){liveLog.Text=liveLog.Text.Substring(30000);}
@@ -287,16 +304,16 @@ partial class Setup:Form {
   heading.Text=L("installing_title");body.Text=L("installing_body");
   body.Height=72;content.Top=244;content.Height=274;content.AutoScroll=false;
   while(content.Controls.Count>0)content.Controls[0].Dispose();
-  stageLabel=new Label{Left=0,Top=0,Width=510,Height=27,Font=new Font("Segoe UI",11,FontStyle.Bold),ForeColor=EmberBrand.Ink};
-  elapsedLabel=new Label{Left=0,Top=51,Width=510,Height=42,ForeColor=Color.FromArgb(90,100,118)};
+  stageLabel=new Label{Left=0,Top=0,Width=510,Height=32,Font=new Font("Segoe UI",10,FontStyle.Bold),ForeColor=EmberBrand.Ink};
+  elapsedLabel=new Label{Left=0,Top=51,Width=510,Height=111,ForeColor=Color.FromArgb(90,100,118)};
   progress=new ProgressBar{Left=0,Top=32,Width=510,Height=15,Style=ProgressBarStyle.Continuous,Minimum=0,Maximum=100};
-  liveLog=new RichTextBox{Left=0,Top=98,Width=510,Height=174,ReadOnly=true,BackColor=Color.FromArgb(25,32,48),ForeColor=Color.FromArgb(218,229,246),Font=new Font("Consolas",9),BorderStyle=BorderStyle.None,WordWrap=true,DetectUrls=false};
+  liveLog=new RichTextBox{Left=0,Top=165,Width=510,Height=107,ReadOnly=true,BackColor=Color.FromArgb(25,32,48),ForeColor=Color.FromArgb(218,229,246),Font=new Font("Consolas",9),BorderStyle=BorderStyle.None,WordWrap=true,DetectUrls=false};
   content.Controls.AddRange(new Control[]{stageLabel,progress,elapsedLabel,liveLog});
   back.Visible=false;next.Visible=false;cancel.Visible=false;languages.Enabled=false;
   stopButton=new Button{Left=385,Top=535,Width=155,Height=42,Text=L("stop_install"),FlatStyle=FlatStyle.Flat};
   stopButton.Click+=delegate{RequestStop();};cancel.Parent.Controls.Add(stopButton);
   System.Threading.Interlocked.Exchange(ref lastActivity,DateTime.UtcNow.Ticks);
-  lastOperation="";failureReason="";downloadProgress="";itemPhase="";itemDone=0;itemTotal=0;itemFailed=0;
+  lastOperation="";failureReason="";downloadProgress="";categoryProgress="";transferProgress="";installProgress="";itemPhase="";itemDone=0;itemTotal=0;itemFailed=0;
   elapsed=System.Diagnostics.Stopwatch.StartNew();
   currentStage=L("stage_extract");stageLabel.Text=currentStage;
   activityTimer=new System.Windows.Forms.Timer{Interval=500};
@@ -305,8 +322,8 @@ partial class Setup:Form {
    var quiet=TimeSpan.FromTicks(Math.Max(0,DateTime.UtcNow.Ticks-System.Threading.Interlocked.Read(ref lastActivity)));
    elapsedLabel.Text=L("elapsed")+" "+elapsed.Elapsed.ToString(@"hh\:mm\:ss")+"  |  "+L("last_output")+" "+quiet.ToString(@"hh\:mm\:ss");
    string items=itemTotal>0?L(itemPhase=="prerequisites"?"count_prerequisites":itemPhase=="extract"?"count_files":"count_components")+": "+itemDone+"/"+itemTotal+" · "+L("remaining")+" "+Math.Max(0,itemTotal-itemDone-itemFailed)+(itemFailed>0?" · "+L("failed_items")+" "+itemFailed:""):L("count_preparing");
-   elapsedLabel.Text+="\n"+items;
-   if(downloadProgress.Length>0)stageLabel.Text=currentStage+" — "+downloadProgress;else if(itemPhase!="extract")stageLabel.Text=currentStage;
+   elapsedLabel.Text+="\n"+items+(categoryProgress.Length>0?"\n"+categoryProgress:"")+(transferProgress.Length>0?"\n"+transferProgress:"")+(installProgress.Length>0?"\n"+installProgress:"")+(downloadProgress.Length>0?"\n"+downloadProgress:"");
+   if(itemPhase!="extract")stageLabel.Text=currentStage;
    elapsedLabel.ForeColor=quiet.TotalMinutes>=2?Color.FromArgb(175,83,20):Color.FromArgb(90,100,118);
    body.Text=stopRequested?L("stopping_install"):quiet.TotalMinutes>=2?L("quiet_warning"):L("installing_body");
    if(!stopRequested&&lastOperation.Length>0)body.Text=L("current_operation")+" "+lastOperation+(quiet.TotalMinutes>=2?"\n"+L("quiet_short"):"");
@@ -316,6 +333,7 @@ partial class Setup:Form {
  async void Install(){
   if(busy)return;
   if(!SupportedProfile(compute))compute="cpu";
+  if(packageOnly&&!VirtualMachine())packageOnly=false;
   string dir;try{dir=Destination();if(Directory.Exists(dir)&&Directory.GetFileSystemEntries(dir).Length!=0&&!Existing(dir)){MessageBox.Show(L("exists"));return;}if(Existing(dir)&&MessageBox.Show(L("confirm_repair")+"\n"+dir,"Ember Video",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;}catch(Exception e){MessageBox.Show(e.Message);return;}
   installDir=dir;stopRequested=false;busy=true;ShowProgress();
   try{result=await Task.Run(()=>ExtractAndInstall(dir));}
@@ -324,7 +342,7 @@ partial class Setup:Form {
    busy=false;if(stopButton!=null){stopButton.Dispose();stopButton=null;}activityTimer.Stop();activityTimer.Dispose();elapsed.Stop();
    bool partial=false;try{partial=File.ReadAllText(Path.Combine(dir,".tools","setup","online-install.json")).Contains("installed_with_omissions");}catch{}
    try{partial=partial||File.ReadAllText(Path.Combine(dir,".tools","setup","setup-finish.json")).Contains("installed_with_warnings");}catch{}
-   heading.Text=L(result==0?(partial?"partial_title":"complete_title"):stopRequested?"stopped_title":"failed_title");body.Text=L(result==0?(partial?"partial_body":"success"):stopRequested?"stopped_body":"failed");
+   heading.Text=L(result==0?(partial?"partial_title":"complete_title"):stopRequested?"stopped_title":"failed_title");body.Text=(packageOnly&&result==0?L("vm_package_test_body")+"\n":"")+L(result==0?(partial?"partial_body":"success"):stopRequested?"stopped_body":"failed");
    stageLabel.Text=L(result==0?(partial?"partial_title":"stage_done"):stopRequested?"stopped_title":"stage_failed");
    elapsedLabel.Text=L("elapsed")+" "+elapsed.Elapsed.ToString(@"hh\:mm\:ss");
    progress.Style=ProgressBarStyle.Continuous;progress.Value=result==0?100:0;
@@ -348,8 +366,8 @@ partial class Setup:Form {
   string logPath=Path.Combine(logDir,"installer-live.log");
   using(var file=new FileStream(logPath,FileMode.Append,FileAccess.Write,FileShare.ReadWrite))
   using(var log=new StreamWriter(file,new System.Text.UTF8Encoding(false))){
-   log.AutoFlush=true;object gate=new object();
-   Action<string> report=delegate(string line){if(line==null)return;lock(gate){log.WriteLine(DateTime.Now.ToString("o")+" "+line);log.Flush();file.Flush(true);}AddLog(line);};
+   log.AutoFlush=true;object gate=new object();var flushClock=Stopwatch.StartNew();
+   Action<string> report=delegate(string line){if(line==null)return;lock(gate){log.WriteLine(DateTime.Now.ToString("o")+" "+line);log.Flush();if(flushClock.Elapsed.TotalSeconds>=5||line.StartsWith("EMBER_STAGE:")||line.StartsWith("EMBER_DIAG:")||line.StartsWith("INSTALL_ATTEMPT_")||line.StartsWith("===")){file.Flush(true);flushClock.Restart();}}AddLog(line);};
    report("INSTALL_ATTEMPT_START version="+ReleaseVersion()+" profile="+compute+" components="+Components()+" destination="+dir);
    try{
    if(Existing(dir)){
@@ -384,6 +402,7 @@ partial class Setup:Form {
    if(stopRequested)throw new OperationCanceledException("Stop requested before dependency installation");
    report("EMBER_STAGE:stage_prepare");
    string args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+Path.Combine(dir,"Setup.ps1")+"\" -Components "+Components()+" -Compute "+compute+" -Language "+lang+" -Models "+Models()+" -Packs "+Packs()+" -Tools "+(optionalGit?"all":"required")+" -Resume";
+   if(packageOnly&&VirtualMachine())args+=" -PackageOnly";
    string bridgeConfig=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"EmberVideo-PrivateBridge.json");
    if(bridgeWanted&&File.Exists(bridgeConfig))args+=" -BridgeConfig \""+bridgeConfig+"\"";
    var info=new ProcessStartInfo("powershell.exe",args){WorkingDirectory=dir,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=System.Text.Encoding.UTF8,StandardErrorEncoding=System.Text.Encoding.UTF8};

@@ -6,6 +6,7 @@ param(
  [ValidateSet('auto','cuda','amd','intel','generic','cpu')][string]$Compute='auto',
  [ValidateSet('en','ru')][string]$Language='en',
  [switch]$Resume,
+ [switch]$PackageOnly,
  [string]$BridgeConfig=''
 )
 $ErrorActionPreference='Stop'
@@ -73,14 +74,17 @@ $python=Join-Path $pythonHome 'python.exe'
 Stage 'stage_detect'
 $inventory=Get-EmberInventory $python
 $requestedCompute=$Compute
-if($Compute -eq 'auto' -or $Compute -notin $inventory.available_profiles){
+if($PackageOnly -and -not $inventory.virtual_machine){throw 'Package-only test requires a detected virtual machine.'}
+if($PackageOnly -and $Compute -eq 'auto'){throw 'Select an explicit package profile for VM testing.'}
+if(-not $PackageOnly -and ($Compute -eq 'auto' -or $Compute -notin $inventory.available_profiles)){
  $Compute=$inventory.profile
  if($Compute -notin $inventory.available_profiles){$Compute='cpu'}
  if($requestedCompute -ne 'auto'){Write-Output ('EMBER_HARDWARE_FALLBACK: '+$requestedCompute+' -> '+$Compute+' (compatible GPU not detected)')}
 }
 $env:EMBER_SETUP_PROFILE=$Compute
+if($PackageOnly){Write-Output ('VM PACKAGE-ONLY TEST: '+$Compute+'; accelerator not validated; no driver installation or inference.')}
 $env:MAX_JOBS='2';$env:OMP_NUM_THREADS='2';$env:MKL_NUM_THREADS='2'
-@{components=$Components;models=$Models;packs=$Packs;tools=$Tools;compute=$Compute;requested_compute=$requestedCompute;language=$Language}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $journalDir 'attempt-options.json') -Encoding UTF8
+@{components=$Components;models=$Models;packs=$Packs;tools=$Tools;compute=$Compute;requested_compute=$requestedCompute;package_only=[bool]$PackageOnly;language=$Language}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $journalDir 'attempt-options.json') -Encoding UTF8
 $setupDir=Join-Path $tools 'setup'
 New-Item -ItemType Directory -Force -Path $setupDir|Out-Null
 $inventory|Add-Member -NotePropertyName selected_profile -NotePropertyValue $Compute -Force
@@ -89,13 +93,16 @@ Write-Output ('Selected hardware profile: '+$Compute+'; graphics drivers unchang
 if($inventory.python.status -eq 'reuse'){$python=$inventory.python.path;Write-Output ('Reusing Python '+$inventory.python.version+' at '+$python)}
 
 function Fetch-Signed([string]$Url,[string]$Path,[string]$Publisher){
- if(-not (Test-Path -LiteralPath $Path)){Write-Output ('Downloading '+[IO.Path]::GetFileName($Path));Invoke-WebRequest -UseBasicParsing -TimeoutSec 300 -Uri $Url -OutFile "$Path.part";Move-Item -LiteralPath "$Path.part" -Destination $Path -Force}
+ if(-not (Test-Path -LiteralPath $Path)){Write-Output 'EMBER_TRANSFER: 0|1|closed';Write-Output ('Downloading '+[IO.Path]::GetFileName($Path));Invoke-WebRequest -UseBasicParsing -TimeoutSec 300 -Uri $Url -OutFile "$Path.part";Move-Item -LiteralPath "$Path.part" -Destination $Path -Force}
+ Write-Output 'EMBER_TRANSFER: 1|1|closed'
  Write-Output ('Checking publisher signature: '+[IO.Path]::GetFileName($Path))
  $sig=Get-AuthenticodeSignature -LiteralPath $Path
  if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch $Publisher){throw "Invalid installer signature: $Path"}
 }
 Write-Output 'EMBER_COUNT: prerequisites|0|3|0'
 Stage 'stage_python'
+Write-Output 'EMBER_CATEGORY: system|0|3|0'
+Write-Output 'EMBER_INSTALL_BATCH: 0|1|closed'
 if($inventory.python.status -ne 'reuse'){
  $python=Join-Path $pythonHome 'python.exe'
  $file=Join-Path $downloads 'python-3.12.10-amd64.exe'
@@ -107,8 +114,12 @@ $resolvedPython=Get-EmberPython $python
 if($resolvedPython.status -ne 'reuse'){throw 'Compatible Python 3.12 x64 with venv and ensurepip is required'}
 $python=$resolvedPython.path
 Write-Output ('COMPLETED Python '+$resolvedPython.version)
+Write-Output 'EMBER_INSTALL_BATCH: 1|1|closed'
+Write-Output 'EMBER_CATEGORY: system|1|3|0'
 Write-Output 'EMBER_COUNT: prerequisites|1|3|0'
 Stage 'stage_vc'
+Write-Output 'EMBER_CATEGORY: system|1|3|0'
+Write-Output 'EMBER_INSTALL_BATCH: 0|1|closed'
 if($inventory.vc.status -eq 'reuse'){Write-Output ('Reusing Visual C++ '+$inventory.vc.version)}else{
 $vc=Join-Path $downloads 'vc_redist.x64.exe'
 Fetch-Signed 'https://aka.ms/vc14/vc_redist.x64.exe' $vc 'Microsoft Corporation'
@@ -116,8 +127,12 @@ $p=Start-Process -FilePath $vc -ArgumentList '/install /quiet /norestart' -Wait 
 if($p.ExitCode -notin @(0,1638,3010)){throw "VC++ runtime installation failed: $($p.ExitCode)"}
 }
 Write-Output 'COMPLETED Visual C++ prerequisite'
+Write-Output 'EMBER_INSTALL_BATCH: 1|1|closed'
+Write-Output 'EMBER_CATEGORY: system|2|3|0'
 Write-Output 'EMBER_COUNT: prerequisites|2|3|0'
 Stage 'stage_git'
+Write-Output 'EMBER_CATEGORY: system|2|3|0'
+Write-Output 'EMBER_INSTALL_BATCH: 0|1|closed'
 $requiresGit=($Models -eq 'all' -and $Components -in @('all')) -or ((($Models -eq 'all') -or (($Models -split ',') | Where-Object {$_ -in @('cosyvoice','enhance')})) -and (($Components -split ',') | Where-Object {$_ -in @('all','audio','training')})) -or ($Compute -eq 'cuda' -and (($Components -split ',') | Where-Object {$_ -in @('all','video')}) -and ($Models -eq 'all' -or 'ltx' -in ($Models -split ',')))
 if($Tools -eq 'all' -or $requiresGit){
  if($inventory.git.status -eq 'reuse'){$env:Path=(Split-Path $inventory.git.path -Parent)+';'+$env:Path;Write-Output ('Reusing '+$inventory.git.version)}else{
@@ -130,9 +145,13 @@ if($Tools -eq 'all' -or $requiresGit){
  }
 }
 Write-Output 'COMPLETED Git prerequisite decision'
+Write-Output 'EMBER_INSTALL_BATCH: 1|1|closed'
+Write-Output 'EMBER_CATEGORY: system|3|3|0'
 Write-Output 'EMBER_COUNT: prerequisites|3|3|0'
 Stage 'stage_dependencies'
-& $python 'scripts/online_setup.py' --components $Components --compute $Compute --models $Models --packs $Packs
+$setupArgs=@('scripts/online_setup.py','--components',$Components,'--compute',$Compute,'--models',$Models,'--packs',$Packs)
+if($PackageOnly){$setupArgs+='--package-only'}
+& $python @setupArgs
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
 Write-Output 'COMPLETED dependency provisioning'
 $bridgeWarning=''

@@ -5,7 +5,7 @@ panel_error	Ember dashboard did not start in this session.	Панель Ember н
 welcome	From idea to finished video	От идеи до готового видео
 welcome_body	Plan with AI, generate narration, edit scenes, add subtitles and export. Choose your language and destination. The application is included; internet is needed for dependencies.	Планируйте с ИИ, создавайте озвучку, монтируйте сцены, добавляйте субтитры и экспортируйте видео. Выберите язык и папку. Для загрузки зависимостей нужен интернет.
 hardware	Choose your hardware	Выберите оборудование
-hardware_body	Only detected compatible hardware is selectable. A VM without NVIDIA automatically uses CPU. No GPU driver or CUDA Toolkit installer is ever run.	Доступно только обнаруженное совместимое оборудование. Виртуальная машина без NVIDIA использует CPU. Драйверы GPU и CUDA Toolkit не устанавливаются.
+hardware_body	Detected hardware is selected automatically. In a VM, you can explicitly test GPU package installation. No graphics drivers or CUDA Toolkit are installed.	Совместимое оборудование выбирается автоматически. В ВМ можно явно проверить установку пакетов GPU. Драйверы GPU и CUDA Toolkit не устанавливаются.
 components	Choose what to install	Выберите компоненты
 components_body	All compatible capabilities are selected by default. Existing components are retained; models are selected on the next screens.	По умолчанию выбраны все совместимые возможности. Установленные компоненты сохраняются; модели выбираются далее.
 finish	Ready to install	Всё готово к установке
@@ -157,3 +157,15 @@ stage_model_hebrew_full	Installing Ivrit ASR Full	Установка Ivrit ASR F
 stage_pack_music	Installing starter music	Установка стартовой музыки
 stage_pack_sounds	Registering sound effects	Подготовка звуковых эффектов
 stage_public_voice	Installing public voice reference	Установка открытого образца голоса
+vm_package_test	VM: install GPU packages only	ВМ: установить только пакеты GPU
+vm_package_test_body	Select NVIDIA, AMD or Intel to check package installation without a physical GPU. No driver installation or GPU validation.	Выберите NVIDIA, AMD или Intel для проверки установки пакетов без физического GPU. Без драйверов и проверки GPU.
+download_files	Downloads	Загрузки
+install_files	Packages installed	Установлено пакетов
+discovered_so_far	discovered so far	найдено на данный момент
+category_system	System files and tools	Системные файлы и инструменты
+category_audio_dependencies	Audio dependencies	Звуковые зависимости
+category_audio_models	Audio models	Звуковые модели
+category_speech_recognition	Speech recognition and dubbing	Распознавание речи и дубляж
+category_image_video	Image and video models	Модели изображения и видео
+category_voices	Voice references	Голосовые образцы
+category_media	Music and sound effects	Музыка и звуковые эффекты
