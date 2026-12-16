@@ -50,13 +50,14 @@ def local_status():
 
 
 def update_status():
-    """Check on first dashboard access and at most every six hours.
-
-    This never stages or executes an installer. The owner confirms installation.
-    """
+    """Schedule a rate-limited check without blocking dashboard or starting setup."""
     global _LAST_CHECK
-    if time.monotonic() - _LAST_CHECK >= _CHECK_INTERVAL:
-        check_updates()
+    now = time.monotonic()
+    if now - _LAST_CHECK >= _CHECK_INTERVAL and _LOCK.acquire(blocking=False):
+        _LAST_CHECK = now
+        _LOCK.release()
+        threading.Thread(target=check_updates, daemon=True,
+                         name="ember-update-check").start()
     return _current()
 
 
