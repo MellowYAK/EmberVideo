@@ -235,3 +235,7 @@ RC21: resumable HTTP downloads with range validation, retries and strict digest 
 
 ### RC23
 FLEURS reference installation provisions SoundFile in the application virtual environment and performs hash-preserving normalization there.
+
+
+## RC24 release finalization — 2026-12-16
+Development VERSION: 0.3.440-rc24. Reference replacement safety fix committed in be53bb5. RC22 unidentified optional failures are tracked separately and do not gate this release. Build, publication and deployment remain pending until actual evidence is recorded. No optional tests or application launch.
