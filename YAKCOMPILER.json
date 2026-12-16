@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc26",
+  "version": "0.3.440-rc27",
   "channel": "rc",
   "ready": true,
-  "notes": "Incremental installation and repair, verified application updates, local media import, transcription and dubbing integration."
+  "notes": "Visible integrity scan progress, public GitHub update checks, consolidated installation diagnostics, short pip build paths and sound manifest correction."
 }

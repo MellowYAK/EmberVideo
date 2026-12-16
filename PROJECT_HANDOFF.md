@@ -1,3 +1,74 @@
+## RC27 — active Git development checkpoint
+
+Active branch: `rc12-copper`. VERSION: `0.3.440-rc27`.
+This checkpoint contains the RC26 installation fixes described below, plus the
+installer target version shown on the first screen and every subsequent wizard
+screen. The value comes from the embedded VERSION resource, never a hardcoded RC.
+
+Delivery is Git only. Do not create ZIPs, upload chat artifacts, compile, install,
+launch or publish a binary release. The owner builds with the existing YakCompiler
+using https://github.com/MellowYAK/EmberVideo/tree/rc12-copper . Maintain this branch
+and the repository handoff; do not create a replacement development branch.
+The earlier uncommitted patch/file-delivery instructions below are superseded:
+these changes belong to the RC27 Git source checkpoint. RC26 remains the latest
+published binary. RC27 Windows build and acceptance remain pending. Source
+validation: Python syntax, JSON/translation structure and diff checks only.
+
+Next: owner builds this RC27 source, then supplies actual Windows acceptance logs.
+Do not repeat source work or claim the RC27 installer has already been built.
+
+### Prior implementation detail and evidence
+
+## Current checkpoint: RC27 source update — 2026-12-16
+
+This section supersedes stale release/build instructions below. Active upstream
+branch: `rc12-copper`. Base: `aba095846dafe13d40df463a42826aea62352f8a`
+(tag `v0.3.440-rc26`). This delivery is an uncommitted cloud source patch for
+`0.3.440-rc27`; it has not been pushed, built, published or installed.
+RC26 is the latest verified published binary, not RC25. Public release metadata
+and manifest confirm installer size 66,253,824 bytes and SHA-256
+`2d4ab2849794687b2c549c682203332cff1d01e697b6b765319c6469cb4787f6`.
+
+Owner's RC26 log ends with `installed_with_omissions`: 24/28 components completed,
+4 failed. ESpeech failed building transformers-stream-generator with WinError
+206 (temporary build path too long); CosyVoice and Enhance were blocked by that
+dependency. Sound pack failed because desktop.ini was treated as audio payload.
+All four FLEURS samples were reconstructed and matched their original hashes.
+This is installation evidence, not full studio/GPU/runtime acceptance. Existing
+packages, environments and downloads were reused; the outcome label `updated`
+also includes reconciliation and does not mean everything was reinstalled.
+
+RC27 source changes: visible scan phase/component/file/byte progress and chunked
+cancellable hashing; public-first GitHub requests with credential fallback and
+separate rate-limit/access errors; translated neutral access labels; consolidation
+of installation-owned diagnostics in installer-live.log; short isolated pip build
+directories; removal of two OS metadata files from the sound integrity manifest.
+Media and reference hashes remain strict. Native prerequisite logs are retained.
+
+Next action: owner applies this patch to the exact RC26 source, reviews and commits
+it on the active branch, then explicitly requests/runs their Windows build via
+YakCompiler. Build script is unchanged. No agent local access, build, installation,
+launch, tests, GitHub Actions or publication is authorized by this delivery.
+Static Python syntax and JSON/TSV checks are the only new validation. Windows C#,
+PowerShell, actual public updater, short-path wheel build and recovery require
+owner acceptance. API/network errors must not be described as proven private-repo
+requirements. Persistent model integrity scans remain potentially expensive.
+
+The consolidated log includes native setup stdout/stderr, file/rollback decisions,
+root setup *.log files, selected setup receipts and inventories, dependency-backup
+journals, setup-startup.log and setup-launcher.log, with existing secret redaction.
+It does not recursively ingest personal configuration, media, models or arbitrary
+system logs. Logs written only outside these installation-owned locations by an
+external tool, crashes/power loss before consolidation, and a launcher exit line
+written after the GUI exits are outside that snapshot. Collection failures are
+explicitly recorded. The button opens this one consolidated installer-live.log.
+
+The owner's current cloud/file-delivery/no-push instructions override older
+connector, direct-write and no-chat-package instructions below. Preserve i18n,
+existing data, selections, update validation, rollback and the YakCompiler contract.
+
+### Earlier checkpoint and standing architectural context
+
 ## YakCompiler | Owner-operated Windows builds
 
 Build entry point is D:\YAKCOMPILER\Start.cmd on the owner's Windows PC. Paste the repository, branch or full commit URL. The bare repository URL selects rc12-copper. The operator builds locally and may publish the verified files to a GitHub prerelease with a separate confirmation. No agent launch, Actions or automatic publication. A ready source is not a tested Windows release. RC25 is still the last reported release.

@@ -1,4 +1,4 @@
-﻿"""RC22 owner-triggered updates from trusted local releases or GitHub Releases.
+"""RC22 owner-triggered updates from trusted local releases or GitHub Releases.
 
 Only official GitHub API origins are contacted. Authentication uses an
 explicit environment token or the current Windows user's pre-existing GitHub
@@ -116,10 +116,29 @@ def _token():
         return ""
 
 
-def _headers(accept="application/vnd.github+json"):
+class GitHubAccessError(RuntimeError):
+    pass
+
+
+class GitHubRateLimitError(RuntimeError):
+    pass
+
+
+def _access_error(response):
+    if response.status_code==429 or (response.status_code==403 and
+            (response.headers.get("X-RateLimit-Remaining")=="0" or response.headers.get("Retry-After"))):
+        raise GitHubRateLimitError("GitHub API rate limit")
+    if response.status_code in (403,404):
+        raise GitHubAccessError("GitHub repository or asset unavailable")
+    if response.status_code==401:
+        raise PermissionError("GitHub rejected authentication")
+    response.raise_for_status()
+
+
+def _headers(accept="application/vnd.github+json", authenticated=False):
     value = {"Accept": accept, "User-Agent": "Ember-Video-Owner-Updater",
              "X-GitHub-Api-Version": "2022-11-28"}
-    token = _token()
+    token = _token() if authenticated else ""
     if token:
         value["Authorization"] = "Bearer " + token
     return value
@@ -130,9 +149,9 @@ def _github_get_json(url):
         raise ValueError("Untrusted GitHub API origin")
     with httpx.Client(timeout=12, follow_redirects=False, trust_env=False) as client:
         response = client.get(url, headers=_headers())
-        if response.status_code in (401, 403):
-            raise PermissionError("GitHub release access requires authentication")
-        response.raise_for_status()
+        if response.status_code in (401,403,404,429) and _token():
+            response = client.get(url, headers=_headers(authenticated=True))
+        _access_error(response)
         return response.json()
 
 
@@ -145,19 +164,20 @@ def _asset_bytes(asset_id, limit):
     if not isinstance(asset_id, int) or asset_id < 1:
         raise ValueError("Invalid GitHub asset ID")
     url = _API + "/releases/assets/" + str(asset_id)
-    headers = _headers("application/octet-stream")
     with httpx.Client(timeout=httpx.Timeout(45, connect=12),
                       follow_redirects=True, trust_env=False) as client:
-        with client.stream("GET", url, headers=headers) as response:
-            if response.status_code in (401, 403):
-                raise PermissionError("GitHub asset download requires authentication")
-            response.raise_for_status()
-            count = 0
-            for block in response.iter_bytes(1024 * 1024):
-                count += len(block)
-                if count > limit:
-                    raise ValueError("GitHub release asset exceeds size limit")
-                yield block
+        for authenticated in (False, True):
+            with client.stream("GET", url, headers=_headers("application/octet-stream",authenticated)) as response:
+                if not authenticated and response.status_code in (401,403,404,429) and _token():
+                    continue
+                _access_error(response)
+                count = 0
+                for block in response.iter_bytes(1024 * 1024):
+                    count += len(block)
+                    if count > limit:
+                        raise ValueError("GitHub release asset exceeds size limit")
+                    yield block
+                return
 
 
 def _release_manifest():
@@ -244,6 +264,10 @@ def check_updates():
             if _valid_download(existing):
                 _CACHE.update(status='staged',staged=str(existing),received=existing.stat().st_size)
                 audit('recovered_verified_installer')
+    except GitHubAccessError:
+        _CACHE.update(status="error", available=False, error="github_access_unavailable")
+    except GitHubRateLimitError:
+        _CACHE.update(status="error", available=False, error="github_rate_limited")
     except PermissionError:
         _CACHE.update(status="auth_required", available=False, error="github_auth_required")
     except (OSError, ValueError, TypeError, KeyError, httpx.HTTPError):
@@ -311,6 +335,10 @@ def stage_update():
                 time.sleep(2**attempt)
         os.replace(temp, destination)
         _CACHE.update(status="staged", staged=str(destination), error="")
+    except GitHubAccessError:
+        _CACHE.update(status="error", available=False, error="github_access_unavailable")
+    except GitHubRateLimitError:
+        _CACHE.update(status="error", available=False, error="github_rate_limited")
     except PermissionError:
         _CACHE.update(status="auth_required", error="github_auth_required")
     except (OSError, ValueError, TypeError, KeyError, httpx.HTTPError):

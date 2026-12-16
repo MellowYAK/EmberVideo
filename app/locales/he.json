@@ -3338,7 +3338,7 @@
   "server.video.hub_reason_mcp_tools_error": "בקשת הכלים נכשלה",
   "server.video.hub_reason_mcp_tools_http": "שגיאת HTTP ברשימת הכלים",
   "server.video.hub_reason_mcp_tools_invalid": "רשימת הכלים אינה תקינה",
-  "server.video.hub_update_state_auth_required": "נדרשת התחברות לחשבון GitHub עם גישה למאגר הפרטי",
+  "server.video.hub_update_state_auth_required": "GitHub דחה את פרטי ההתחברות",
   "server.video.hub_update_inventory_title": "מצב הרכיבים בהתקנה הקיימת",
   "server.video.hub_update_item_installed": "מותקן ומאומת",
   "server.video.hub_update_item_missing": "חסר",
@@ -3359,5 +3359,7 @@
   "server.video.hub_update_error_installer_stage_failed": "הורדת המתקין או אימות הקובץ נכשלו. נסו שוב.",
   "server.video.hub_update_error_release_source_unavailable": "מקור העדכון אינו זמין או אינו תקין.",
   "server.video.hub_update_error_installer_launch_failed": "ההתקנה לא הושלמה. בדקו את יומן ההתקנה.",
-  "server.video.hub_update_error_github_auth_required": "נדרשת הרשאת גישה למאגר GitHub."
+  "server.video.hub_update_error_github_auth_required": "פרטי ההתחברות נדחו. מאגר ציבורי אינו דורש התחברות; בדקו הגדרות גישה.",
+  "server.video.hub_update_error_github_rate_limited": "GitHub הגביל זמנית את מספר הבקשות. נסו שוב מאוחר יותר.",
+  "server.video.hub_update_error_github_access_unavailable": "לא ניתן לגשת למאגר או לקובץ העדכון. בדקו זמינות, הרשאות או חסימת רשת."
 }

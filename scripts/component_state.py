@@ -11,7 +11,8 @@ VIDEO=TOOLS/'i2v'
 IMAGE=TOOLS/'t2i'
 MUSIC=TOOLS/'ember-video/media/music'
 SKIP={'.git','.cache','__pycache__','.locks'}
-AUDIO=json.loads((ROOT/'requirements-windows/sounds.json').read_text(encoding='utf-8'))
+AUDIO={k:v for k,v in json.loads((ROOT/'requirements-windows/sounds.json').read_text(encoding='utf-8')).items()
+       if Path(k).name.lower() not in {'desktop.ini','thumbs.db','.ds_store'}}
 
 def digest(p):
     with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
@@ -131,6 +132,33 @@ class Inventory:
         self.compute,self.models,self.event,self.cancel=compute,models,event,cancel
         self.damage={}
         self.cache={}
+        self.component=''
+        self.checked_files=0
+        self.checked_bytes=0
+        self.last_progress=0
+    def progress(self,path,amount=0,done=False,force=False):
+        self.cancel()
+        self.checked_bytes+=amount
+        self.checked_files+=int(done)
+        now=time.monotonic()
+        if force or now-self.last_progress>=2:
+            # Emit only real work, including chunks of large models. This is not
+            # a heartbeat for an idle or hung child process.
+            self.event('integrity_progress',component=self.component,
+                       file=str(path),checked_files=self.checked_files,
+                       checked_bytes=self.checked_bytes)
+            print('EMBER_SCAN: '+self.component+'|'+str(self.checked_files)+'|'+str(self.checked_bytes),flush=True)
+            self.last_progress=now
+    def hash(self,path,git_blob=False):
+        self.progress(path)
+        h=(hashlib.sha1(('blob '+str(path.stat().st_size)+chr(0)).encode(),usedforsecurity=False)
+           if git_blob else hashlib.sha256())
+        with path.open('rb') as source:
+            for block in iter(lambda:source.read(1024*1024),b''):
+                h.update(block)
+                self.progress(path,len(block))
+        self.progress(path,done=True)
+        return h.hexdigest()
     def scan(self,name):
         roots=envs(name)+resources(name,self.compute)
         result={}
@@ -146,18 +174,20 @@ class Inventory:
                 self.cancel()
                 st=p.stat()
                 key=(str(p),st.st_size,st.st_mtime_ns,st.st_ctime_ns)
-                if key not in self.cache:self.cache[key]=digest(p)
+                if key not in self.cache:self.cache[key]=self.hash(p)
                 result[p.relative_to(ROOT).as_posix()]=self.cache[key]
             if before==len(result):raise ValueError('Missing component files: '+str(root))
         return result
     def ready(self,name,prior):
+        self.component=name
+        self.progress(name,force=True)
         if name=='pack-sounds':
             try:sound_check();return True
             except (OSError,ValueError):return False
         if not isinstance(prior,dict) or not isinstance(prior.get('files'),dict) or not prior.get('files'):
             self.damage[name]=upstream_issues(name,self)
             for folder in envs(name):
-                self.damage[name].extend(broken_packages(folder,self.cancel))
+                self.damage[name].extend(broken_packages(folder,self.cancel,self))
             if self.damage[name]:self.event('legacy_damage',component=name,files=self.damage[name][:40])
             return False
         try:
@@ -172,6 +202,8 @@ class Inventory:
             self.event('inventory_incomplete',component=name,error=str(exc))
             return False
     def capture(self,name):
+        self.component=name
+        self.progress(name,force=True)
         data=self.scan(name)
         mismatches=upstream_issues(name,self)
         if mismatches:raise ValueError('Model metadata mismatch: '+str(mismatches[:4]))
@@ -238,18 +270,15 @@ def upstream_issues(name,inventory):
             if len(etag)==64:
                 st=p.stat()
                 key=(str(p),st.st_size,st.st_mtime_ns,st.st_ctime_ns)
-                if key not in inventory.cache:inventory.cache[key]=digest(p)
+                if key not in inventory.cache:inventory.cache[key]=inventory.hash(p)
                 actual=inventory.cache[key]
             else:
-                h=hashlib.sha1(('blob '+str(p.stat().st_size)+chr(0)).encode(),usedforsecurity=False)
-                with p.open('rb') as f:
-                    for block in iter(lambda:f.read(1024*1024),b''):h.update(block)
-                actual=h.hexdigest()
+                actual=inventory.hash(p,git_blob=True)
             if actual!=etag:bad.append(p.relative_to(ROOT).as_posix())
     if count:inventory.event('model_metadata_check',component=name,files=count,invalid=len(bad))
     return bad
 
-def broken_packages(folder,cancel):
+def broken_packages(folder,cancel,inventory=None):
     """Check installed wheel RECORD hashes before adopting untracked environments."""
     import importlib.metadata,base64
     site=folder/'Lib/site-packages'
@@ -260,6 +289,6 @@ def broken_packages(folder,cancel):
             cancel()
             path=Path(package.locate_file(f))
             if not path.resolve().is_relative_to(site.resolve()):continue
-            if not path.is_file() or base64.urlsafe_b64encode(bytes.fromhex(digest(path))).decode().rstrip('=')!=f.hash.value:
+            if not path.is_file() or base64.urlsafe_b64encode(bytes.fromhex(inventory.hash(path) if inventory else digest(path))).decode().rstrip('=')!=f.hash.value:
                 return [path.relative_to(ROOT).as_posix()]
     return []

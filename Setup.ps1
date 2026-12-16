@@ -184,7 +184,9 @@ Write-Output 'EMBER_INSTALL_BATCH: 0|1|closed'
 if($inventory.vc.status -eq 'reuse'){Write-Output ('Reusing Visual C++ '+$inventory.vc.version)}else{
 $vc=Join-Path $downloads 'vc_redist.x64.exe'
 Fetch-Signed 'https://aka.ms/vc14/vc_redist.x64.exe' $vc 'Microsoft Corporation'
-$p=Start-Process -FilePath $vc -ArgumentList '/install /quiet /norestart' -Wait -PassThru
+$vcLog=Join-Path $setupDir ('vc-install-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'.log')
+$p=Start-Process -FilePath $vc -ArgumentList @('/install','/quiet','/norestart','/log',('"'+$vcLog+'"')) -Wait -PassThru
+Write-Output ('VC++ installer exit='+$p.ExitCode+' log='+$vcLog)
 if($p.ExitCode -notin @(0,1638,3010)){throw "VC++ runtime installation failed: $($p.ExitCode)"}
 }
 Write-Output 'COMPLETED Visual C++ prerequisite'
@@ -198,7 +200,7 @@ $requiresGit=($Models -eq 'all' -and $Components -in @('all')) -or ((($Models -e
 if($Tools -eq 'all' -or $requiresGit){
  if($inventory.git.status -eq 'reuse'){$env:Path=(Split-Path $inventory.git.path -Parent)+';'+$env:Path;Write-Output ('Reusing '+$inventory.git.version)}else{
   if(-not (Get-Command winget.exe -ErrorAction SilentlyContinue)){throw 'Git for Windows required for source engines. Install Git or use core setup.'}
-  & winget install --id Git.Git --exact --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity
+  & winget install --id Git.Git --exact --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity --log (Join-Path $setupDir ('git-install-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'.log'))
   if($LASTEXITCODE -ne 0){throw "Git installation failed: $LASTEXITCODE"}
   $installedGit=Get-EmberGit
   if($installedGit.status -ne 'reuse'){throw 'Compatible Git not found after installation'}

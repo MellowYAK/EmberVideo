@@ -1,3 +1,40 @@
+## RC27 — active Git development checkpoint
+
+Active branch: `rc12-copper`. VERSION: `0.3.440-rc27`.
+This checkpoint contains the RC26 installation fixes described below, plus the
+installer target version shown on the first screen and every subsequent wizard
+screen. The value comes from the embedded VERSION resource, never a hardcoded RC.
+
+Delivery is Git only. Do not create ZIPs, upload chat artifacts, compile, install,
+launch or publish a binary release. The owner builds with the existing YakCompiler
+using https://github.com/MellowYAK/EmberVideo/tree/rc12-copper . Maintain this branch
+and the repository handoff; do not create a replacement development branch.
+The earlier uncommitted patch/file-delivery instructions below are superseded:
+these changes belong to the RC27 Git source checkpoint. RC26 remains the latest
+published binary. RC27 Windows build and acceptance remain pending. Source
+validation: Python syntax, JSON/translation structure and diff checks only.
+
+Next: owner builds this RC27 source, then supplies actual Windows acceptance logs.
+Do not repeat source work or claim the RC27 installer has already been built.
+
+### Prior implementation detail and evidence
+
+## 0.3.440-rc27 — source patch, 2026-12-16
+
+- Show actual integrity scan progress before provisioning; clear prerequisite counters.
+- Try public GitHub access before optional credentials; distinguish rate limit and access failure.
+- Consolidate installation diagnostics and retain native prerequisite logs in the main log.
+- Use short isolated pip build paths for the evidenced WinError 206; exclude desktop.ini from audio hashes.
+
+Base RC26: aba095846dafe13d40df463a42826aea62352f8a. Source patch only; not pushed,
+built, released or installed. RC26 publication verified, installation ended 24/28
+with four failures. All four FLEURS hashes passed. Read PROJECT_HANDOFF.md for
+precise evidence, scope and next owner action. Older RC25/no-RC26-release statements
+below are obsolete. Windows acceptance remains pending. Current owner instructions
+require cloud source delivery without agent build, local access or GitHub push.
+
+### Previous records
+
 ## Ember Video 0.3.440-rc26 | Stage 2 source | 2026-12-16
 
 - Import local images, audio and video by picker or drop. Identify legacy duplicates, attach media to projects, and use library tracks and clips for transcription, scenes and dubbing.

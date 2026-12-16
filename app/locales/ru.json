@@ -5669,7 +5669,7 @@
   "server.video.hub_reason_mcp_tools_error": "Не удалось получить инструменты",
   "server.video.hub_reason_mcp_tools_http": "HTTP ошибка списка инструментов",
   "server.video.hub_reason_mcp_tools_invalid": "Неверный список инструментов",
-  "server.video.hub_update_state_auth_required": "Требуется авторизация GitHub с доступом к приватному репозиторию",
+  "server.video.hub_update_state_auth_required": "GitHub отклонил данные авторизации",
   "server.video.hub_update_inventory_title": "Состояние компонентов установленной версии",
   "server.video.hub_update_item_installed": "Установлен и проверен",
   "server.video.hub_update_item_missing": "Отсутствует",
@@ -5690,5 +5690,7 @@
   "server.video.hub_update_error_installer_stage_failed": "Не удалось скачать или проверить установщик. Повторите попытку.",
   "server.video.hub_update_error_release_source_unavailable": "Источник обновлений недоступен или повреждён.",
   "server.video.hub_update_error_installer_launch_failed": "Установка не завершена. Проверьте журнал установки.",
-  "server.video.hub_update_error_github_auth_required": "Требуется доступ к репозиторию GitHub."
+  "server.video.hub_update_error_github_auth_required": "Авторизация отклонена. Для публичного репозитория вход не нужен; проверьте настройки доступа.",
+  "server.video.hub_update_error_github_rate_limited": "Временно превышен лимит запросов GitHub. Повторите позже.",
+  "server.video.hub_update_error_github_access_unavailable": "Репозиторий или файл обновления недоступен. Проверьте доступность, права и ограничения сети."
 }

@@ -3,6 +3,9 @@ The resolver's download total is open-ended until resolution is complete.
 Older pip variants still retain normal console output if a hook is unavailable.
 """
 import functools
+import os
+import tempfile
+from pathlib import Path
 import sys
 import threading
 
@@ -77,8 +80,31 @@ def observe():
 if __name__=='__main__':
     print('EMBER_TRANSFER: 0|0|open',flush=True)
     print('EMBER_INSTALL_BATCH: 0|0|open',flush=True)
-    observe()
-    from pip._internal.cli.main import main
-    status=main(sys.argv[1:])
-    if status==0:close_transfers()
+    def invoke():
+        observe()
+        from pip._internal.cli.main import main
+        status=main(sys.argv[1:])
+        if status==0:close_transfers()
+        return status
+    if os.name=='nt':
+        # Setup's download directory has a long GUID name. pip adds several
+        # nested build names; legacy setup.py then exceeds MAX_PATH (206).
+        # Use a unique short child on a writable local volume, not registry edits.
+        candidates=[Path(__file__).resolve().anchor,os.environ.get('LOCALAPPDATA',''),os.environ.get('TEMP','')]
+        for candidate in candidates:
+            if not candidate:continue
+            base=Path(candidate)/'EmberTmp'
+            try:
+                base.mkdir(parents=True,exist_ok=True)
+                if base.is_symlink() or base.is_junction():continue
+                temporary=tempfile.TemporaryDirectory(prefix='p',dir=base)
+                break
+            except OSError:continue
+        else:raise OSError('No writable local pip build directory')
+        with temporary as short:
+            os.environ['TEMP']=os.environ['TMP']=short
+            tempfile.tempdir=short
+            print('PIP_BUILD_TEMP: '+short,flush=True)
+            status=invoke()
+    else:status=invoke()
     raise SystemExit(status)

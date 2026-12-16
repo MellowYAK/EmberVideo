@@ -184,3 +184,10 @@ update_confirm	Start the installer now? Ember services will stop during update.	
 
 start_menu_ready	Start Ember Video is available from the Start menu.	Start Ember Video доступен в меню «Пуск».
 shortcut_missing	Shortcut was not created. Open EmberTray.exe in the installation directory.	Ярлык не создан. Откройте EmberTray.exe в папке программы.
+
+stage_inventory	Checking existing components	Проверка установленных компонентов
+count_inventory	Components checked	Проверено компонентов
+verifying_component	Verifying existing files:	Проверка имеющихся файлов:
+verified_files	Files verified	Проверено файлов
+failed_components	Components needing repair	Компоненты для восстановления
+stage_collect_logs	Collecting installation diagnostics	Сбор журналов установки

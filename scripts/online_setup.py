@@ -510,7 +510,12 @@ def main():
           exclusions=omitted,previous_failures=old.get('failed',[]),reason='explicit_selection_and_hardware')
     inventory_rows={}
     outcomes={}
-    for name,_,_ in plan:
+    print('EMBER_STAGE:stage_inventory',flush=True)
+    for scan_index,(name,_,_) in enumerate(plan):
+        check_cancel()
+        print('EMBER_COUNT: inventory|'+str(scan_index)+'|'+str(len(plan))+'|0',flush=True)
+        print('EMBER_SCAN: '+name+'|'+str(inventory.checked_files)+'|'+str(inventory.checked_bytes),flush=True)
+        event('inventory_started',component=name,completed=scan_index,total=len(plan))
         try:existing=ready(name) and name not in forced and name not in old.get('failed',[])
         except InterruptedError:raise
         except (OSError,ValueError) as exc:
@@ -521,6 +526,7 @@ def main():
         inventory_rows[name]={'status':status,'previous_receipt':name in previous}
         print('Inventory: '+name+' | '+status,flush=True)
         event('component_detected',component=name,status=status,previous_receipt=name in previous,decision='reuse' if existing else 'reconcile',reason='explicit_repair' if name in forced else 'verified_hashes' if existing else 'previous_failure' if previous_failed else 'files_present_compatibility_unverified' if observed(name) else 'missing_files')
+    print('EMBER_COUNT: inventory|'+str(len(plan))+'|'+str(len(plan))+'|0',flush=True)
     atomic(STATE/'component-inventory.json',{'timestamp':utc(),'items':inventory_rows,'selected':sorted(selected),'models':sorted(models),'packs':sorted(packs),'compute':a.compute})
     def category(name):
         if name=='core':return 'system'
