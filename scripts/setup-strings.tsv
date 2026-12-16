@@ -3,7 +3,7 @@ exit	Stop all and exit	Остановить всё и выйти
 confirm_exit	Stop all Ember services and exit? Active jobs may be interrupted.	Остановить все службы Ember и выйти? Активные задачи могут быть прерваны.
 panel_error	Ember dashboard did not start in this session.	Панель Ember не запустилась в этой сессии.
 welcome	From idea to YouTube	От идеи до YouTube
-welcome_body	Plan scripts with AI agents, narrate, edit and publish. Online setup requires Git for Windows and read access to MellowYAK/EmberVideo.	ИИ-агенты помогают написать сценарий, озвучить, смонтировать и опубликовать ролик. Нужен Git для Windows с доступом к MellowYAK/EmberVideo.
+welcome_body	Plan scripts with AI agents, narrate, edit and publish. The application is included; selected dependencies need an internet connection.	ИИ-агенты помогают написать сценарий, озвучить, смонтировать и опубликовать ролик. Программа включена в установщик; для выбранных зависимостей нужен интернет.
 hardware	Choose your hardware	Выберите оборудование
 hardware_body	NVIDIA: CUDA engines. AMD, Intel and Generic: Vulkan image generation where supported, CPU voice fallback. CPU: no GPU required. Video animation and training may be unavailable without CUDA. Drivers are not installed automatically.	NVIDIA: движки CUDA. AMD, Intel и Generic: изображения через Vulkan при наличии поддержки, голос через CPU. CPU: видеокарта не нужна. Анимация и обучение могут быть недоступны без CUDA. Драйверы автоматически не устанавливаются.
 components	Choose what to install	Выберите компоненты
@@ -131,3 +131,6 @@ repair	Repair installation	Восстановление
 export	Export ZIP	Экспорт ZIP
 stage_media	Preparing media	Подготовка медиа
 git_access	Git could not retrieve the release. Check your network and repository access.	Git не смог получить релиз. Проверьте сеть и права доступа.
+startup_failed	The Ember Video installer could not open.	Не удалось открыть установщик Ember Video.
+startup_log	Startup log:	Журнал запуска:
+startup_log_unavailable	Could not create a log file.	Не удалось создать файл журнала.

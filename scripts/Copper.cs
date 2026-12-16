@@ -29,12 +29,26 @@ partial class Setup {
  }
 
  void Picture(string name){
-  using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("Copper"))
-  using(var z=new ZipArchive(s,ZipArchiveMode.Read))
-  using(var f=z.GetEntry(name+".png").Open())
-  using(var mem=new MemoryStream()){
-    f.CopyTo(mem);mem.Position=0;
-    using(var image=Image.FromStream(mem)){var old=art.Image;art.Image=new Bitmap(image);if(old!=null)old.Dispose();}
+  try{
+   using(var s=Assembly.GetExecutingAssembly().GetManifestResourceStream("Copper")){
+    if(s==null)throw new InvalidDataException("Copper resource missing");
+    using(var z=new ZipArchive(s,ZipArchiveMode.Read)){
+     var entry=z.GetEntry(name+".png");
+     if(entry==null)throw new InvalidDataException("Artwork missing: "+name);
+     using(var f=entry.Open())
+     using(var mem=new MemoryStream()){
+      f.CopyTo(mem);mem.Position=0;
+      using(var image=Image.FromStream(mem,true,true)){
+       var replacement=new Bitmap(image);
+       var old=art.Image;art.Image=replacement;if(old!=null)old.Dispose();
+      }
+     }
+    }
+   }
+  }catch(Exception e){
+   // Artwork is optional. Never prevent installation because of a resource or GDI+ error.
+   StartupTrace("WARNING artwork "+name+": "+e);
+   try{var old=art.Image;art.Image=null;art.BackColor=Color.FromArgb(47,35,25);if(old!=null)old.Dispose();}catch(Exception fallback){StartupTrace("WARNING artwork fallback: "+fallback);}
   }
  }
  string Flags(){
@@ -99,35 +113,5 @@ partial class Setup {
     using(var w=new StreamWriter(zip.CreateEntry("environment.txt").Open()))w.WriteLine(Environment.OSVersion+" / "+Environment.Version+" / "+ReleaseVersion()+" / "+Plan());
    }}catch(Exception e){body.Text=e.Message;}
   }
- }
- const string revision="c556d1568ee8db4da0ba7e95663af49ecbfff7bb";
- void Git(string cwd,string args){
-  var pi=new ProcessStartInfo("git.exe",args){UseShellExecute=false,WorkingDirectory=cwd,CreateNoWindow=true};
-  pi.EnvironmentVariables["GIT_TERMINAL_PROMPT"]="0";
-  using(var p=Process.Start(pi)){
-   while(!p.WaitForExit(500)){if(stopRequested){p.Kill();throw new OperationCanceledException();}}
-   if(p.ExitCode!=0)throw new IOException(L("git_access"));
-  }
- }
- void BaseFiles(string dir){
-  if(Assembly.GetExecutingAssembly().GetManifestResourceInfo("OnlineOnly")==null)return;
-  string tmp=Path.Combine(Path.GetTempPath(),"Ember-"+Guid.NewGuid().ToString("N"));
-  Directory.CreateDirectory(tmp);
-  try{
-   string repo=Path.Combine(tmp,"repo");
-   Git(tmp,"clone --no-checkout --single-branch --branch rc11-distribution https://github.com/MellowYAK/EmberVideo.git repo");
-   Git(repo,"archive --format=zip -o ../source.zip "+revision);
-   using(var zip=ZipFile.OpenRead(Path.Combine(tmp,"source.zip"))){
-    foreach(var e in zip.Entries){
-     if(stopRequested)throw new OperationCanceledException();
-     if(e.Name.Length==0||e.FullName.StartsWith(".tools/")||e.FullName.StartsWith(".venv/")||e.FullName==".env")continue;
-     string file=Path.GetFullPath(Path.Combine(dir,e.FullName));
-     if(!file.StartsWith(dir+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new InvalidDataException();
-     Directory.CreateDirectory(Path.GetDirectoryName(file));
-     string temp=file+".ember-update";
-     try{e.ExtractToFile(temp,true);if(File.Exists(file))File.Replace(temp,file,null);else File.Move(temp,file);}finally{if(File.Exists(temp))File.Delete(temp);}
-    }
-   }
-  }finally{try{Directory.Delete(tmp,true);}catch(IOException){}}
  }
 }

@@ -2,6 +2,10 @@
 
 These dated entries can contain obsolete paths and pre-separation behavior. Use [current architecture](ARCHITECTURE.md) and the [root README](../README.md) for operating instructions.
 
+## Release 0.3.440-rc13 — 2026-12-16
+
+- Windows-native Copper installer build, early startup log and visible startup exception handling; artwork failure no longer blocks opening the wizard. Old Mono online build superseded. Runtime acceptance pending.
+
 ## Release 0.3.439 - 2026-11-10
 
 - Resolve PowerShell consistently for YouTube credential reads/writes and voice credential reads, using built-in Windows PowerShell when optional pwsh is absent.

@@ -1,3 +1,6 @@
+# Windows 0.3.440-rc13
+Copper startup repair: Windows-native build, full embedded source, optional artwork fallback, early startup diagnostics and visible fatal-error dialog. The previous Mono-built online EXE is superseded. Start the new installer from an extracted local Windows folder. Startup log: `%LOCALAPPDATA%\EmberVideo\Logs\setup-startup.log` (fallback `%TEMP%\EmberVideo\Logs\setup-startup.log`). No automatic GPU drivers. Windows installation and runtime acceptance remain pending.
+
 # Windows 0.3.440-rc12
 Copper installer. See RC12-HANDOFF.md for packaging, capabilities and validation scope.
 

@@ -11,9 +11,68 @@ partial class Setup:Form {
  ProgressBar progress; Label stageLabel, elapsedLabel; RichTextBox liveLog; System.Windows.Forms.Timer activityTimer; System.Diagnostics.Stopwatch elapsed; string currentStage; string lastOperation="",failureReason="",operationEta=""; double priorSeconds=0; volatile bool stopRequested; long lastActivity; string installDir; Button stopButton; PictureBox art;Panel content;ComboBox languages;Button back,next,cancel;Label heading,body,step;TextBox path;
  static string ReleaseVersion(){using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberVersion"))using(var reader=new StreamReader(stream))return reader.ReadToEnd().Trim();}
  string L(string key){return EmberBrand.L(key,lang);}
- [STAThread] static int Main(){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);using(var f=new Setup()){Application.Run(f);return f.result;}}
+ static readonly object startupGate=new object();
+ static string startupLogPath="";
+ static int startupFailureShown;
+ static string StartupLog(){
+  if(startupLogPath.Length!=0)return startupLogPath;
+  foreach(string root in new[]{Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),Path.GetTempPath()}){
+   try{
+    if(String.IsNullOrEmpty(root))continue;
+    string dir=Path.Combine(root,"EmberVideo","Logs");
+    Directory.CreateDirectory(dir);
+    string file=Path.Combine(dir,"setup-startup.log");
+    using(var probe=new FileStream(file,FileMode.Append,FileAccess.Write,FileShare.ReadWrite)){}
+    startupLogPath=file;return file;
+   }catch{}
+  }
+  return "";
+ }
+ static void StartupTrace(string message){
+  lock(startupGate){
+   try{
+    string file=StartupLog();
+    if(file.Length!=0)File.AppendAllText(file,DateTime.Now.ToString("o")+" PID="+Process.GetCurrentProcess().Id+" "+message+Environment.NewLine,new System.Text.UTF8Encoding(false));
+   }catch{}
+  }
+ }
+ static string StartupText(string key,string fallback){
+  try{return EmberBrand.L(key,System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="ru"?"ru":"en");}
+  catch{return fallback;}
+ }
+ static void StartupFailure(Exception error){
+  StartupTrace("FATAL "+error);
+  if(System.Threading.Interlocked.Exchange(ref startupFailureShown,1)!=0)return;
+  try{
+   string file=StartupLog();
+   MessageBox.Show(StartupText("startup_failed","Setup could not open / Не удалось открыть установщик")+
+    Environment.NewLine+error.GetType().Name+": "+error.Message+
+    Environment.NewLine+Environment.NewLine+StartupText("startup_log","Startup log / Журнал запуска:")+" "+(file.Length==0?StartupText("startup_log_unavailable","Unavailable / Недоступен"):file),
+    "Ember Video Setup",MessageBoxButtons.OK,MessageBoxIcon.Error);
+  }catch{}
+ }
+ [STAThread] static int Main(){
+  StartupTrace("SETUP_START "+Environment.OSVersion+" CLR="+Environment.Version+" exe="+Application.ExecutablePath);
+  AppDomain.CurrentDomain.UnhandledException+=delegate(object sender,UnhandledExceptionEventArgs e){
+   var error=e.ExceptionObject as Exception;if(error!=null)StartupFailure(error);else StartupTrace("FATAL "+e.ExceptionObject);
+  };
+  try{
+   Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+   Application.ThreadException+=delegate(object sender,System.Threading.ThreadExceptionEventArgs e){
+    StartupFailure(e.Exception);Application.ExitThread();
+   };
+   Application.EnableVisualStyles();
+   Application.SetCompatibleTextRenderingDefault(false);
+   StartupTrace("CREATE_WINDOW version="+ReleaseVersion());
+   using(var f=new Setup()){
+    Application.Run(f);
+    StartupTrace("SETUP_EXIT result="+f.result);
+    return startupFailureShown==0?f.result:1;
+   }
+  }catch(Exception e){StartupFailure(e);return 1;}
+ }
  Setup(){
-  Text="Ember Video • Setup";Size=new Size(1010,650);MinimumSize=new Size(1010,650);MaximumSize=new Size(1010,650);StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;BackColor=Color.FromArgb(23,22,20);ForeColor=Color.WhiteSmoke;Font=new Font("Segoe UI",10);Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+  Text="Ember Video • Setup";Size=new Size(1010,650);MinimumSize=new Size(1010,650);MaximumSize=new Size(1010,650);StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;BackColor=Color.FromArgb(23,22,20);ForeColor=Color.WhiteSmoke;Font=new Font("Segoe UI",10);try{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);}catch(Exception e){StartupTrace("WARNING icon: "+e);}
   art=new PictureBox{Dock=DockStyle.Left,Width=408,SizeMode=PictureBoxSizeMode.Zoom};Controls.Add(art);
   var right=new Panel{Dock=DockStyle.Fill,Padding=new Padding(32,20,32,20)};Controls.Add(right);right.BringToFront();
   languages=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=135,Left=405,Top=15};languages.Items.AddRange(new object[]{"English","Русский"});languages.SelectedIndex=System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="ru"?1:0;lang=languages.SelectedIndex==1?"ru":"en";right.Controls.Add(languages);
@@ -22,7 +81,7 @@ partial class Setup:Form {
   body=new Label{Left=32,Top=165,Width=515,Height=130,ForeColor=Color.FromArgb(209,204,195),Font=new Font("Segoe UI",11)};right.Controls.Add(body);
   content=new Panel{Left=30,Top=295,Width=525,Height=220};right.Controls.Add(content);
   back=new Button{Left=30,Top=535,Width=110,Height=42,FlatStyle=FlatStyle.Flat};next=new Button{Left=390,Top=535,Width=150,Height=42,FlatStyle=FlatStyle.Flat,BackColor=EmberBrand.Ink,ForeColor=Color.White};cancel=new Button{Left=260,Top=535,Width=120,Height=42,FlatStyle=FlatStyle.Flat};
-  right.Controls.AddRange(new Control[]{back,next,cancel});back.Click+=delegate{SavePage();page--;DrawPage();};next.Click+=delegate{SavePage();if(page==0&&!ValidateFolder())return;if(page==0)RestorePlan();if(page<10){page++;DrawPage();}else Install();};cancel.Click+=delegate{Close();};languages.SelectedIndexChanged+=delegate{SavePage();lang=languages.SelectedIndex==1?"ru":"en";DrawPage();};FormClosing+=delegate(object sender,FormClosingEventArgs e){if(busy){e.Cancel=true;RequestStop();}};DrawPage();Shown+=delegate{DetectHardware();};
+  right.Controls.AddRange(new Control[]{back,next,cancel});back.Click+=delegate{SavePage();page--;DrawPage();};next.Click+=delegate{SavePage();if(page==0&&!ValidateFolder())return;if(page==0)RestorePlan();if(page<10){page++;DrawPage();}else Install();};cancel.Click+=delegate{Close();};languages.SelectedIndexChanged+=delegate{SavePage();lang=languages.SelectedIndex==1?"ru":"en";DrawPage();};FormClosing+=delegate(object sender,FormClosingEventArgs e){if(busy){e.Cancel=true;RequestStop();}};DrawPage();StartupTrace("WINDOW_CREATED");Shown+=delegate{StartupTrace("WINDOW_SHOWN");DetectHardware();};
  }
  string Found(string key){string v;return inventory.TryGetValue(key,out v)?v:"";}
  string Dependency(string key){return Found(key).Length>0?L("reuse")+" "+Found(key):L("will_install");}
@@ -146,7 +205,7 @@ partial class Setup:Form {
   });
  }
  void ShowProgress(){
-  Picture("screens/progress");step.Text="EMBER VIDEO    /    RC12";heading.Text=L("installing_title");body.Text=L("installing_body");
+  Picture("screens/progress");step.Text="EMBER VIDEO    /    "+ReleaseVersion().ToUpperInvariant();heading.Text=L("installing_title");body.Text=L("installing_body");
   body.Height=72;content.Top=244;content.Height=274;content.AutoScroll=false;
   while(content.Controls.Count>0)content.Controls[0].Dispose();
   stageLabel=new Label{Left=0,Top=0,Width=510,Height=27,Font=new Font("Segoe UI",11,FontStyle.Bold),ForeColor=Color.FloralWhite};
@@ -229,7 +288,7 @@ partial class Setup:Form {
     string py=Path.Combine(dir,".venv","Scripts","python.exe");
     if(File.Exists(py)){using(var p=Process.Start(new ProcessStartInfo(py,"\""+Path.Combine(dir,"ember_video","manage.py")+"\" stop"){WorkingDirectory=dir,UseShellExecute=false,CreateNoWindow=true})){if(!p.WaitForExit(30000)||p.ExitCode!=0)throw new IOException("Ember services must be stopped before repair");}}
    }
-   report("EMBER_STAGE:stage_extract");BaseFiles(dir);
+   report("EMBER_STAGE:stage_extract");
    using(Stream input=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberPayload"))
    using(var zip=new ZipArchive(input,ZipArchiveMode.Read)){
     int done=0,total=Math.Max(1,zip.Entries.Count);var extractionClock=Stopwatch.StartNew();

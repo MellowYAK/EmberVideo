@@ -33,4 +33,36 @@ if($LASTEXITCODE -ne 0){throw 'Source archive failed'}
 $setup=Join-Path $out ("EmberVideo-Setup-$version.exe")
 & $compiler /nologo /codepage:65001 /main:Setup /target:winexe /platform:x64 "/out:$setup" "/win32icon:$assets\ember.ico" "/resource:$root\scripts\setup-strings.tsv,EmberStrings" "/resource:$root\scripts\windows_preflight.ps1,EmberPreflight" "/resource:$root\VERSION,EmberVersion" "/resource:$zip,EmberPayload" "/resource:$art,Copper" "/resource:$tray,EmberTrayBinary" /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll "$root\scripts\EmberBrand.cs" "$root\scripts\WindowsSetup.cs" "$root\scripts\Copper.cs"
 if($LASTEXITCODE -ne 0){throw 'Setup compiler failed'}
-Get-Item $setup,$zip,$tray|Select-Object FullName,Length
+
+# Optional diagnostic launcher; the EXE remains the normal entry point.
+$launcher=Join-Path $out ("Launch-EmberVideo-Setup-$version.cmd")
+$launchBody=@'
+@echo off
+setlocal
+set "LOGDIR=%LOCALAPPDATA%\EmberVideo\Logs"
+if not defined LOCALAPPDATA set "LOGDIR=%TEMP%\EmberVideo\Logs"
+if not exist "%LOGDIR%" mkdir "%LOGDIR%" 2>nul
+set "LOG=%LOGDIR%\setup-launcher.log"
+set "EXE=%~dp0EmberVideo-Setup-__VERSION__.exe"
+echo [%date% %time%] START "%EXE%">>"%LOG%"
+if not exist "%EXE%" (
+ echo Installer not found. Extract the entire ZIP first.
+ echo Installer missing>>"%LOG%"
+ pause
+ exit /b 2
+)
+start "" /wait "%EXE%"
+set "RC=%ERRORLEVEL%"
+echo [%date% %time%] EXIT code=%RC%>>"%LOG%"
+if not "%RC%"=="0" (
+ echo Installer exit code: %RC%
+ echo Log: "%LOG%"
+ pause
+)
+exit /b %RC%
+'@
+[IO.File]::WriteAllText($launcher,$launchBody.Replace('__VERSION__',$version),[Text.Encoding]::ASCII)
+$hashes=Get-Item $setup,$zip,$launcher | ForEach-Object { (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()+'  '+$_.Name }
+$hashes | Set-Content -Encoding ASCII (Join-Path $out 'SHA256SUMS.txt')
+
+Get-Item $setup,$zip,$tray,$launcher|Select-Object FullName,Length

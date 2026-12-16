@@ -2,7 +2,7 @@ name: Windows installer build
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, rc12-copper]
     paths: [VERSION]
 permissions:
   contents: read
@@ -18,9 +18,11 @@ jobs:
           & .\scripts\build_windows_release.ps1 -OutputDirectory "$env:RUNNER_TEMP\ember-release"
       - uses: actions/upload-artifact@v4
         with:
-          name: EmberVideo-Windows-Installer
+          name: EmberVideo-Windows-Installer-${{ github.sha }}
           path: |
             ${{ runner.temp }}/ember-release/EmberVideo-Setup-*.exe
             ${{ runner.temp }}/ember-release/EmberVideo-*-source.zip
+            ${{ runner.temp }}/ember-release/Launch-EmberVideo-Setup-*.cmd
+            ${{ runner.temp }}/ember-release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
