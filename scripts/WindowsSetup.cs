@@ -373,7 +373,9 @@ partial class Setup:Form {
   using(var log=new StreamWriter(file,new System.Text.UTF8Encoding(false))){
    log.AutoFlush=true;object gate=new object();var flushClock=Stopwatch.StartNew();
    Action<string> report=delegate(string line){if(line==null)return;lock(gate){log.WriteLine(DateTime.Now.ToString("o")+" "+line);log.Flush();if(flushClock.Elapsed.TotalSeconds>=5||line.StartsWith("EMBER_STAGE:")||line.StartsWith("EMBER_DIAG:")||line.StartsWith("INSTALL_ATTEMPT_")||line.StartsWith("===")){file.Flush(true);flushClock.Restart();}}AddLog(line);};
-   report("INSTALL_ATTEMPT_START version="+ReleaseVersion()+" profile="+compute+" components="+Components()+" destination="+dir);
+   report("INSTALL_ATTEMPT_START version="+ReleaseVersion()+" previous_version="+(File.Exists(Path.Combine(dir,"VERSION"))?File.ReadAllText(Path.Combine(dir,"VERSION")).Trim():"none")+" profile="+compute+" components="+Components()+" destination="+dir+" trigger=owner_confirmed");
+   report("INSTALL_SELECTION origin=user_wizard compute="+compute+" components="+Components()+" models="+Models()+" packs="+Packs()+" tools="+(optionalGit?"all":"required")+" package_only="+packageOnly);
+   report("INSTALL_HISTORY selection_receipt="+File.Exists(Path.Combine(dir,".tools","setup","attempt-options.json"))+" action=explicit_user_selection_preferred");
    string backup=null;var changed=new System.Collections.Generic.List<string>();var created=new System.Collections.Generic.List<string>();bool extractionStarted=false;bool committed=false;
    try{
    if(Existing(dir)){
