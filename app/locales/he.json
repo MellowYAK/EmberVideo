@@ -3251,8 +3251,7 @@
   "setup.failed": "ההתקנה או הבדיקה לא הושלמו. יש לתקן את השגיאה המוצגת ולנסות שוב; הנתונים הקיימים נשמרו.",
   "guide.release_0438.added": "תוכניות התקנת שרת ל־Windows ול־Linux.",
   "guide.release_0438.changed": "הפעלת השירותים מותאמת למערכת ההפעלה ולהגדרות חיבור SSH.",
-  "guide.release_0438.compatibility": "מודלים מותקנים בנפרד; הפעלה מלאה ב־Linux טרם נבדקה."
-,
+  "guide.release_0438.compatibility": "מודלים מותקנים בנפרד; הפעלה מלאה ב־Linux טרם נבדקה.",
   "server.video.hub_action_approve_connection": "אשרו את בקשת החיבור",
   "server.video.hub_action_authorize": "התחברו ואשרו OAuth",
   "server.video.hub_action_check_network": "בדקו רשת ושרת",
@@ -3311,7 +3310,7 @@
   "server.video.hub_update_confirm": "להפעיל את המתקין החיצוני? הפעולה תעצור את שירותי Ember לפני עדכון.",
   "server.video.hub_update_install": "התקן עדכון",
   "server.video.hub_update_installed": "גרסה מותקנת",
-  "server.video.hub_update_note": "העדכונים זמינים ממקור מקומי מהימן שבעל המחשב הגדיר. בדיקת העדכונים מתבצעת רק בלחיצה.",
+  "server.video.hub_update_note": "עדכונים נבדקים אוטומטית דרך GitHub אחת לשש שעות בעת שימוש בלוח הבקרה. הורדה והתקנה מתבצעות רק באישור שלך. אין מחיקה של פרויקטים, מודלים או הגדרות.",
   "server.video.hub_update_stage": "הכן עדכון",
   "server.video.hub_update_state_available": "עדכון זמין",
   "server.video.hub_update_state_busy": "פעולה מתבצעת",
@@ -3325,8 +3324,6 @@
   "server.video.hub_update_state_staged": "העדכון אומת ומוכן",
   "server.video.hub_update_unknown": "לא ידוע",
   "server.video.hub_updates_title": "עדכוני Ember Video",
-  "server.video.hub_working": "בביצוע…"
-,
   "server.video.hub_reason_authenticated_tools_list": "חיבור MCP מאומת והרשאת צפייה ברשימת הכלים הושלמו",
   "server.video.hub_reason_denied": "הגישה נדחתה",
   "server.video.hub_reason_expired_or_denied": "ההרשאה פגה או נדחתה",
@@ -3339,5 +3336,5 @@
   "server.video.hub_reason_mcp_tools_error": "בקשת הכלים נכשלה",
   "server.video.hub_reason_mcp_tools_http": "שגיאת HTTP ברשימת הכלים",
   "server.video.hub_reason_mcp_tools_invalid": "רשימת הכלים אינה תקינה",
-  "server.video.hub_update_state_auth_required": "נדרש חיבור GitHub מורשה עבור מאגר פרטי"
+  "server.video.hub_update_state_auth_required": "נדרשת התחברות לחשבון GitHub עם גישה למאגר הפרטי"
 }
