@@ -3336,5 +3336,10 @@
   "server.video.hub_reason_mcp_tools_error": "בקשת הכלים נכשלה",
   "server.video.hub_reason_mcp_tools_http": "שגיאת HTTP ברשימת הכלים",
   "server.video.hub_reason_mcp_tools_invalid": "רשימת הכלים אינה תקינה",
-  "server.video.hub_update_state_auth_required": "נדרשת התחברות לחשבון GitHub עם גישה למאגר הפרטי"
+  "server.video.hub_update_state_auth_required": "נדרשת התחברות לחשבון GitHub עם גישה למאגר הפרטי",
+  "server.video.hub_update_inventory_title": "מצב הרכיבים בהתקנה הקיימת",
+  "server.video.hub_update_item_installed": "מותקן ומאומת",
+  "server.video.hub_update_item_missing": "חסר",
+  "server.video.hub_update_item_update": "קיים, דורש התאמה או אימות",
+  "server.video.hub_update_item_failed": "נכשל בהתקנה קודמת"
 }
