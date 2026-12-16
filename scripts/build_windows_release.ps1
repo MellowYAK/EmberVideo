@@ -78,6 +78,6 @@ $manifest=[ordered]@{
  git_commit=((& git rev-parse HEAD) | Select-Object -First 1).Trim()
 }
 $manifestPath=Join-Path $out 'release-manifest.json'
-[IO.File]::WriteAllText($manifestPath,($manifest|ConvertTo-Json -Depth 4),[Text.UTF8Encoding]::new($false))
+[IO.File]::WriteAllText($manifestPath,($manifest|ConvertTo-Json -Depth 4),(New-Object System.Text.UTF8Encoding($false)))
 if(-not (Test-Path -LiteralPath $manifestPath)){throw 'Release manifest was not generated'}
 Get-Item $setup,$zip,$tray,$launcher,$manifestPath|Select-Object FullName,Length
