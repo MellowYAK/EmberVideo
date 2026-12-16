@@ -828,8 +828,9 @@ async def lifespan(app):
     async with mcp.session_manager.run():yield
 app=FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
 
+_health_instance=secrets.token_hex(16)
 @app.get('/health')
-def health():return {'status':'ok','product':'ember_video'}
+def health():return {'status':'ok','product':'ember_video','instance':_health_instance}
 
 @app.get('/dubbing-file/{ident}/{kind}')
 def dubbing_file(ident:str,kind:Literal['source','output','audio','subtitles'],expires:int,signature:str):

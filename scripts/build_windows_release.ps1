@@ -1,8 +1,8 @@
-param([Parameter(Mandatory=$true)][string]$OutputDirectory)
+param([Parameter(Mandatory=$true)][string]$OutputDirectory,[switch]$SkipSyntaxValidation)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 Set-Location -LiteralPath $root
-# Validate the exact PowerShell entrypoints before embedding the source archive.
+if(-not $SkipSyntaxValidation){
 foreach($relative in @('Setup.ps1','scripts/windows_preflight.ps1','scripts/build_windows_release.ps1')){
  $tokens=$null;$parseErrors=$null
  [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root $relative),[ref]$tokens,[ref]$parseErrors)
@@ -13,6 +13,8 @@ foreach($relative in @('Setup.ps1','scripts/windows_preflight.ps1','scripts/buil
 $py=Get-Command python.exe -ErrorAction Stop
 & $py.Source (Join-Path $root 'scripts/check_python_syntax.py')
 if($LASTEXITCODE -ne 0){throw 'Python syntax validation failed'}
+}
+$py=Get-Command python.exe -ErrorAction Stop
 $version=(Get-Content -LiteralPath (Join-Path $root VERSION) -Raw).Trim()
 if($version -notmatch '^\d+\.\d+\.\d+(?:-rc\d+)?$'){throw 'Invalid VERSION'}
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'

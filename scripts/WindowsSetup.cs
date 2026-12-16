@@ -57,7 +57,7 @@ partial class Setup:Form {
     "Ember Video Setup",MessageBoxButtons.OK,MessageBoxIcon.Error);
   }catch{}
  }
- [STAThread] static int Main(){
+ [STAThread] static int Main(string[] args){
   StartupTrace("SETUP_START "+Environment.OSVersion+" CLR="+Environment.Version+" exe="+Application.ExecutablePath);
   AppDomain.CurrentDomain.UnhandledException+=delegate(object sender,UnhandledExceptionEventArgs e){
    var error=e.ExceptionObject as Exception;if(error!=null)StartupFailure(error);else StartupTrace("FATAL "+e.ExceptionObject);
@@ -70,7 +70,8 @@ partial class Setup:Form {
    Application.EnableVisualStyles();
    Application.SetCompatibleTextRenderingDefault(false);
    StartupTrace("CREATE_WINDOW version="+ReleaseVersion());
-   using(var f=new Setup()){
+   string updateDir=null;for(int i=0;i<args.Length;i++)if(args[i]=="--update-dir"&&i+1<args.Length)updateDir=args[++i];
+   using(var f=new Setup(updateDir)){
     Application.Run(f);
     StartupTrace("SETUP_EXIT result="+f.result);
     return startupFailureShown==0?f.result:1;
@@ -78,7 +79,8 @@ partial class Setup:Form {
   }catch(Exception e){StartupFailure(e);return 1;}
  }
 
- Setup(){
+ Setup(string updateDir){
+  if(!String.IsNullOrWhiteSpace(updateDir)){if(!Path.IsPathRooted(updateDir))throw new IOException("Existing installation directory is required");folder=Path.GetFullPath(updateDir);if(!Existing(folder))throw new IOException("Existing Ember installation not found");}
   Text="Ember Video • Setup";Size=new Size(940,650);MinimumSize=new Size(940,650);MaximumSize=new Size(940,650);StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;BackColor=Color.White;Font=new Font("Segoe UI",10);try{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);}catch(Exception e){StartupTrace("WARNING icon: "+e);}
   art=new PictureBox{Dock=DockStyle.Left,Width=325,SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.FromArgb(47,35,25)};Controls.Add(art);
   var right=new Panel{Dock=DockStyle.Fill,Padding=new Padding(32,20,32,20)};Controls.Add(right);right.BringToFront();
@@ -356,7 +358,7 @@ partial class Setup:Form {
     liveLog.AppendText("\n"+L("failure_stage")+" "+currentStage+"\n"+reason+"\n");
     liveLog.SelectionStart=liveLog.TextLength;liveLog.ScrollToCaret();
    }
-   if(result==0&&partial){body.Text+="\n"+itemDone+"/"+itemTotal+" · "+L("failed_items")+" "+itemFailed;} cancel.Visible=true;cancel.Enabled=true;cancel.Text=L("close");
+   if(result==0&&partial){body.Text+="\n"+itemDone+"/"+itemTotal+" · "+L("failed_items")+" "+itemFailed;} if(result==0){string desktop=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop),"Start Ember Video.lnk");string start=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Start Ember Video.lnk");body.Text+="\n"+L(File.Exists(desktop)?"desktop_ready":File.Exists(start)?"start_menu_ready":"shortcut_missing");} cancel.Visible=true;cancel.Enabled=true;cancel.Text=L("close");
    var logs=new Button{Left=30,Top=535,Width=210,Height=42,Text=L("open_log"),FlatStyle=FlatStyle.Flat};
    logs.Click+=delegate{string log=Path.Combine(dir,".tools","setup","installer-live.log");if(File.Exists(log))Process.Start(new ProcessStartInfo("notepad.exe","\""+log+"\""){UseShellExecute=true});else MessageBox.Show(L("log_missing"));};
    cancel.Parent.Controls.Add(logs);Picture("screens/"+(result==0?"ready":"repair"));
@@ -372,6 +374,7 @@ partial class Setup:Form {
    log.AutoFlush=true;object gate=new object();var flushClock=Stopwatch.StartNew();
    Action<string> report=delegate(string line){if(line==null)return;lock(gate){log.WriteLine(DateTime.Now.ToString("o")+" "+line);log.Flush();if(flushClock.Elapsed.TotalSeconds>=5||line.StartsWith("EMBER_STAGE:")||line.StartsWith("EMBER_DIAG:")||line.StartsWith("INSTALL_ATTEMPT_")||line.StartsWith("===")){file.Flush(true);flushClock.Restart();}}AddLog(line);};
    report("INSTALL_ATTEMPT_START version="+ReleaseVersion()+" profile="+compute+" components="+Components()+" destination="+dir);
+   string backup=null;var changed=new System.Collections.Generic.List<string>();var created=new System.Collections.Generic.List<string>();bool extractionStarted=false;bool committed=false;
    try{
    if(Existing(dir)){
     string trayPath=Path.Combine(dir,"EmberTray.exe");
@@ -379,6 +382,9 @@ partial class Setup:Form {
     string py=Path.Combine(dir,".venv","Scripts","python.exe");
     if(File.Exists(py)){using(var p=Process.Start(new ProcessStartInfo(py,"\""+Path.Combine(dir,"ember_video","manage.py")+"\" stop"){WorkingDirectory=dir,UseShellExecute=false,CreateNoWindow=true})){if(!p.WaitForExit(30000)||p.ExitCode!=0)throw new IOException("Ember services must be stopped before repair");}}
    }
+   backup=Path.Combine(dir,".tools","setup","rollback-"+DateTime.UtcNow.ToString("yyyyMMddHHmmssfff"));
+   bool updating=Existing(dir);
+   extractionStarted=Existing(dir);
    report("EMBER_STAGE:stage_extract");
    using(Stream input=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberPayload"))
    using(var zip=new ZipArchive(input,ZipArchiveMode.Read)){
@@ -390,9 +396,13 @@ partial class Setup:Form {
      if(String.IsNullOrEmpty(entry.Name))Directory.CreateDirectory(p);
      else{
       string relative=entry.FullName.Replace('\\','/');
-      if(relative.StartsWith(".tools/",StringComparison.OrdinalIgnoreCase)||relative.StartsWith(".venv/",StringComparison.OrdinalIgnoreCase)||relative==".env"||(!packs.Contains("sounds")&&relative.StartsWith("assets/audio/",StringComparison.OrdinalIgnoreCase))){done++;continue;}
+      if(relative.StartsWith(".tools/",StringComparison.OrdinalIgnoreCase)||relative.StartsWith(".venv/",StringComparison.OrdinalIgnoreCase)||relative==".env"||relative.StartsWith("data/",StringComparison.OrdinalIgnoreCase)||relative.StartsWith("projects/",StringComparison.OrdinalIgnoreCase)||relative.StartsWith("media/",StringComparison.OrdinalIgnoreCase)||(!packs.Contains("sounds")&&relative.StartsWith("assets/audio/",StringComparison.OrdinalIgnoreCase))){done++;continue;}
       Directory.CreateDirectory(Path.GetDirectoryName(p));
       string temporary=p+".ember-update";
+      if(updating&&File.Exists(p)){
+       string prior=Path.Combine(backup,relative.Replace('/',Path.DirectorySeparatorChar));
+       Directory.CreateDirectory(Path.GetDirectoryName(prior));File.Copy(p,prior,true);changed.Add(relative);
+      }else if(!File.Exists(p))created.Add(relative);
       using(var src=entry.Open())using(var dst=new FileStream(temporary,FileMode.Create))src.CopyTo(dst);
       try{if(File.Exists(p))File.Replace(temporary,p,null);else File.Move(temporary,p);}finally{if(File.Exists(temporary))File.Delete(temporary);}
      }
@@ -400,11 +410,14 @@ partial class Setup:Form {
      if(done%20==0||done==total){int count=done;OnUI(delegate{progress.Value=percent;stageLabel.Text=L("stage_extract")+" — "+count+"/"+total;itemPhase="extract";itemDone=count;itemTotal=total;itemFailed=0;});}
     }
    }
-   using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberTrayBinary"))using(var dst=File.Create(Path.Combine(dir,"EmberTray.exe")))input.CopyTo(dst);
+   string trayTarget=Path.Combine(dir,"EmberTray.exe");
+   if(updating&&File.Exists(trayTarget)){Directory.CreateDirectory(backup);File.Copy(trayTarget,Path.Combine(backup,"EmberTray.exe"),true);}
+   using(var input=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberTrayBinary"))using(var dst=File.Create(trayTarget))input.CopyTo(dst);
    OnUI(delegate{progress.Style=ProgressBarStyle.Marquee;progress.MarqueeAnimationSpeed=25;});
    if(stopRequested)throw new OperationCanceledException("Stop requested before dependency installation");
    report("EMBER_STAGE:stage_prepare");
-   string args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+Path.Combine(dir,"Setup.ps1")+"\" -Components "+Components()+" -Compute "+compute+" -Language "+lang+" -Models "+Models()+" -Packs "+Packs()+" -Tools "+(optionalGit?"all":"required")+" -Resume";
+   string args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+Path.Combine(dir,"Setup.ps1")+"\" -Resume";
+   if(!File.Exists(Path.Combine(dir,".tools","setup","attempt-options.json")))args+=" -Components "+Components()+" -Compute "+compute+" -Language "+lang+" -Models "+Models()+" -Packs "+Packs()+" -Tools "+(optionalGit?"all":"required");
    if(packageOnly&&VirtualMachine())args+=" -PackageOnly";
    string bridgeConfig=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"EmberVideo-PrivateBridge.json");
    if(File.Exists(bridgeConfig))args+=" -BridgeConfig \""+bridgeConfig+"\"";
@@ -416,9 +429,25 @@ partial class Setup:Form {
     if(!p.Start())throw new InvalidOperationException("Could not start installer");
     p.BeginOutputReadLine();p.BeginErrorReadLine();p.WaitForExit();int code=p.ExitCode;
     report("INSTALL_ATTEMPT_END exit_code="+code+" stop_requested="+stopRequested);
+    if(code==0)committed=true;
     return code;
    }
    }catch(Exception ex){report("INSTALL_ATTEMPT_FAILED "+ex.ToString());throw;}
+   finally{
+    if(extractionStarted&&!committed&&backup!=null&&Directory.Exists(backup)){
+     report("EMBER_STAGE:rollback_sources");
+     foreach(string relative in changed){
+      try{string source=Path.Combine(backup,relative.Replace('/',Path.DirectorySeparatorChar));string target=Path.Combine(dir,relative.Replace('/',Path.DirectorySeparatorChar));if(File.Exists(source)){Directory.CreateDirectory(Path.GetDirectoryName(target));File.Copy(source,target,true);}}
+      catch(Exception restore){report("ROLLBACK_WARNING "+relative+" "+restore.GetType().Name);}
+     }
+     foreach(string relative in created){
+      try{string path=Path.Combine(dir,relative.Replace('/',Path.DirectorySeparatorChar));if(File.Exists(path))File.Delete(path);}
+      catch(Exception restore){report("ROLLBACK_WARNING "+relative+" "+restore.GetType().Name);}
+     }
+     string trayBackup=Path.Combine(backup,"EmberTray.exe");
+     if(File.Exists(trayBackup))try{File.Copy(trayBackup,Path.Combine(dir,"EmberTray.exe"),true);}catch(Exception restore){report("ROLLBACK_WARNING tray "+restore.GetType().Name);}
+    }
+   }
   }
  }
 }

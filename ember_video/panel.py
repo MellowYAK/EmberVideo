@@ -32,7 +32,7 @@ def css():return FileResponse(ROOT/'ember_video/voice_panel.css')
 def hub_css():return FileResponse(ROOT/'ember_video/hub.css')
 @app.get('/status')
 def status():
-    return dict(services={k:v for k,v in local_services.status().items() if k in SERVICES},pending=auth.pending(),url=PUBLIC+'/mcp',install_root=str(ROOT),labels={k.removeprefix('server.video.'):v for k,v in catalog().items() if k.startswith('server.video.')})
+    return dict(services={k:v for k,v in local_services.status().items() if k in SERVICES},pending=auth.pending(),url=PUBLIC+'/mcp',install_root=str(ROOT),version=(ROOT/'VERSION').read_text().strip(),update=__import__('ember_video.release_updates',fromlist=['local_status']).local_status(),labels={k.removeprefix('server.video.'):v for k,v in catalog().items() if k.startswith('server.video.')})
 @app.post('/service/{name}/{action}')
 def service(name:str,action:str):
     if name not in SERVICES or action not in ('start','stop'):raise HTTPException(400,t('invalid'))
@@ -47,6 +47,37 @@ def start_selected(body:Selection):
     if any(n not in SERVICES for n in body.services):raise HTTPException(400,t('invalid'))
     return dict(results=manage.start_selected(body.services))
 
+@app.get('/connection-summary')
+def connection_summary():
+    from ember_video import auth
+    from scripts import local_services
+    services = local_services.status()
+    local = services.get('video_gateway', {}).get('running', False)
+    relay = services.get('video_relay', {}).get('running', False)
+    configured = services.get('video_relay', {}).get('installed', False)
+    return {'state': 'ok' if local and (relay or not configured) else 'warning' if local else 'error',
+            'local': bool(local), 'relay': bool(relay), 'relay_configured': bool(configured)}
+
+@app.get('/connection-diagnostics')
+def connection_diagnostics():
+    from ember_video.connection_diagnostics import diagnose
+    return diagnose()
+@app.get('/update-status')
+def update_status():
+    from ember_video.release_updates import update_status as read_status
+    return read_status()
+@app.post('/update-check')
+def update_check():
+    from ember_video.release_updates import check_updates
+    return check_updates()
+@app.post('/update-stage')
+def update_stage():
+    from ember_video.release_updates import stage_update
+    return stage_update()
+@app.post('/update-install')
+def update_install():
+    from ember_video.release_updates import launch_update
+    return launch_update()
 @app.get('/diagnostics')
 def diagnostics():
     import httpx,concurrent.futures,time

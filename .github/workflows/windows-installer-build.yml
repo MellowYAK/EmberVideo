@@ -1,9 +1,6 @@
 name: Windows installer build
 on:
   workflow_dispatch:
-  push:
-    branches: [main, rc12-copper]
-    paths: [VERSION]
 permissions:
   contents: read
 jobs:

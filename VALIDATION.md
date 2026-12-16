@@ -23,3 +23,6 @@ Startup repair: capture startup and fatal exceptions before installation begins;
 
 Three resolver tests passed. Synthetic Windows DPAPI roundtrip passed using builtin PowerShell. Real credential values were not printed. Server restart and OAuth renewal acceptance: PENDING.
 
+
+## 0.3.440-rc22 delivery
+Owner requested no tests, no dry run, no GitHub Actions, and no application startup. Windows packaging compilation is permitted. Runtime functionality and GPU/VM interaction are unverified until owner acceptance.

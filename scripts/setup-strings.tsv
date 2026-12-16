@@ -169,3 +169,18 @@ category_speech_recognition	Speech recognition and dubbing	Распознава�
 category_image_video	Image and video models	Модели изображения и видео
 category_voices	Voice references	Голосовые образцы
 category_media	Music and sound effects	Музыка и звуковые эффекты
+
+desktop_ready	Open Start Ember Video on your desktop.	Откройте Start Ember Video на рабочем столе.
+
+connection_unknown	Unknown connection state	Состояние неизвестно
+connection_ok	Connection appears healthy	Соединение доступно
+connection_warning	Connection partly available	Частичное соединение
+connection_error	Connection error	Ошибка соединения
+update_check	Check for updates	Проверить обновления
+update_install	Install available update	Установить доступное обновление
+update_unavailable	No update available	Обновлений нет
+update_available	Update available	Доступно обновление
+update_confirm	Start the installer now? Ember services will stop during update.	Запустить установщик? Службы Ember будут остановлены.
+
+start_menu_ready	Start Ember Video is available from the Start menu.	Start Ember Video доступен в меню «Пуск».
+shortcut_missing	Shortcut was not created. Open EmberTray.exe in the installation directory.	Ярлык не создан. Откройте EmberTray.exe в папке программы.
