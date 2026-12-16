@@ -24,3 +24,7 @@ RC23 source pushed to rc12-copper; Windows installer compiled (66,131,456 bytes)
 - Next: inspect remaining latest-attempt failures, implement targeted provisioning fixes and release next RC. Do not repeat RC23 work.
 - Windows physical GPU, full Linux runtime/GPU, authenticated live MCP and update acceptance remain unconfirmed where not independently evidenced.
 - No current confirmed Git/build blocker; prior missing Git author identity resolved locally. No automatic tests or startup authorized.
+
+
+## RC24 development checkpoint — 2026-12-16
+RC24 source checkpoint: be53bb5d9da58575a707b0430c7e5142f321ccc6. Public reference repair now stages and hash-verifies replacement before atomically replacing the existing file, preserving a full-hash backup. Independently verified by source inspection, not attributed to RC22 failures. RC22 log search timed out; older RC19 logs are not equivalent. No runtime tests or launch. Next: recover exact RC22 log, inspect remaining failures, finalize RC24 version/build/delivery; RC23 remains published version.
