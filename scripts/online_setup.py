@@ -437,7 +437,10 @@ def main():
                 if name=='voice-ref-'+entry['id']:
                     path=ROOT/'assets/local_voices'/entry['file']
                     return path.is_file() and digest(path)==entry['sha256']
-        return observed(name) and name in previous and previous[name].get('compute') in (a.compute,None)
+        # A file/directory marker proves presence only, not installed dependencies.
+        # Model snapshots can be reused by their cache-aware installers; do not skip
+        # those installers without a release-compatible verified inventory.
+        return False
     print('EMBER_OPERATION: Scanning existing installation and reconciling missing items',flush=True)
     inventory_rows={}
     for name,_,_ in plan:
