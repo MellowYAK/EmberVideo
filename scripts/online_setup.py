@@ -397,10 +397,39 @@ def main():
     try:previous=json.loads(ledger.read_text(encoding='utf-8'))
     except (OSError,ValueError):pass
     # Import successful older receipts conservatively. Actual files are also checked below.
+    old={}
     try:
         old=json.loads(receipt.read_text(encoding='utf-8'))
         for name in old.get('completed',[]):previous.setdefault(name,{'compute':old.get('compute'),'version':1})
     except (OSError,ValueError):pass
+    # RC25: receipt-aware reconciliation. Never treat a receipt alone as
+    # proof that a model still exists; downloaded model paths are checked.
+    markers={
+        'model-chatterbox': MODELS/'hub/models--ResembleAI--chatterbox/snapshots',
+        'model-he-pronunciation': MODELS/'phonikud-1.0.int8.onnx',
+        'voice-espeech': MODELS/'ESpeech-TTS-1_RL-V2',
+        'voice-qwen': MODELS/'Qwen3-TTS-12Hz-1.7B-Base',
+        'voice-cosyvoice': MODELS/'Fun-CosyVoice3-0.5B-2512',
+        'voice-enhance': MODELS/'resemble-enhance/enhancer_stage2',
+        'model-whisper': MODELS/'whisper',
+        'model-hebrew-turbo': MODELS/'ivrit-large-v3-turbo/installation.json',
+        'model-hebrew-full': MODELS/'ivrit-large-v3/installation.json',
+        'image': TOOLS/'t2i/installed.json',
+        'video': TOOLS/'i2v/installed.json',
+        'dubbing': VOICE/'dubbing-venv/Scripts/python.exe',
+        'pack-music': TOOLS/'ember-video/media/music',
+        'pack-sounds': ROOT/'assets/audio',
+    }
+    def has_resource(path):
+        if not path.exists():return False
+        if path.is_file():return path.stat().st_size>0
+        return any(path.iterdir())
+    def observed(name):
+        if name in markers:return has_resource(markers[name])
+        if name=='core':return (ROOT/'.venv/Scripts/python.exe').is_file()
+        if name=='shared-audio':
+            return (VOICE/'venv/Scripts/python.exe').is_file()
+        return False
     def ready(name):
         if name.startswith('voice-ref-'):
             from setup_media_packs import digest
@@ -408,10 +437,16 @@ def main():
                 if name=='voice-ref-'+entry['id']:
                     path=ROOT/'assets/local_voices'/entry['file']
                     return path.is_file() and digest(path)==entry['sha256']
-        return False
+        return observed(name) and name in previous and previous[name].get('compute') in (a.compute,None)
     print('EMBER_OPERATION: Scanning existing installation and reconciling missing items',flush=True)
+    inventory_rows={}
     for name,_,_ in plan:
-        print('Inventory: '+name+' | '+('verified existing' if ready(name) else 'reconcile existing files and dependencies'),flush=True)
+        existing=ready(name)
+        previous_failed=name in old.get('failed',[]) if isinstance(old,dict) else False
+        status='installed' if existing else 'failed' if previous_failed else 'update' if observed(name) else 'missing'
+        inventory_rows[name]={'status':status,'previous_receipt':name in previous}
+        print('Inventory: '+name+' | '+status,flush=True)
+    atomic(STATE/'component-inventory.json',{'timestamp':utc(),'items':inventory_rows,'selected':sorted(selected),'models':sorted(models),'packs':sorted(packs),'compute':a.compute})
     def category(name):
         if name=='core':return 'system'
         if name=='shared-audio':return 'audio_dependencies'
