@@ -397,6 +397,11 @@ partial class Setup:Form {
      else{
       string relative=entry.FullName.Replace('\\','/');
       if(relative.StartsWith(".tools/",StringComparison.OrdinalIgnoreCase)||relative.StartsWith(".venv/",StringComparison.OrdinalIgnoreCase)||relative==".env"||relative.StartsWith("data/",StringComparison.OrdinalIgnoreCase)||relative.StartsWith("projects/",StringComparison.OrdinalIgnoreCase)||relative.StartsWith("media/",StringComparison.OrdinalIgnoreCase)||(!packs.Contains("sounds")&&relative.StartsWith("assets/audio/",StringComparison.OrdinalIgnoreCase))){done++;continue;}
+      // Never follow a junction or symlink into external user storage.
+      // Existing runtime directories are preserved independently of archive contents.
+      if(Directory.Exists(Path.GetDirectoryName(p))&&
+         (File.GetAttributes(Path.GetDirectoryName(p)) & FileAttributes.ReparsePoint)!=0)
+       throw new InvalidDataException("Release archive targets a junction");
       // Files that are byte-identical to the embedded release are not rewritten.
       // Leave user data and junction targets untouched (guarded above).
       bool same=false;
