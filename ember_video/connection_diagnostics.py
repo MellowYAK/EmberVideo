@@ -163,7 +163,7 @@ def _mcp():
         "jsonrpc": "2.0", "id": 1, "method": "initialize",
         "params": {
             "protocolVersion": "2025-06-18", "capabilities": {},
-            "clientInfo": {"name": "EmberVideoLocalDiagnostics", "version": "0.3.440-rc22"}
+            "clientInfo": {"name": "EmberVideoLocalDiagnostics", "version": "0.3.440-rc23"}
         }
     }
     try:

@@ -26,3 +26,5 @@ Three resolver tests passed. Synthetic Windows DPAPI roundtrip passed using buil
 
 ## 0.3.440-rc22 delivery
 Owner requested no tests, no dry run, no GitHub Actions, and no application startup. Windows packaging compilation is permitted. Runtime functionality and GPU/VM interaction are unverified until owner acceptance.
+
+RC23: SoundFile provisioning and interpreter isolation corrected; runtime tests not executed per owner instruction.

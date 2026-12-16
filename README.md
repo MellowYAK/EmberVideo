@@ -232,3 +232,6 @@ Local MCP is the default. An optional example in examples describes the temporar
 RC19: durable Python installer logs, repeated runtime detection, and automatic repair after failed validation.
 RC20: reconcile existing dependencies and model caches; retain public reference downloads; distinguish optional omissions from critical failures.
 RC21: resumable HTTP downloads with range validation, retries and strict digest checks; damaged public references backed up before repair.
+
+### RC23
+FLEURS reference installation provisions SoundFile in the application virtual environment and performs hash-preserving normalization there.

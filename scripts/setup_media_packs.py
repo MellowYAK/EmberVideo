@@ -33,21 +33,25 @@ def install_voice(root,entry,fetch,pip,run):
         source=root/'.tools/cache/public-voices'/(hashlib.sha256(url.encode()).hexdigest()+'.parquet')
         fetch(url,source)
         pip(py,'pyarrow==20.0.0',limit=1800)
+        pip(py,'soundfile==0.13.1',limit=1800)
         staged=Path(tmp)/'reference.wav'
         run(py,Path(__file__).resolve(),'--fleurs',source,str(entry['source_row']),entry['source_path'],staged)
         if digest(staged)!=expected:
-            import soundfile as sf
-            samples,rate=sf.read(str(staged),dtype='int16',always_2d=True)
-            sf.write(str(staged),samples,rate,subtype='PCM_16')
-            if digest(staged)!=expected:
-                with wave.open(str(staged),'wb') as wav:
-                    wav.setnchannels(samples.shape[1]);wav.setsampwidth(2);wav.setframerate(rate)
-                    wav.writeframes(samples.astype('<i2').tobytes())
+            run(py,Path(__file__).resolve(),'--normalize',staged,expected)
             if digest(staged)!=expected:raise ValueError('Public reference reconstruction hash mismatch: '+entry['file'])
         dest.parent.mkdir(parents=True,exist_ok=True)
         import shutil
         pending=dest.with_name(dest.name+'.part');shutil.copyfile(staged,pending);os.replace(pending,dest)
     print('Installed '+entry['file'],flush=True)
+
+def normalize(staged,expected):
+    import soundfile as sf
+    samples,rate=sf.read(str(staged),dtype='int16',always_2d=True)
+    sf.write(str(staged),samples,rate,subtype='PCM_16')
+    if digest(staged)!=expected:
+        with wave.open(str(staged),'wb') as wav:
+            wav.setnchannels(samples.shape[1]);wav.setsampwidth(2);wav.setframerate(rate)
+            wav.writeframes(samples.astype('<i2').tobytes())
 
 def fleurs(source,row_no,source_path,target):
     import pyarrow.parquet as pq
@@ -102,5 +106,7 @@ def install_music(root):
 
 if __name__=='__main__':
     import sys
+    if len(sys.argv)==4 and sys.argv[1]=='--normalize':
+        normalize(Path(sys.argv[2]),sys.argv[3]);raise SystemExit(0)
     if len(sys.argv)!=6 or sys.argv[1]!='--fleurs':raise SystemExit('Invalid arguments')
     fleurs(Path(sys.argv[2]),int(sys.argv[3]),sys.argv[4],Path(sys.argv[5]))
