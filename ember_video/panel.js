@@ -10,7 +10,10 @@ el('start-all').onclick=()=>act('/start-selected',{services:[...el('services').c
 el('start-selected').onclick=()=>{if(!selection.size){el('message').textContent=labels.hub_choose;return;}act('/start-selected',{services:[...selection]});};
 let lastDiagnostics=null,updateBusy=false;
 function l(key){return labels['hub_'+key]||key;}
-function renderUpdates(u){if(!u)return;const summary=el('update-summary');summary.replaceChildren();summary.append(node('p',l('update_installed')+': '+(u.installed||'')));summary.append(node('p',l('update_available')+': '+(u.version||l('update_unknown'))));summary.append(node('p',l('update_state_'+u.status)+(u.error?' '+l('update_error_'+u.error):'')));if(u.notes)summary.append(node('p',u.notes));
+function renderUpdates(u){if(!u)return;const summary=el('update-summary');summary.replaceChildren();summary.append(node('p',l('update_installed')+': '+(u.installed||'')));summary.append(node('p',l('update_available')+': '+(u.version||l('update_unknown'))));summary.append(node('p',l('update_state_'+u.status)+(u.error?' '+l('update_error_'+u.error):'')));const releaseNotes=typeof u.notes==='object'&&u.notes!==null?(u.notes[uiLanguage]||u.notes.en||''):u.notes;
+if(releaseNotes){const details=node('details'),title=node('summary',l('update_changes'));const notes=node('pre',releaseNotes);notes.style.whiteSpace='pre-wrap';details.open=true;details.append(title,notes);summary.append(details);}
+if(u.retry_at)summary.append(node('p',l('update_retry_at')+': '+new Date(u.retry_at*1000).toLocaleString()));
+
 if(u.status==='downloading'){
  const bar=node('progress');
  if(u.size){bar.max=u.size;bar.value=u.received||0;}
@@ -38,4 +41,8 @@ el('check-updates').onclick=()=>updateAction('check');
 el('stage-update').onclick=()=>updateAction('stage');
 el('install-update').onclick=()=>{if(!window.confirm(l('update_confirm')))return;updateAction('install');};
 el('ui-language').onchange=async e=>{uiLanguage=e.target.value;document.cookie='ember_language='+uiLanguage+';path=/;max-age=31536000;SameSite=Strict';await refresh();};
-refresh();renderInventory();setInterval(()=>{if(!busy)refresh();},5000);
+async function renderMcp(){
+ try{const data=await api('/mcp-configuration');el('mcp-config').textContent=JSON.stringify(data.configuration,null,2);el('mcp-config-state').textContent=l(data.installed?'mcp_installed':'mcp_missing');}
+ catch(error){el('mcp-config-state').textContent=error.message;}
+}
+refresh();renderInventory();renderMcp();setInterval(()=>{if(!busy)refresh();},5000);

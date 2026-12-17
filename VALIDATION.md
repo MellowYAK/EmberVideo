@@ -1,3 +1,11 @@
+## 0.3.440-rc32 — updates and standard MCP
+
+- Public RC discovery and manifest/installer downloads use GitHub release URLs independently of anonymous REST quotas; authenticated API fallback remains. Real rate limits carry a retry time. Release changes are displayed in Russian/Hebrew when the release supplies them.
+- Standard MCP is installed with core. Connect YakRelay using command and args from .tools/services/mcp-client.json or the manager's MCP section. stdio needs no external IP, SSH sidecar or OAuth; the client starts the local audio backend and signed media gateway. HTTP retains OAuth.
+- Repair includes Standard MCP with core and prerequisites. File-presence reminders distinguish missing files from content verified after confirmation. Optional private SSH bridge is labelled separately. Models, media, private relay settings and unrelated selections are preserved.
+
+RC32: no tests, syntax checks, dry runs, builds, Windows installation, application launch, deployment or GitHub Actions were run. Implementation uses connector-based source edits only. Public discovery, C# wizard, selected Repair, stdio client handshake and real media operations require owner acceptance. The builder and Defender publication gates are unchanged.
+
 ## 0.3.440-rc31 — selective Repair
 
 Run python tests/test_rc31_repair.py (Python 3.12) and python scripts/check_python_syntax.py. Linux offline coverage includes real music generation/reuse, deep directory rollback, injected partial copy failure and retry, large-file invalidation after a same-size write with restored mtime, mocked receipt decisions for CosyVoice/Whisper/media tools, fixture voice hashes, interrupted stage retry, mocked Standard/Low cases and static wizard guards. No live Windows UI, installer, GPU or model inference.

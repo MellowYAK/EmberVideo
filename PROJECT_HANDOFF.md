@@ -1,3 +1,19 @@
+## 0.3.440-rc32 — updates and standard MCP
+
+- Public RC discovery and manifest/installer downloads use GitHub release URLs independently of anonymous REST quotas; authenticated API fallback remains. Real rate limits carry a retry time. Release changes are displayed in Russian/Hebrew when the release supplies them.
+- Standard MCP is installed with core. Connect YakRelay using command and args from .tools/services/mcp-client.json or the manager's MCP section. stdio needs no external IP, SSH sidecar or OAuth; the client starts the local audio backend and signed media gateway. HTTP retains OAuth.
+- Repair includes Standard MCP with core and prerequisites. File-presence reminders distinguish missing files from content verified after confirmation. Optional private SSH bridge is labelled separately. Models, media, private relay settings and unrelated selections are preserved.
+
+Active branch: rc12-copper. Base source: 40f4f221f0158f081dc2f23582f982e055977a1f (RC31). Main remains historical RC8. This checkpoint is RC32 source only. The owner builds with YakCompiler; no binary release, installation or successful live MCP connection is claimed.
+
+Owner path: build this source, run the RC32 installer against the exact current installation, choose Repair then Standard MCP if completing only the connection. This includes the application/core dependencies and writes installation-specific settings without installing inference models unnecessarily. In YakRelay select stdio and copy command and args from the generated JSON or manager. The client launches MCP and the local media services; no public address is required. Existing remote HTTP integrations remain available separately. On RC31 with a broken updater, the first upgrade to RC32 requires the owner-built installer.
+
+The supplied diagnostics show the local voice service and gateway stopped, the private relay unconfigured, and no authorized HTTP client. They do not prove that MCP packages were absent. RC32 gives stdio an independent entry point and startup path; the SSH relay's absence no longer describes standard MCP as missing. File presence is not a runtime test.
+
+Public release discovery uses releases.atom (including RCs), exact-tag release-manifest.json and fixed installer filenames. Size and SHA-256 remain mandatory before execution. The private API fallback and user confirmation remain. Exact-tag release-notes.json supplies translated highlights with manifest/body fallback. An API rate-limit message is not evidence of the owner's recent GitHub activity; quotas may be shared by the network exit. Public network blocking can still prevent discovery.
+
+Next owner action: compile the exact source with the unchanged trusted builder and existing Defender gates, publish all mandatory assets with the source tag, then exercise updates, selected Repair and YakRelay initialization/tools on Windows. No tests, syntax checks, builds, local access, launch, deployment or Actions were performed for RC32. Source delivery does not establish Windows acceptance.
+
 ## 0.3.440-rc31 — selective Repair
 
 Branch rc12-copper. RC30 source HEAD was 9b87c9efbd234ab7efd179f4a39afc4ca85ac9bf. The supplied log confirms RC28 → RC30 under the historical rc19 directory with 27/28 completed and exit 0 with warnings. It contains no build SHA. RC31 is source only. Read VALIDATION.md before a Windows build.

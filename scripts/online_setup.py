@@ -813,6 +813,10 @@ def main():
                     snapshot_record=inventory.capture(name)
                     previous[name]=dict(snapshot_record,compute=a.compute,version=2,timestamp=utc())
                 else:previous[name]=dict(version=2,timestamp=utc())
+            if name == 'core':
+                from scripts.configure_mcp import configure
+                configure(ROOT)
+                event('standard_mcp_configured',transport='stdio',runtime_verified=False)
             if name in previous and 'files' in previous[name]:
                 record=previous[name]
                 record['tokens']={k:inventory.tokens[ROOT/k] for k in record['files'] if ROOT/k in inventory.tokens}

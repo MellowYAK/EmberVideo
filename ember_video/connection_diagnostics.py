@@ -213,6 +213,7 @@ def diagnose():
     host = parts.hostname
     port = parts.port or (443 if parts.scheme == "https" else 80)
     services = _services()
+    remote = parts.scheme == "https" and host not in ("127.0.0.1", "localhost", "::1")
     tasks = {"dns": lambda: _network("dns", host, port),
              "tcp": lambda: _network("tcp", host, port),
              "tls": lambda: _network("tls", host, port) if parts.scheme == "https" else _row("skipped", "not_https"),
@@ -220,9 +221,14 @@ def diagnose():
              "public": lambda: _http(PUBLIC + "/health"),
              "oauth_metadata": lambda: _http(PUBLIC + "/.well-known/oauth-protected-resource/mcp", "oauth"),
              "studio": lambda: _http("http://127.0.0.1:8890/models", "studio")}
+    if not remote:
+        tasks = {key: fn for key, fn in tasks.items() if key in ("local", "studio")}
     with concurrent.futures.ThreadPoolExecutor(max_workers=7) as pool:
         futures = {key: pool.submit(fn) for key, fn in tasks.items()}
         rows = {key: future.result() for key, future in futures.items()}
+    if not remote:
+        for name in ("dns", "tcp", "tls", "public", "oauth_metadata"):
+            rows[name] = _row("skipped", "local_mcp_mode")
     local_id = rows["local"].pop("instance", None)
     public_id = rows["public"].pop("instance", None)
     if local_id and public_id:
@@ -232,12 +238,18 @@ def diagnose():
     else:
         rows["identity"] = _row("unknown", "instance_comparison_unavailable", "check_routing")
     rows["relay"] = _relay(services)
-    rows["authorization"] = _oauth()
-    rows["mcp"] = _mcp()
+    rows["authorization"] = _oauth() if remote else _row("skipped", "local_mcp_mode")
+    rows["mcp"] = _mcp() if remote else _row("skipped", "stdio_client_managed")
+    from scripts.configure_mcp import status
+    standard = status(ROOT)
+    rows["mcp_stdio"] = _row("unknown" if standard["installed"] else "error",
+                            "stdio_installed_unverified" if standard["installed"] else "stdio_missing",
+                            "" if standard["installed"] else "repair_mcp",
+                            installed=standard["installed"], transport="stdio")
     for name, result in services.items():
         rows["service_" + name] = result
     # Distinguish known local problems from an external client's unauthenticated state.
-    critical = ("local", "public", "identity", "relay")
+    critical = ("local", "public", "identity", "relay") if remote else ("studio", "mcp_stdio")
     if any(rows[name]["state"] == "error" for name in critical):
         summary = "disconnected"
     elif any(rows[name]["state"] in ("warning", "unknown") for name in critical):

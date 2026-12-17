@@ -220,7 +220,7 @@ partial class Setup:Form {
  bool focused=false;
  string failures="";
  System.Collections.Generic.HashSet<string> extras=new System.Collections.Generic.HashSet<string>();
- bool application {get{return !focused||extras.Contains("core");}}
+ bool application {get{return !focused||extras.Contains("core")||extras.Contains("mcp");}}
  bool SupportFile(string path){
   if(path=="scripts/setup_pip_progress.py")return chosen.Count>0||models.Overlaps(new[]{"ltx","whisper","hebrew-turbo","hebrew-full","cosyvoice","qwen","enhance","chatterbox","espeech"})||extras.Contains("media")||packs.Overlaps(new[]{"voices-ru","voices-he","voices-en"});
   if(path=="requirements.txt")return extras.Contains("media");
@@ -239,6 +239,7 @@ partial class Setup:Form {
  }
  string[] Required(){
   var items=new System.Collections.Generic.HashSet<string>(extras);
+  if(extras.Contains("mcp"))items.Add("core");
   if(application||chosen.Count+models.Count+packs.Count>0)items.Add("python");
   if(items.Contains("media"))items.Add("python");
   if(application||items.Contains("media")||chosen.Count+models.Count>0||packs.Overlaps(new[]{"voices-he","voices-ru","voices-en"}))items.Add("vc");
@@ -250,8 +251,36 @@ partial class Setup:Form {
   if(items.Contains("espeech-runtime")||items.Contains("ltx")||models.Contains("ltx"))items.Add("git");
   var result=new string[items.Count];items.CopyTo(result);return result;
  }
+ string RepairHint(string id){
+  var markers=new System.Collections.Generic.Dictionary<string,string>{
+   {"core",".venv/Scripts/python.exe"},
+   {"mcp",".tools/services/mcp-client.json"},
+   {"media",".venv/Scripts/yt-dlp.exe"},
+   {"audio",".tools/voice/venv/Scripts/python.exe"},
+   {"dubbing",".tools/voice/dubbing-venv/Scripts/python.exe"},
+   {"image",".tools/t2i/installed.json"},
+   {"zimage",".tools/t2i/installed.json"},
+   {"video",".tools/i2v/installed.json"},
+   {"ltx",".tools/i2v/installed.json"},
+   {"chatterbox",".tools/voice/models/hub/models--ResembleAI--chatterbox/snapshots"},
+   {"espeech",".tools/voice/models/ESpeech-TTS-1_RL-V2"},
+   {"qwen",".tools/voice/models/Qwen3-TTS-12Hz-1.7B-Base"},
+   {"cosyvoice",".tools/voice/models/Fun-CosyVoice3-0.5B-2512"},
+   {"enhance",".tools/voice/models/resemble-enhance/enhancer_stage2"},
+   {"he-pronunciation",".tools/voice/models/phonikud-1.0.int8.onnx"},
+   {"whisper",".tools/voice/models/whisper"},
+   {"hebrew-turbo",".tools/voice/models/ivrit-large-v3-turbo"},
+   {"hebrew-full",".tools/voice/models/ivrit-large-v3"},
+   {"music",".tools/ember-video/media/music"},
+   {"sounds","assets/audio"}
+  };
+  string relative;if(!markers.TryGetValue(id,out relative))return L("repair_inspect");
+  string target=Path.Combine(CurrentDestination(),relative);
+  return File.Exists(target)||Directory.Exists(target)?L("repair_present"):L("repair_needed");
+ }
  void Pick(int i,string id,string label,System.Collections.Generic.HashSet<string> set){
-  Row(i,label,"",set.Contains(id),true,delegate(bool value){if(value)set.Add(id);else set.Remove(id);});
+  string status=RepairHint(id);
+  Row(i,label,status,set.Contains(id),true,delegate(bool value){if(value)set.Add(id);else set.Remove(id);});
  }
  void ModelRow(int i,string id,string stage,string marker,bool allowed,bool required=false){
   if(focused){Pick(i,id,L("model_"+id),models);return;}
@@ -284,12 +313,12 @@ partial class Setup:Form {
    next.Enabled=true;
    body.Text=L("resource_repair_body");
    if(page==1){
-    heading.Text=L("core");Pick(0,"core",L("core"),extras);
-    var all=new Button{Top=67,Width=230,Height=40,Text=L("repair_all")};
-    var clear=new Button{Left=240,Top=67,Width=230,Height=40,Text=L("repair_clear")};
+    heading.Text=L("core");Pick(0,"core",L("core"),extras);Pick(1,"mcp",L("component_mcp"),extras);
+    var all=new Button{Top=125,Width=230,Height=40,Text=L("repair_all")};
+    var clear=new Button{Left=240,Top=125,Width=230,Height=40,Text=L("repair_clear")};
     all.Click+=delegate{
      chosen.UnionWith(catalog[0].Split(','));models.UnionWith(catalog[1].Split(','));packs.UnionWith(catalog[2].Split(','));
-     extras.UnionWith(new[]{"core","python","vc","git","media"});DrawPage();
+     extras.UnionWith(new[]{"core","mcp","python","vc","git","media"});DrawPage();
     };
     clear.Click+=delegate{chosen.Clear();models.Clear();packs.Clear();extras.Clear();DrawPage();};
     content.Controls.Add(all);content.Controls.Add(clear);return;
@@ -380,8 +409,8 @@ partial class Setup:Form {
    bool sidecar=File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"EmberVideo-PrivateBridge.json"));
    bool existingRelay=File.Exists(Path.Combine(target,".tools","services","host.json"));
    bool localConfig=File.Exists(Path.Combine(target,"EmberVideo-PrivateBridge.json"));
-   content.Controls.Add(new CheckBox{Top=179,Width=490,Height=30,Text=L("component_bridge"),AutoCheck=false,Checked=true,TabStop=false});
-   content.Controls.Add(new Label{Top=211,Left=19,Width=477,Height=57,Text=L(sidecar||localConfig?"bridge_available":existingRelay?"bridge_existing":"bridge_missing")});
+   content.Controls.Add(new CheckBox{Top=179,Width=490,Height=30,Text=L("component_mcp"),AutoCheck=false,Checked=true,TabStop=false});
+   content.Controls.Add(new Label{Top=211,Left=19,Width=477,Height=57,Text=L("mcp_included")+"\r\n"+L(sidecar||localConfig?"bridge_available":existingRelay?"bridge_existing":"bridge_optional")});
   }
  }
  void OnUI(Action action){

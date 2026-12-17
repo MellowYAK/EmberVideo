@@ -1,3 +1,9 @@
+## 0.3.440-rc32 — updates and standard MCP
+
+- Public RC discovery and manifest/installer downloads use GitHub release URLs independently of anonymous REST quotas; authenticated API fallback remains. Real rate limits carry a retry time. Release changes are displayed in Russian/Hebrew when the release supplies them.
+- Standard MCP is installed with core. Connect YakRelay using command and args from .tools/services/mcp-client.json or the manager's MCP section. stdio needs no external IP, SSH sidecar or OAuth; the client starts the local audio backend and signed media gateway. HTTP retains OAuth.
+- Repair includes Standard MCP with core and prerequisites. File-presence reminders distinguish missing files from content verified after confirmation. Optional private SSH bridge is labelled separately. Models, media, private relay settings and unrelated selections are preserved.
+
 ## 0.3.440-rc31 — selective Repair
 
 Added Repair before discovery, selection-scoped prerequisite and payload handling, independent attempt results and component failure phases. Preserved Standard and Low Resource. Added long-path backup handling, cleanup on failed copies and large-file verification reuse with change detection. Isolated ASR and dubbing setup from application imports.

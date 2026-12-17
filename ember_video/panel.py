@@ -62,6 +62,11 @@ def start_selected(body:Selection):
     if any(n not in SERVICES for n in body.services):raise HTTPException(400,t('invalid'))
     return dict(results=manage.start_selected(body.services))
 
+@app.get('/mcp-configuration')
+def mcp_configuration():
+    from scripts.configure_mcp import status
+    return status(ROOT)
+
 @app.get('/connection-summary')
 def connection_summary():
     from ember_video import auth

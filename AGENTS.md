@@ -1,3 +1,11 @@
+## 0.3.440-rc32 — updates and standard MCP
+
+- Public RC discovery and manifest/installer downloads use GitHub release URLs independently of anonymous REST quotas; authenticated API fallback remains. Real rate limits carry a retry time. Release changes are displayed in Russian/Hebrew when the release supplies them.
+- Standard MCP is installed with core. Connect YakRelay using command and args from .tools/services/mcp-client.json or the manager's MCP section. stdio needs no external IP, SSH sidecar or OAuth; the client starts the local audio backend and signed media gateway. HTTP retains OAuth.
+- Repair includes Standard MCP with core and prerequisites. File-presence reminders distinguish missing files from content verified after confirmation. Optional private SSH bridge is labelled separately. Models, media, private relay settings and unrelated selections are preserved.
+
+Continue on rc12-copper. RC32 is source only; follow the owner's prohibition on tests/checks/builds/local access/Actions. Do not reinterpret standard stdio MCP as the optional private SSH bridge. Keep the existing builder and Defender release gates. Update the tracked delivery index after source edits.
+
 ## 0.3.440-rc31 — selective Repair
 
 Use rc12-copper. Keep the mode decision ahead of hardware and receipt discovery. Empty Repair must not start an attempt. Exercise new, interrupted and upgraded destinations. Run python tests/test_rc31_repair.py and the syntax check. Keep the RC30 Defender release gates and owner-operated YakCompiler procedure.

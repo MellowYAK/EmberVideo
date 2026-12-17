@@ -5,6 +5,8 @@ explicit environment token or the current Windows user's pre-existing GitHub
 CLI login, never a credential embedded in this source, UI, URLs or logs.
 Every installer is verified against its release manifest before execution.
 """
+import html
+import xml.etree.ElementTree as ET
 import hashlib
 import tempfile
 import json
@@ -22,6 +24,8 @@ from ember_video.config import ROOT
 
 _REPO = "MellowYAK/EmberVideo"
 _API = "https://api.github.com/repos/" + _REPO
+_WEB = "https://github.com/" + _REPO
+_RETRY_AT = 0
 _LOCK = threading.Lock()
 _CACHE = {"status": "not_checked", "available": False, "version": None,
           "error": "", "source": "github_releases"}
@@ -71,7 +75,7 @@ def local_status():
 def update_status():
     """Schedule a rate-limited check without blocking dashboard or starting setup."""
     global _LAST_CHECK
-    if _CACHE.get('status') in ('staged','downloading','installer_started'):
+    if time.time() < _RETRY_AT or _CACHE.get('status') in ('staged','downloading','installer_started'):
         return _current()
     now = time.monotonic()
     if _LAST_CHECK is None or now - _LAST_CHECK >= _CHECK_INTERVAL:
@@ -121,13 +125,21 @@ class GitHubAccessError(RuntimeError):
 
 
 class GitHubRateLimitError(RuntimeError):
-    pass
+    def __init__(self, response):
+        super().__init__("GitHub API rate limit")
+        now = time.time()
+        try:
+            delay = float(response.headers.get("Retry-After", "0"))
+            reset = float(response.headers.get("X-RateLimit-Reset", "0"))
+        except (TypeError, ValueError):
+            delay, reset = 60, 0
+        self.retry_at = max(now + 60, now + min(delay, 21600), min(reset, now + 21600))
 
 
 def _access_error(response):
     if response.status_code==429 or (response.status_code==403 and
             (response.headers.get("X-RateLimit-Remaining")=="0" or response.headers.get("Retry-After"))):
-        raise GitHubRateLimitError("GitHub API rate limit")
+        raise GitHubRateLimitError(response)
     if response.status_code in (403,404):
         raise GitHubAccessError("GitHub repository or asset unavailable")
     if response.status_code==401:
@@ -180,7 +192,88 @@ def _asset_bytes(asset_id, limit):
                 return
 
 
+def _public_bytes(tag, filename, limit):
+    """Fixed public release URLs bypass the shared anonymous REST quota."""
+    if not isinstance(tag, str) or not tag.startswith("v") or not version_tuple(tag[1:]):
+        raise ValueError("Invalid release tag")
+    if filename != "release-manifest.json" and filename != f"EmberVideo-Setup-{tag[1:]}.exe":
+        raise ValueError("Invalid public release asset")
+    url = _WEB + "/releases/download/" + tag + "/" + filename
+    with httpx.Client(timeout=httpx.Timeout(45, connect=12), follow_redirects=True,
+                      trust_env=False) as client:
+        with client.stream("GET", url, headers={"User-Agent": "Ember-Video-Owner-Updater"}) as response:
+            _access_error(response)
+            count = 0
+            for block in response.iter_bytes(1024 * 1024):
+                count += len(block)
+                if count > limit:
+                    raise ValueError("Release asset exceeds size limit")
+                yield block
+
+
+def _release_notes(tag, fallback):
+    try:
+        url = "https://raw.githubusercontent.com/" + _REPO + "/" + tag + "/release-notes.json"
+        with httpx.Client(timeout=8, trust_env=False, follow_redirects=False) as client:
+            response = client.get(url)
+        if response.status_code != 200 or len(response.content) > 128 * 1024:
+            return fallback
+        data = response.json()
+        if not isinstance(data, dict) or data.get("version") != tag[1:]:
+            return fallback
+        return {key: value[:16384] for key, value in data.items()
+                if key in ("ru", "he", "en") and isinstance(value, str)} or fallback
+    except (httpx.HTTPError, ValueError):
+        return fallback
+
+
+def _public_release_manifest():
+    # Atom includes prereleases; /releases/latest excludes our RC channel.
+    with httpx.Client(timeout=12, follow_redirects=True, trust_env=False) as client:
+        response = client.get(_WEB + "/releases.atom",
+                              headers={"User-Agent": "Ember-Video-Owner-Updater"})
+        _access_error(response)
+        if len(response.content) > 2 * 1024 * 1024:
+            raise ValueError("Release feed exceeds size limit")
+        root = ET.fromstring(response.content)
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    candidates = []
+    for entry in root.findall("a:entry", ns):
+        for link in entry.findall("a:link", ns):
+            href = link.get("href", "")
+            prefix = _WEB + "/releases/tag/v"
+            if href.startswith(prefix):
+                value = href[len(prefix):]
+                if version_tuple(value):
+                    candidates.append((version_tuple(value), value, entry))
+    if not candidates:
+        raise ValueError("No RC release in public feed")
+    _, value, entry = max(candidates, key=lambda item: item[0])
+    tag = "v" + value
+    raw = b"".join(_public_bytes(tag, "release-manifest.json", 128 * 1024))
+    manifest = json.loads(raw.decode("utf-8-sig"))
+    if not isinstance(manifest, dict) or manifest.get("version") != value:
+        raise ValueError("Public manifest version mismatch")
+    _validate_manifest(manifest)
+    size = manifest.get("size")
+    if type(size) is not int or not 0 < size <= _MAX_SIZE:
+        raise ValueError("Public manifest installer size missing")
+    notes = entry.findtext("a:content", "", ns)
+    notes = html.unescape(re.sub(r"<[^>]+>", "\\n", notes))
+    manifest["notes"] = _release_notes(tag, manifest.get("notes") or notes)
+    return manifest, dict(size=size, source="github_public", release_tag=tag)
+
+
 def _release_manifest():
+    # Public release delivery is independent of REST quota and optional credentials.
+    try:
+        return _public_release_manifest()
+    except (OSError, ValueError, TypeError, KeyError, ET.ParseError, httpx.HTTPError,
+            GitHubAccessError, GitHubRateLimitError, PermissionError):
+        return _api_release_manifest()
+
+
+def _api_release_manifest():
     releases = _github_get_json(_API + "/releases?per_page=30")
     if not isinstance(releases, list):
         raise ValueError("Invalid GitHub Releases response")
@@ -211,7 +304,7 @@ def _release_manifest():
     published=assets[filename].get('digest')
     if published and str(published).lower()!='sha256:'+str(manifest.get('sha256')).lower():
         raise ValueError('Release digest conflict')
-    manifest["notes"] = manifest.get("notes") or release.get("body") or ""
+    manifest["notes"] = _release_notes(release["tag_name"], manifest.get("notes") or release.get("body") or "")
     return manifest, {"size": assets[filename].get("size"),"source": "github_releases",
                       "asset_id": assets[filename]["id"],
                       "release_tag": release["tag_name"]}
@@ -232,7 +325,9 @@ def _validate_manifest(manifest):
 
 
 def check_updates():
-    global _LAST_CHECK
+    global _LAST_CHECK, _RETRY_AT
+    if time.time() < _RETRY_AT:
+        return _current()
     if not _LOCK.acquire(blocking=False):
         return dict(_current(), status="busy")
     try:
@@ -258,7 +353,8 @@ def check_updates():
         _CACHE.update(status="available" if newer else "current",
                       available=newer, version=manifest["version"],
                       filename=manifest["filename"], sha256=manifest["sha256"].lower(),
-                      notes=str(manifest.get("notes", ""))[:1024], error="")
+                      notes=manifest.get("notes", "") if isinstance(manifest.get("notes"), dict) else str(manifest.get("notes", ""))[:16384], error="", retry_at=None)
+        _RETRY_AT = 0
         if newer:
             existing=_staging_directory()/_CACHE['filename']
             if _valid_download(existing):
@@ -266,8 +362,9 @@ def check_updates():
                 audit('recovered_verified_installer')
     except GitHubAccessError:
         _CACHE.update(status="error", available=False, error="github_access_unavailable")
-    except GitHubRateLimitError:
-        _CACHE.update(status="error", available=False, error="github_rate_limited")
+    except GitHubRateLimitError as error:
+        _RETRY_AT = error.retry_at
+        _CACHE.update(status="error", available=False, error="github_rate_limited", retry_at=error.retry_at)
     except PermissionError:
         _CACHE.update(status="auth_required", available=False, error="github_auth_required")
     except (OSError, ValueError, TypeError, KeyError, httpx.HTTPError):
@@ -286,6 +383,7 @@ def _staging_directory():
 
 
 def stage_update():
+    global _RETRY_AT
     if not _LOCK.acquire(blocking=False):
         return dict(_current(), status="busy")
     temp = None
@@ -299,7 +397,9 @@ def stage_update():
             _CACHE.update(status='staged',staged=str(destination),received=destination.stat().st_size)
             return _current()
         def stream():
-            if _CACHE['source']=='github_releases':
+            if _CACHE['source']=='github_public':
+                yield from _public_bytes(_CACHE['release_tag'], _CACHE['filename'], _CACHE['size'])
+            elif _CACHE['source']=='github_releases':
                 yield from _asset_bytes(_CACHE['asset_id'],_CACHE['size'])
             elif _CACHE['source']=='local_manifest':
                 base=Path(_CACHE['source_dir'])
@@ -337,8 +437,9 @@ def stage_update():
         _CACHE.update(status="staged", staged=str(destination), error="")
     except GitHubAccessError:
         _CACHE.update(status="error", available=False, error="github_access_unavailable")
-    except GitHubRateLimitError:
-        _CACHE.update(status="error", available=False, error="github_rate_limited")
+    except GitHubRateLimitError as error:
+        _RETRY_AT = error.retry_at
+        _CACHE.update(status="error", available=False, error="github_rate_limited", retry_at=error.retry_at)
     except PermissionError:
         _CACHE.update(status="auth_required", error="github_auth_required")
     except (OSError, ValueError, TypeError, KeyError, httpx.HTTPError):

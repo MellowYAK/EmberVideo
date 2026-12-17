@@ -1,5 +1,5 @@
 """Media MCP surface. Never exposes game, filesystem or service controls."""
-import sys,json,time,secrets,hmac,hashlib,html
+import os,sys,json,time,secrets,hmac,hashlib,html
 from pathlib import Path
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
@@ -16,12 +16,14 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Literal
 
+# stdio inherits the local user's permissions; HTTP retains OAuth protection.
+STDIO = os.environ.get("EMBER_MCP_TRANSPORT") == "stdio"
 READ=ToolAnnotations(readOnlyHint=True,destructiveHint=False,openWorldHint=False)
 WRITE=ToolAnnotations(readOnlyHint=False,destructiveHint=False,openWorldHint=False)
 EXTERNAL_WRITE=ToolAnnotations(readOnlyHint=False,destructiveHint=False,openWorldHint=True)
 mcp=ObservedFastMCP('Ember Video',instructions=t('avoid_guide')+'\n\n'+t('recovery_guide')+'\n\n'+t('activity_tool')+'\n\n'+t('download_guide')+'\n\n'+t('social_guide')+'\n\n'+t('stock_guide')+'\n\n'+t('scene_image_workflow')+'\n\n'+t('project_video_workflow')+'\n\n'+t('instructions'),stateless_http=True,json_response=True,
-    auth_server_provider=auth.provider,
-    auth=AuthSettings(issuer_url=PUBLIC,resource_server_url=PUBLIC+'/mcp',validate_token_resource=True,required_scopes=['audio'],client_registration_options=ClientRegistrationOptions(enabled=True,valid_scopes=['audio'],default_scopes=['audio']),revocation_options=RevocationOptions(enabled=True)),
+    auth_server_provider=None if STDIO else auth.provider,
+    auth=None if STDIO else AuthSettings(issuer_url=PUBLIC,resource_server_url=PUBLIC+'/mcp',validate_token_resource=True,required_scopes=['audio'],client_registration_options=ClientRegistrationOptions(enabled=True,valid_scopes=['audio'],default_scopes=['audio']),revocation_options=RevocationOptions(enabled=True)),
     transport_security=TransportSecuritySettings(allowed_hosts=[urlsplit(PUBLIC).netloc,'127.0.0.1:8893','testserver'],allowed_origins=[PUBLIC]))
 
 def receipt(jid):

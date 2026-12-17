@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc31",
+  "version": "0.3.440-rc32",
   "channel": "rc",
   "ready": true,
-  "notes": "Selective Repair, reusable verification of large files, and safer Windows environment backups."
+  "notes": "Public update discovery, translated release changes, standard local MCP and selective connection repair."
 }

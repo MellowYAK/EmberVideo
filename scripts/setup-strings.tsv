@@ -86,7 +86,7 @@ stage_voice_qwen	Installing Qwen voice	Установка Qwen
 stage_voice_cosyvoice	Installing CosyVoice	Установка CosyVoice
 stage_voice_enhance	Installing voice enhancement	Установка улучшения голоса
 
-component_bridge	MCP tunnel · included with Ember Video	Туннель MCP · входит в Ember Video
+component_bridge	Private SSH bridge · optional	Частный SSH-мост · необязательно
 bridge_existing	Existing local configuration	Существующая локальная конфигурация
 bridge_available	Private configuration available	Частная конфигурация доступна
 bridge_missing	Local MCP only until you supply EmberVideo-PrivateBridge.json and SSH credentials.	Пока доступен только локальный MCP. Для подключения нужны EmberVideo-PrivateBridge.json и ключ SSH.
@@ -203,3 +203,9 @@ resource_repair_body	Select any items or skip this page. Setup checks dependenci
 repair_empty	Nothing selected. Close without changing the installation.	Ничего не выбрано. Закрыть без изменений.
 repair_all	Select everything	Выбрать всё
 repair_clear	Clear all selections	Снять все отметки
+
+component_mcp	Standard MCP server · stdio / YakRelay	Стандартный сервер MCP · stdio / YakRelay
+mcp_included	Installed by default. Connect the generated mcp-client.json in YakRelay; no external IP or private bridge required.	Устанавливается по умолчанию. Подключите mcp-client.json через YakRelay; внешний IP и частный мост не нужны.
+bridge_optional	Private SSH bridge is optional. Standard MCP works without it.	Частный SSH-мост необязателен. Стандартный MCP работает без него.
+repair_present	Files found — integrity checked after confirmation	Файлы найдены — целостность проверяется после подтверждения
+repair_inspect	Select if needed — dependencies checked after confirmation	Выберите при необходимости — зависимости проверяются после подтверждения

@@ -11,6 +11,8 @@ def text(key):
     return json.loads((ROOT/f'app/locales/{lang}.json').read_text(encoding='utf-8'))['setup.'+key]
 
 def provision(root):
+    from scripts.configure_mcp import configure
+    configure(root)
     # mkdir preserves existing junctions and all existing media.
     for relative in ('.tools/voice','.tools/ember-video','.tools/services'):
         (root/relative).mkdir(parents=True,exist_ok=True)
