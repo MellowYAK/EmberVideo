@@ -1,5 +1,7 @@
 """Content receipts and reversible updates for installer-owned Windows resources."""
 from pathlib import Path
+from contextlib import contextmanager
+from tempfile import NamedTemporaryFile
 import csv, hashlib, json, os, shutil, time
 
 ROOT=Path(__file__).absolute().parents[1]
@@ -38,7 +40,7 @@ def envs(name):
     if name=='video':return [VIDEO/'venv']
     if name=='dubbing':return [VOICE/'dubbing-venv']
     if name.startswith('voice-') and not name.startswith('voice-ref-'):
-        return ([VOICE/'espeech-venv'] if name in ('voice-enhance','voice-cosyvoice') else [])+[VOICE/(name[6:]+'-venv')]
+        return [VOICE/(name[6:]+'-venv')]
     return []
 
 def resources(name,compute):
@@ -66,10 +68,82 @@ def resources(name,compute):
 def read_entries(name):
     return json.loads((ROOT/'requirements-windows'/(name+'.json')).read_text(encoding='utf-8-sig'))
 
-def sound_check():
-    if not AUDIO:raise ValueError('Empty bundled sound inventory')
-    for key,expected in AUDIO.items():
-        if digest(ROOT/key)!=expected:raise ValueError('Bundled sound failed SHA-256: '+key)
+ENHANCE_REPO = 'ResembleAI/resemble-enhance'
+ENHANCE_REVISION = '4e3510ce4a8391159f665903544c5150bee7b2cb'
+ENHANCE_ROOT = MODELS/'resemble-enhance'
+ENHANCE_FILES = {
+    'enhancer_stage2/hparams.yaml': '80c3f15bc5a5b2cacf2c698699a0f6599d62911c0d53e1d6dee895c0d7cbaeac',
+    'enhancer_stage2/ds/G/latest': '37a8eec1ce19687d132fe29051dca629d164e2c4958ba141d5f4133a33f0688f',
+    'enhancer_stage2/ds/G/default/mp_rank_00_model_states.pt': 'f9d035f318de3e6d919bc70cf7ad7d32b4fe92ec5cbe0b30029a27f5db07d9d6',
+}
+ENHANCE_CONFIG = ENHANCE_ROOT/'enhancer_stage2/hparams.yaml'
+ENHANCE_UPSTREAM = ENHANCE_CONFIG.with_suffix('.upstream.yaml')
+ENHANCE_RUNTIME = VOICE/'resemble-runtime'
+
+def enhance_files():
+    for key, expected in ENHANCE_FILES.items():
+        path = ENHANCE_ROOT/key
+        yield key, ENHANCE_UPSTREAM if path == ENHANCE_CONFIG else path, expected
+
+def enhance_config():
+    import re
+    source = ENHANCE_UPSTREAM.read_text(encoding='utf-8')
+    return re.sub(
+        r'(fg_dir|bg_dir|rir_dir): !!python/object/apply:pathlib.PosixPath\n- data\n- (fg|bg|rir)',
+        r'\1: data/\2', source
+    ).encode('utf-8')
+
+def enhance_issues(inventory):
+    bad = []
+    for key, path, expected in enhance_files():
+        if not inventory.verify(path, expected, category='immutable_model',
+                                source=ENHANCE_REPO, revision=ENHANCE_REVISION,
+                                source_path=key, manifest='scripts/component_state.py:ENHANCE_FILES'):
+            bad.append(path.relative_to(ROOT).as_posix())
+    if not bad and not inventory.verify(
+        ENHANCE_CONFIG, hashlib.sha256(enhance_config()).hexdigest(),
+        category='generated_configuration', source=str(ENHANCE_UPSTREAM),
+        revision=ENHANCE_REVISION, manifest='scripts/component_state.py:enhance_config'
+    ):
+        bad.append(ENHANCE_CONFIG.relative_to(ROOT).as_posix())
+    return bad
+
+def repair_enhance(fetch, inventory):
+    for key, path, expected in enhance_files():
+        if path.is_symlink() or path.is_junction():
+            raise ValueError('Refusing to repair linked model file: '+str(path))
+        if path.is_file() and inventory.hash(path) == expected:
+            inventory.event('asset_reused', path=str(path), bytes=path.stat().st_size)
+            continue
+        url = f'https://huggingface.co/{ENHANCE_REPO}/resolve/{ENHANCE_REVISION}/{key}'
+        inventory.event('asset_repair_started', path=str(path), source=url)
+        fetch(url, path, expected)
+        inventory.event('asset_repair_completed', path=str(path), source=url)
+    payload = enhance_config()
+    if ENHANCE_CONFIG.is_file() and ENHANCE_CONFIG.read_bytes() == payload:
+        return
+    with NamedTemporaryFile(dir=ENHANCE_CONFIG.parent, delete=False) as stream:
+        pending = Path(stream.name)
+        try:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        except BaseException:
+            stream.close()
+            pending.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(pending, ENHANCE_CONFIG)
+    finally:
+        pending.unlink(missing_ok=True)
+
+def sound_issues(inventory):
+    if not AUDIO:
+        raise ValueError('Empty bundled sound inventory')
+    return [key for key, expected in AUDIO.items()
+            if not inventory.verify(ROOT/key, expected, category='bundled_sound',
+                                    source='embedded release payload',
+                                    manifest='requirements-windows/sounds.json')]
 
 def files(root):
     if root.is_file() or root.is_symlink():
@@ -93,7 +167,36 @@ RC27_RECIPE_INPUTS={
     'scripts/component_state.py': '12a93e6a973a86eb371e479620eb75e2ec9fdebdd2d162d2c0434fe3126448bf',
 }
 
+RC28_RECIPE_INPUTS = {
+    'scripts/online_setup.py': '565516cca262550fffc261aeb0ca3cb7eec1b7a681c4092aa900ad834997e5d4',
+    'scripts/component_state.py': '54e1162f00c3b48b19eaf45a67828c348a4a27d0a58144e667cb181451c48092',
+    'ember_video/install_enhance.py': 'db97b3336a826af5a9a5a7ceef7b92dc2692b7de2c00ee435d0bd2a7338a5d27',
+}
+
 def recipe(name,compute,models,legacy=False):
+    if not legacy:
+        inputs = {
+            'core': ('requirements.txt',),
+            'shared-audio': ('requirements-windows/voice.txt',),
+            'voice-espeech': ('requirements-windows/espeech.txt','ember_video/install_espeech.py'),
+            'voice-qwen': ('requirements-windows/qwen.txt','ember_video/install_qwen.py'),
+            'voice-cosyvoice': ('requirements-windows/cosyvoice.txt',),
+            'voice-enhance': ('requirements-windows/enhance.txt','ember_video/install_enhance.py'),
+            'image': ('requirements-windows/text-image-manifest.json','requirements-windows/vulkan-image-manifest.json'),
+            'video': ('requirements-windows/i2v.txt','ember_video/install_image_video.py','ember_video/requirements-video.txt','ember_video/image_video_models.json'),
+            'dubbing': ('requirements-windows/dubbing.txt','scripts/install_dubbing.py'),
+            'model-hebrew-turbo': ('scripts/install_hebrew_asr.py','ember_video/transcription.py'),
+            'model-hebrew-full': ('scripts/install_hebrew_asr.py','ember_video/transcription.py'),
+            'pack-music': ('scripts/setup_media_packs.py',),
+            'pack-sounds': ('requirements-windows/sounds.json',),
+        }.get(name, ())
+        # Increment an individual recipe's revision when inline provisioning pins change.
+        revisions = {'voice-enhance': ENHANCE_REVISION, 'voice-cosyvoice': '074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc'}
+        fingerprint = [name, revisions.get(name, '1'), [digest(ROOT/path) for path in inputs]]
+        profile = compute if name in {'shared-audio','image','video'} else 'system'
+        return [profile, name=='shared-audio' and 'chatterbox' in models,
+                hashlib.sha256(json.dumps(fingerprint).encode()).hexdigest(),str(ROOT)]
+
     sources=[ROOT/'scripts/online_setup.py',ROOT/'scripts/component_state.py']
     if name=='core':sources.append(ROOT/'requirements.txt')
     elif name.startswith('pack-'):sources.extend([ROOT/'scripts/setup_media_packs.py',ROOT/'requirements-windows/sounds.json'])
@@ -103,7 +206,8 @@ def recipe(name,compute,models,legacy=False):
         sources.extend([ROOT/'ember_video/requirements-video.txt',ROOT/'ember_video/image_video_models.json',
                         ROOT/'scripts/install_dubbing.py',ROOT/'scripts/install_hebrew_asr.py',ROOT/'ember_video/transcription.py'])
         sources.extend(sorted((ROOT/'requirements-windows').glob('*manifest.json')))
-    hashes=[RC27_RECIPE_INPUTS.get(p.relative_to(ROOT).as_posix()) if legacy else None for p in sources]
+    overrides = RC28_RECIPE_INPUTS if legacy == 'rc28' else RC27_RECIPE_INPUTS
+    hashes=[overrides.get(p.relative_to(ROOT).as_posix()) for p in sources]
     return [compute if name!='core' else 'system',name=='shared-audio' and 'chatterbox' in models,
             hashlib.sha256(''.join(old or digest(p) for p,old in zip(sources,hashes)).encode()).hexdigest(),str(ROOT)]
 
@@ -152,6 +256,11 @@ class Inventory:
         self.component=''
         self.checked_files=0
         self.checked_bytes=0
+        self.repeated_checks=0
+        self.unique_paths=set()
+        self.scan_seconds=0.0
+        self.initial_stats={}
+        self.phase='preflight'
         self.last_progress=0
     def progress(self,path,amount=0,done=False,force=False):
         self.cancel()
@@ -166,9 +275,64 @@ class Inventory:
                        checked_bytes=self.checked_bytes)
             print('EMBER_SCAN: '+self.component+'|'+str(self.checked_files)+'|'+str(self.checked_bytes),flush=True)
             self.last_progress=now
+    @contextmanager
+    def measuring(self):
+        started = time.monotonic()
+        try:
+            yield
+        finally:
+            self.scan_seconds += time.monotonic() - started
+
+    @staticmethod
+    def identity(stat):
+        return (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+
     def hash(self,path,git_blob=False):
         self.progress(path)
-        h=(hashlib.sha1(('blob '+str(path.stat().st_size)+chr(0)).encode(),usedforsecurity=False)
+        before = self.identity(path.stat())
+        self.initial_stats.setdefault(path, before)
+        key = (path, git_blob)
+        if key in self.cache and self.cache[key][0] == before:
+            self.repeated_checks += 1
+            return self.cache[key][1]
+        with self.measuring():
+            result = self.read_hash(path, git_blob, before[2])
+        if self.identity(path.stat()) != before:
+            raise ValueError('Component file changed during verification: ' + str(path))
+        self.cache[key] = (before, result)
+        self.unique_paths.add(path)
+        return result
+
+    def verify(self, path, expected, *, category, source, manifest, revision=None,
+               source_path=None, git_blob=False, expected_size=None):
+        stat = path.stat() if path.is_file() else None
+        self.initial_stats.setdefault(path, self.identity(stat) if stat else None)
+        actual = self.hash(path, git_blob) if stat else None
+        if actual == expected and (expected_size is None or stat.st_size == expected_size):
+            return True
+        text_format = None
+        if stat and stat.st_size <= 1024**2 and path.suffix.lower() in {'.txt', '.yaml', '.json', '.ini'}:
+            data = path.read_bytes()
+            text_format = dict(
+                bom='utf-8' if data.startswith(b'\xef\xbb\xbf') else
+                    'utf-16' if data.startswith((b'\xff\xfe', b'\xfe\xff')) else None,
+                crlf=data.count(b'\r\n'), lf=data.count(b'\n')-data.count(b'\r\n'),
+                cr=data.count(b'\r')-data.count(b'\r\n')
+            )
+        original = self.initial_stats[path]
+        self.event('integrity_mismatch', component=self.component, phase=self.phase,
+                   path=str(path), relative_path=path.relative_to(ROOT).as_posix(),
+                   category=category, expected=expected, actual=actual,
+                   algorithm='git_blob_sha1' if git_blob else 'sha256',
+                   expected_size=expected_size, actual_size=stat.st_size if stat else None,
+                   mtime_ns=stat.st_mtime_ns if stat else None, existed=original is not None,
+                   modified=original != (self.identity(stat) if stat else None),
+                   source=source, source_path=source_path, revision=revision,
+                   manifest=manifest, text_format=text_format)
+        return False
+
+    def read_hash(self,path,git_blob,size):
+        h=(hashlib.sha1(('blob '+str(size)+chr(0)).encode(),usedforsecurity=False)
            if git_blob else hashlib.sha256())
         with path.open('rb') as source:
             for block in iter(lambda:source.read(1024*1024),b''):
@@ -190,33 +354,42 @@ class Inventory:
             before=len(result)
             for p in files(root):
                 self.cancel()
-                st=p.stat()
-                key=(str(p),st.st_size,st.st_mtime_ns,st.st_ctime_ns)
-                if key not in self.cache:self.cache[key]=self.hash(p)
-                result[p.relative_to(ROOT).as_posix()]=self.cache[key]
+                result[p.relative_to(ROOT).as_posix()]=self.hash(p)
             if before==len(result):raise ValueError('Missing component files: '+str(root))
         return result
     def ready(self,name,prior):
         self.component=name
         self.progress(name,force=True)
+        self.phase='preflight'
         if name=='pack-sounds':
-            try:sound_check();return True
-            except (OSError,ValueError):return False
+            self.damage[name]=sound_issues(self)
+            return not self.damage[name]
         if not isinstance(prior,dict) or not isinstance(prior.get('files'),dict) or not prior.get('files'):
             self.damage[name]=upstream_issues(name,self)
             for folder in envs(name):
                 self.damage[name].extend(broken_packages(folder,self.cancel,self))
-            if self.damage[name]:self.event('legacy_damage',component=name,files=self.damage[name][:40])
+            if self.damage[name]:self.event('legacy_damage',component=name,files=self.damage[name])
             return False
         try:
             actual=self.scan(name)
-            bad=[k for k,v in prior['files'].items() if actual.get(k)!=v]
+            owned = prior['files']
+            if name in ('voice-enhance', 'voice-cosyvoice'):
+                prefix = (VOICE/'espeech-venv').relative_to(ROOT).as_posix() + '/'
+                owned = {key: value for key, value in owned.items() if not key.startswith(prefix)}
+            bad = [key for key, value in owned.items() if actual.get(key) != value]
+            for key in bad:
+                self.verify(ROOT/key, owned[key], category='component_receipt',
+                            source='prior installation', manifest='component-receipts')
+            if name=='voice-enhance':
+                bad.extend(enhance_issues(self))
             if not bad and prior.get('recipe')==recipe(name,self.compute,self.models,legacy=True):
                 for folder in envs(name):
                     bad.extend(broken_packages(folder,self.cancel,self))
             self.damage[name]=bad
-            compatible=prior.get('recipe') in (recipe(name,self.compute,self.models),recipe(name,self.compute,self.models,legacy=True))
-            self.event('integrity_check',component=name,checked=len(actual),changed_or_missing=bad[:40],count=len(bad),recipe_compatible=compatible)
+            compatible=prior.get('recipe') in (recipe(name,self.compute,self.models),
+                                                 recipe(name,self.compute,self.models,legacy=True),
+                                                 recipe(name,self.compute,self.models,legacy='rc28'))
+            self.event('integrity_check',component=name,checked=len(actual),changed_or_missing=bad,count=len(bad),recipe_compatible=compatible)
             return not bad and compatible
         except InterruptedError:raise
         except (OSError,ValueError) as exc:
@@ -225,11 +398,16 @@ class Inventory:
     def capture(self,name):
         self.component=name
         self.progress(name,force=True)
+        self.phase='capture'
+        if name=='pack-sounds':
+            bad=sound_issues(self)
+            if bad:raise ValueError('Bundled sounds failed SHA-256: '+str(bad))
+            return dict(recipe=recipe(name,self.compute,self.models),files=AUDIO)
         data=self.scan(name)
         mismatches=upstream_issues(name,self)
         for folder in envs(name):
             mismatches.extend(broken_packages(folder,self.cancel,self))
-        if mismatches:raise ValueError('Component integrity mismatch: '+str(mismatches[:4]))
+        if mismatches:raise ValueError('Component integrity mismatch: '+str(mismatches))
         self.event('receipt_saved',component=name,verified_files=len(data),method='local_sha256')
         return dict(recipe=recipe(name,self.compute,self.models),files=data)
 
@@ -248,7 +426,7 @@ def prepare(name,inventory,journal,preserve=()):
             if p.name=='audio.wav' and p.relative_to(ROOT).as_posix() in damaged:journal.save(p,move=True)
         return
     for root in resources(name,inventory.compute):
-        if name=='pack-sounds':continue
+        if name=='pack-sounds' or (name=='voice-enhance' and root==ENHANCE_ROOT):continue
         if not damaged:continue
         for p in files(root):
             if p.relative_to(ROOT).as_posix() not in damaged:continue
@@ -281,6 +459,7 @@ def upstream_files(root):
                 yield file,file.resolve().name
 
 def upstream_issues(name,inventory):
+    if name=='voice-enhance':return enhance_issues(inventory)
     bad=[]
     count=0
     for root in resources(name,inventory.compute):
@@ -288,17 +467,9 @@ def upstream_issues(name,inventory):
         for p,etag in upstream_files(root):
             inventory.cancel()
             count+=1
-            if not p.is_file():
+            if not inventory.verify(p, etag, category='upstream_model', source='Hugging Face',
+                                    manifest='snapshot cache metadata', git_blob=len(etag)==40):
                 bad.append(p.relative_to(ROOT).as_posix())
-                continue
-            if len(etag)==64:
-                st=p.stat()
-                key=(str(p),st.st_size,st.st_mtime_ns,st.st_ctime_ns)
-                if key not in inventory.cache:inventory.cache[key]=inventory.hash(p)
-                actual=inventory.cache[key]
-            else:
-                actual=inventory.hash(p,git_blob=True)
-            if actual!=etag:bad.append(p.relative_to(ROOT).as_posix())
     if count:inventory.event('model_metadata_check',component=name,files=count,invalid=len(bad))
     return bad
 
@@ -309,6 +480,7 @@ def broken_packages(folder,cancel,inventory=None):
     if csv.field_size_limit()<1024**2:csv.field_size_limit(1024**2)
     site=folder/'Lib/site-packages'
     if not site.is_dir():return []
+    damage=[]
     for package in importlib.metadata.distributions(path=[str(site)]):
         metadata=Path(package._path)
         record=metadata/'RECORD'
@@ -329,12 +501,18 @@ def broken_packages(folder,cancel,inventory=None):
             raise
         except (csv.Error,OSError,ValueError,RuntimeError) as exc:
             if inventory:inventory.event('wheel_record_invalid',component=inventory.component,path=str(record),error_type=type(exc).__name__,error=str(exc))
-            return [record.relative_to(ROOT).as_posix()]
+            damage.append(record.relative_to(ROOT).as_posix())
+            continue
         for f in entries:
             if not f.hash or f.hash.mode!='sha256' or str(f).endswith('.pyc'):continue
             cancel()
             path=Path(package.locate_file(f))
             if not path.resolve().is_relative_to(folder.resolve()):continue
-            if not path.is_file() or base64.urlsafe_b64encode(bytes.fromhex(inventory.hash(path) if inventory else digest(path))).decode().rstrip('=')!=f.hash.value:
-                return [path.relative_to(ROOT).as_posix()]
-    return []
+            expected=base64.urlsafe_b64decode(f.hash.value+'='*(-len(f.hash.value)%4)).hex()
+            valid=(inventory.verify(path, expected, category='python_package', source=package.metadata.get('Name'),
+                                    revision=package.version, manifest=str(record), expected_size=f.size)
+                   if inventory else path.is_file() and digest(path)==expected)
+            if not valid:
+                damage.append(path.relative_to(ROOT).as_posix())
+    return damage
+

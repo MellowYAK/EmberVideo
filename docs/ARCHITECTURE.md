@@ -40,3 +40,7 @@ A fresh install uses a local gateway URL. Remote ChatGPT needs a separately conf
 5. `docs/RELEASE_HISTORY.md` and `docs/archive/` are historical evidence. They may contain obsolete paths and missing legacy links. Never treat them as current instructions.
 
 Check `AGENTS.md` before editing and preserve user data and unrelated changes. Do not claim an agent uses these documents merely because they exist; a separate live agent run is needed to verify that behavior.
+
+## Windows component integrity
+
+The release payload owns only the sound paths in the shipped sound manifest. Extractor and provisioning verify their raw SHA-256. Generated Enhance YAML is derived from its separately verified pinned upstream configuration. Runtime overlays are dependencies of a voice engine. Each environment is inventoried by its owner and package metadata is read within that environment. Per-attempt hash reuse uses file identity, while receipts establish expected content and component recipe compatibility. Provisioning reports installation integrity and tracks runtime verification separately.

@@ -1,1 +1,4 @@
 *.sh text eol=lf
+
+# Bundled asset hashes are over the committed bytes.
+assets/audio/** -text

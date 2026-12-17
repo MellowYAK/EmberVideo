@@ -114,7 +114,12 @@ def run(*args,limit=7200,pip_detail=False):
     print('> '+display,flush=True);event('command_started',command=display,timeout_seconds=limit)
     checkpoint('running',command=display,last_output=None)
     start=last=time.monotonic();last_message=None;last_notice=0;last_checkpoint=0;batch_count=None
-    proc=subprocess.Popen(args,cwd=ROOT,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',bufsize=1)
+    child_env = os.environ.copy()
+    for key in tuple(child_env):
+        if key.upper() in {'PYTHONPATH','PYTHONHOME','PIP_TARGET','PIP_PREFIX','PIP_ROOT','PIP_USER','VIRTUAL_ENV'}:
+            child_env.pop(key)
+    child_env['PYTHONNOUSERSITE'] = '1'
+    proc=subprocess.Popen(args,cwd=ROOT,env=child_env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',bufsize=1)
     lines=queue.Queue(maxsize=256)
     closed=threading.Event()
     def enqueue(line):
@@ -224,6 +229,8 @@ def env(folder):
     else:event('venv_reused',path=str(folder))
     return exe
 def pip(py,*args,limit=7200):
+    event('pip_target',interpreter=str(py),site_packages=str(py.parent.parent/'Lib/site-packages'),
+          index=os.environ.get('PIP_INDEX_URL','pip configuration/default index'))
     if args and all(re.fullmatch(r'[A-Za-z0-9_.-]+==[a-zA-Z0-9.+_-]+',str(x)) for x in args):
         args=missing_pins(py,args)
         if not args:return
@@ -277,7 +284,12 @@ def locks(py,name,skip=()):
     file.write_text('\n'.join(lines)+'\n',encoding='utf-8')
     if lines:pip(py,'--no-deps','-r',file)
 def link(py,paths):
-    (py.parent.parent/'Lib/site-packages/ember_runtime.pth').write_text('\n'.join(str(p.resolve()) for p in paths)+'\n',encoding='utf-8')
+    target = py.parent.parent/'Lib/site-packages/ember_runtime.pth'
+    payload = ('\n'.join(str(p.resolve()) for p in paths)+'\n').encode('utf-8')
+    if not target.is_file() or target.read_bytes() != payload:
+        pending = target.with_suffix('.tmp')
+        pending.write_bytes(payload)
+        os.replace(pending, target)
 def parquet_ok(path):
     if path.stat().st_size<12:return False
     with path.open('rb') as f:
@@ -339,12 +351,15 @@ def fetch(url,dest,digest=None):
                 if total and done!=total:raise IOError('Incomplete download')
             if dest.suffix=='.parquet' and not parquet_ok(tmp):
                 tmp.unlink(missing_ok=True);raise ValueError('Incomplete parquet')
-            if digest and sha(tmp)!=digest:
+            actual_hash=sha(tmp) if digest else None
+            if digest and actual_hash!=digest:
+                event('download_integrity_mismatch',source=url,file=str(dest),staged_path=str(tmp),
+                      expected=digest,actual=actual_hash,expected_bytes=total,actual_bytes=done)
                 tmp.unlink(missing_ok=True);meta.unlink(missing_ok=True)
                 raise ValueError('Hash mismatch: '+dest.name)
             os.replace(tmp,dest);meta.unlink(missing_ok=True)
             if not digest:atomic(stamp,{'key':key,'hash':sha(dest)})
-            event('download_completed',file=str(dest),bytes=done,hash_verified=bool(digest),source=url)
+            event('download_completed',file=str(dest),bytes=done,bytes_downloaded=done-offset,hash_verified=bool(digest),source=url)
             print('EMBER_TRANSFER: 1|1|closed',flush=True);return dest
         except InterruptedError:raise
         except Exception as exc:
@@ -389,7 +404,7 @@ def hebrew_pronunciation():
     fetch('https://github.com/thewh1teagle/dicta-onnx/releases/download/model-files-v1.0/dicta-1.0.int8.onnx',MODELS/'dicta-1.0.int8.onnx')
 prepared_voice=set()
 
-def voice_engine(py,name):
+def voice_engine(py,name,inventory=None):
     base=VOICE/'venv/Lib/site-packages'
     paths={'espeech':[base],'cosyvoice':[VOICE/'espeech-venv/Lib/site-packages',base],
            'qwen':[base],'enhance':[VOICE/'espeech-venv/Lib/site-packages',base,VOICE/'resemble-runtime']}
@@ -397,6 +412,10 @@ def voice_engine(py,name):
         overlay=env(VOICE/'espeech-venv');link(overlay,[base]);locks(overlay,'espeech')
         prepared_voice.add('espeech')
     exe=env(VOICE/(name+'-venv'));link(exe,paths[name]);locks(exe,name)
+    if name=='enhance':
+        ensure_enhance_runtime(py,inventory)
+        prepared_voice.add(name)
+        return
     if name!='cosyvoice':
         run(py,ROOT/('ember_video/install_'+name+'.py'))
         prepared_voice.add(name)
@@ -406,6 +425,14 @@ def voice_engine(py,name):
     run('git','-C',folder,'checkout','--detach','074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc')
     run('git','-C',folder,'submodule','update','--init','--recursive')
     snapshot(py,'FunAudioLLM/Fun-CosyVoice3-0.5B-2512','29e01c4e8d000f4bcd70751be16fa94bf3d85a18',MODELS/'Fun-CosyVoice3-0.5B-2512')
+def ensure_enhance_runtime(py,inventory):
+    marker=cs.ENHANCE_RUNTIME/'source-revision'
+    from ember_video.install_enhance import SOURCE
+    runtime_missing=not marker.is_file() or marker.read_text(encoding='ascii')!=SOURCE
+    runtime_missing=runtime_missing or not (cs.ENHANCE_RUNTIME/'resemble_enhance/enhancer/inference.py').is_file()
+    if runtime_missing or any('/resemble-runtime/' in item for item in inventory.damage.get('voice-enhance',[])):
+        run(py,'-c','from ember_video.install_enhance import install_runtime; install_runtime()')
+
 def dubbing(py):
     exe=env(VOICE/'dubbing-venv');link(exe,[VOICE/'venv/Lib/site-packages']);locks(exe,'dubbing')
     run(py,ROOT/'scripts/install_dubbing.py')
@@ -538,6 +565,7 @@ def main():
         os.environ.pop(key,None)
     threads='1' if LOW_RESOURCE else '2'
     os.environ.pop('PYTHONPATH',None)
+    os.environ.pop('PYTHONHOME',None)
     os.environ.update(PIP_CACHE_DIR=str(TOOLS/'cache/pip'),PYTHONUTF8='1',PYTHONNOUSERSITE='1',
                       MAX_JOBS=threads,CMAKE_BUILD_PARALLEL_LEVEL=threads,OMP_NUM_THREADS=threads,MKL_NUM_THREADS=threads)
     suffix='+cu124' if a.compute=='cuda' else '+cpu'
@@ -555,13 +583,15 @@ def main():
     plan=[]
     def add(name,fn,optional=False):plan.append((name,fn,optional))
     py=VOICE/'venv/Scripts/python.exe'
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0,str(ROOT))
     add('core',core)
     if selected&{'audio','dubbing','video'} or 'whisper' in models:
         add('shared-audio',lambda:base_audio(a.compute=='cuda',models))
     if 'chatterbox' in models:add('model-chatterbox',lambda:snapshot(py,'ResembleAI/chatterbox',patterns=['*.safetensors','*.pt','*.json','*.model','*.txt','README.md','LICENSE*']),True)
     if 'he-pronunciation' in models:add('model-he-pronunciation',hebrew_pronunciation,True)
     for name in ('espeech','qwen','cosyvoice','enhance'):
-        if name in models:add('voice-'+name,lambda name=name:voice_engine(py,name),True)
+        if name in models:add('voice-'+name,lambda name=name:voice_engine(py,name,inventory),True)
     if 'whisper' in models:add('model-whisper',lambda:snapshot(py,'Systran/faster-whisper-small',cache=MODELS/'whisper'),True)
     if 'dubbing' in selected:
         add('dubbing',lambda:dubbing(py),True)
@@ -572,7 +602,7 @@ def main():
     if 'training' in selected:
         print('Training is part of compatible installed voice engines; no separate model installer.',flush=True)
     if 'music' in packs:add('pack-music',lambda:install_music(ROOT),True)
-    if 'sounds' in packs:add('pack-sounds',cs.sound_check,True) # licensed files extracted by native setup
+    if 'sounds' in packs:add('pack-sounds',lambda:None,True) # licensed files extracted by native setup
     references=list(voice_entries(ROOT,packs))
     for entry in json.loads((ROOT/'assets/local_voices/manifest.json').read_text(encoding='utf-8')):
         if 'voices-'+entry.get('language','') in packs and entry not in references:
@@ -617,11 +647,17 @@ def main():
         print('EMBER_COUNT: inventory|'+str(scan_index)+'|'+str(len(plan))+'|0',flush=True)
         print('EMBER_SCAN: '+name+'|'+str(inventory.checked_files)+'|'+str(inventory.checked_bytes),flush=True)
         event('inventory_started',component=name,completed=scan_index,total=len(plan))
+        scan_started=time.monotonic()
+        initial_hash_bytes=inventory.checked_bytes
+        initial_repeats=inventory.repeated_checks
         try:existing=ready(name) and name not in forced and name not in old.get('failed',[]) and name!=interrupted
         except InterruptedError:raise
         except (OSError,ValueError) as exc:
             event('inventory_unavailable',component=name,error=str(exc))
             existing=False
+        event('component_preflight_metrics',component=name,elapsed_seconds=time.monotonic()-scan_started,
+              bytes_hashed=inventory.checked_bytes-initial_hash_bytes,
+              repeated_checks=inventory.repeated_checks-initial_repeats)
         previous_failed=name in old.get('failed',[]) if isinstance(old,dict) else False
         status='installed' if existing else 'failed' if previous_failed else 'update' if observed(name) else 'missing'
         inventory_rows[name]={'status':status,'previous_receipt':name in previous}
@@ -651,34 +687,66 @@ def main():
             try:event('environment_summary',packages=json.loads((STATE/'installed-packages.json').read_text(encoding='utf-8'))['environments'])
             except (OSError,ValueError,KeyError):pass
             event('final_summary',status=status,outcomes=outcomes,completed=completed,failed=failed,skipped=omitted)
-        atomic(RUN_DIR/'provisioning.json',dict(attempt,status=status,current_stage=current,completed=completed,failed=failed,error=clean(error),timestamp=utc()))
-        atomic(receipt,dict(attempt=RUN_DIR.name,version=VERSION,status=status,current_stage=current,completed=completed,failed=failed,requested=requested,models=sorted(models),packs=sorted(packs),components=sorted(selected),compute=a.compute,package_only=a.package_only,actual_compute=actual_compute,unsupported=omitted,total=total,timestamp=utc(),verified=False,error=clean(error)))
+        result={'installed':'complete_success','installed_with_omissions':'success_with_optional_omissions',
+                'failed':'required_component_failure','interrupted':'interrupted'}.get(status,'running')
+        atomic(RUN_DIR/'provisioning.json',dict(attempt,status=status,result=result,current_stage=current,
+               completed=completed,failed=failed,outcomes=outcomes,runtime_verified=False,
+               error=clean(error),timestamp=utc()))
+        atomic(receipt,dict(attempt=RUN_DIR.name,version=VERSION,status=status,result=result,outcomes=outcomes,current_stage=current,completed=completed,failed=failed,requested=requested,models=sorted(models),packs=sorted(packs),components=sorted(selected),compute=a.compute,package_only=a.package_only,actual_compute=actual_compute,unsupported=omitted,total=total,timestamp=utc(),verified=False,error=clean(error)))
     count()
     for name,fn,optional in plan:
         global CURRENT_STAGE
         CURRENT_STAGE=name
         check_cancel()
         print('\n=== '+name+' ===',flush=True);category_count(name);event('stage_started');persist('installing',name);checkpoint('running')
+        stage_started=time.monotonic()
+        initial_bytes=inventory.checked_bytes
+        initial_repeats=inventory.repeated_checks
+        initial_scan=inventory.scan_seconds
         mark=len(journal.entries)
         overlay=()
         try:
             reuse=inventory_rows[name]['status']=='installed'
-            if not reuse and name in ('voice-enhance','voice-cosyvoice') and outcomes.get('voice-espeech') in ('installed','reconciled','repaired'):
-                prefix=(VOICE/'espeech-venv').relative_to(ROOT).as_posix()+'/'
-                inventory.damage[name]=[x for x in inventory.damage.get(name,[]) if not x.startswith(prefix)]
-            if name in ('voice-enhance','voice-cosyvoice') and outcomes.get('voice-espeech')=='failed':
+            if name in ('voice-enhance','voice-cosyvoice') and outcomes.get('voice-espeech') in ('failed','blocked'):
                 raise RuntimeError('ESpeech dependency failed')
             if reuse:print('Reusing installed item: '+name,flush=True);event('stage_reused',reason='verified_compatible_files')
             else:
                 resource_gate()
                 event('component_decision',component=name,decision='install_or_repair',initiator='user_selected_component',reason='previous_failure' if name in old.get('failed',[]) else 'compatibility_not_verified')
                 overlay=(VOICE/'espeech-venv',) if 'espeech' in prepared_voice and name in ('voice-cosyvoice','voice-enhance') else ()
-                cs.prepare(name,inventory,journal,preserve=overlay)
+                if name=='voice-enhance':
+                    # Finish the independent model repair before touching its environment.
+                    repair_started=time.monotonic()
+                    try:
+                        cs.repair_enhance(fetch,inventory)
+                    finally:
+                        event('model_repair_metrics',component=name,seconds=time.monotonic()-repair_started)
+                asset_only=False
+                if name=='voice-enhance' and overlay and name not in forced:
+                    target=VOICE/'enhance-venv'
+                    exe=target/'Scripts/python.exe'
+                    cfg=target/'pyvenv.cfg'
+                    link_file=target/'Lib/site-packages/ember_runtime.pth'
+                    paths=[VOICE/'espeech-venv/Lib/site-packages',VOICE/'venv/Lib/site-packages',cs.ENHANCE_RUNTIME]
+                    owned=target.relative_to(ROOT).as_posix()+'/'
+                    pins=installed_pins(exe) if exe.is_file() and cfg.is_file() else {}
+                    asset_only=(link_file.is_file() and
+                        link_file.read_text(encoding='utf-8').splitlines()==[str(path.resolve()) for path in paths] and
+                        all(pins.get(key)==value for key,value in {'omegaconf':'2.3.0','resampy':'0.4.3','tabulate':'0.9.0'}.items()) and
+                        not any(key.startswith(owned) for key in inventory.damage.get(name,[])))
+                if not asset_only:
+                    if name in ('voice-enhance','voice-cosyvoice') and not overlay:
+                        journal.save(VOICE/'espeech-venv')
+                    cs.prepare(name,inventory,journal)
                 if name.startswith('voice-ref-'):
                     reference=next(x for x in references if 'voice-ref-'+x['id']==name)
                     journal.save(ROOT/'assets/local_voices'/reference['file'])
                 if name=='video':env(TOOLS/'i2v/venv')
-                fn()
+                if asset_only:
+                    ensure_enhance_runtime(py,inventory)
+                    event('environment_preserved',component=name,reason='asset_only_repair')
+                else:
+                    fn()
                 if name.startswith('voice-ref-') and not ready(name):raise ValueError('Reference SHA-256 failed')
                 if not name.startswith('voice-ref-'):
                     snapshot_record=inventory.capture(name)
@@ -686,25 +754,38 @@ def main():
                 else:previous[name]=dict(version=2,timestamp=utc())
                 atomic(ledger,previous)
                 journal.commit_component(mark)
-            outcomes[name]=('reused' if reuse else 'repaired' if inventory.damage.get(name) or name in old.get('failed',[]) else 'updated' if inventory_rows[name]['status']=='update' and inventory_rows[name]['previous_receipt'] else 'reconciled' if inventory_rows[name]['status']=='update' else 'installed')
+            outcomes[name]=('reused' if reuse else 'repaired' if inventory.damage.get(name) or
+                            name in old.get('failed',[]) else 'reconciled' if
+                            inventory_rows[name]['status']=='update' else 'installed')
             inventory_rows[name].update(status='installed',outcome=outcomes[name])
             event('component_result',component=name,outcome=outcomes[name])
 
             if name=='voice-espeech' or name in ('voice-cosyvoice','voice-enhance') and not reuse:prepared_voice.add('espeech')
             completed.append(name);event('stage_completed');persist('installing');count();category_count(name)
         except BaseException as exc:
+            event('component_rollback',component=name,files=len(journal.entries)-mark)
+            rollback_started=time.monotonic()
             journal.restore(mark)
+            event('component_rollback_completed',component=name,seconds=time.monotonic()-rollback_started)
             if name=='voice-espeech' or name in ('voice-cosyvoice','voice-enhance') and not overlay:
                 prepared_voice.discard('espeech')
             if name in old.get('failed',[]):event('repair_incomplete',component=name)
-            outcomes[name]='failed'
-            inventory_rows[name].update(status='failed',outcome='failed')
+            outcome='blocked' if str(exc)=='ESpeech dependency failed' else 'failed'
+            outcomes[name]=outcome
+            inventory_rows[name].update(status=outcome,outcome=outcome)
             failed.append(name);omitted[name]=clean(str(exc))
             print('EMBER_DIAG: '+name+': '+type(exc).__name__+': '+str(exc),flush=True)
             event('stage_failed',error_type=type(exc).__name__,error=str(exc),traceback=traceback.format_exc())
             count();category_count(name);persist('interrupted' if isinstance(exc,(InterruptedError,KeyboardInterrupt)) else 'installing' if optional else 'failed',name,str(exc));packages()
             if not optional or isinstance(exc,(InterruptedError,KeyboardInterrupt)):raise
             persist('installing');print('OPTIONAL ITEM INCOMPLETE: '+name+'; continuing',flush=True)
+        finally:
+            event('component_metrics',component=name,elapsed_seconds=time.monotonic()-stage_started,
+                  bytes_hashed=inventory.checked_bytes-initial_bytes,
+                  repeated_checks=inventory.repeated_checks-initial_repeats,
+                  scan_seconds=inventory.scan_seconds-initial_scan)
+    event('verification_totals',unique_files=len(inventory.unique_paths),bytes_hashed=inventory.checked_bytes,
+          repeated_checks=inventory.repeated_checks,hash_seconds=inventory.scan_seconds)
     if 'audio' in selected and models.intersection({'chatterbox','espeech','qwen','cosyvoice'}) and all('voice-'+n in completed for n in ('espeech','qwen','cosyvoice','enhance') if n in models) and ('chatterbox' not in models or 'model-chatterbox' in completed):completed.append('voice-engines')
     persist('installed_with_omissions' if omitted else 'installed')
     event('provisioning_completed',completed=completed,omitted=omitted,failed=failed)
@@ -719,6 +800,8 @@ if __name__=='__main__':
         event('attempt_failed',reason=type(exc).__name__,detail=str(exc))
         if RUN_DIR!=STATE:
             current=cs.read(RUN_DIR/'provisioning.json')
+            current.setdefault('result','interrupted' if isinstance(exc,(InterruptedError,KeyboardInterrupt)) else 'fatal_failure')
+            if current['result']=='running':current['result']='interrupted' if isinstance(exc,(InterruptedError,KeyboardInterrupt)) else 'fatal_failure'
             current.update(attempt=RUN_DIR.name,version=VERSION,
                            status='interrupted' if isinstance(exc,(InterruptedError,KeyboardInterrupt)) else 'failed',
                            error=clean(str(exc)),timestamp=utc())

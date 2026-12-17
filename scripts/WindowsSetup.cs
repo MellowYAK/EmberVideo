@@ -424,11 +424,11 @@ partial class Setup:Form {
    cancel.Parent.Controls.Add(logs);Picture("screens/"+(result==0?"ready":"repair"));
   }
  }
- void WriteManifest(string runDir,string status,int code){
+ void WriteManifest(string runDir,string status,int code,string result="running"){
   string path=Path.Combine(runDir,"manifest.json"),temp=path+".tmp";
   string json="{\"attempt\":\""+Path.GetFileName(runDir)+"\",\"version\":\""+ReleaseVersion()
     +"\",\"resource_mode\":\""+resourceMode+"\",\"status\":\""+status
-    +"\",\"exit_code\":"+(code<0?"null":code.ToString(System.Globalization.CultureInfo.InvariantCulture))
+    +"\",\"result\":\""+result+"\",\"exit_code\":"+(code<0?"null":code.ToString(System.Globalization.CultureInfo.InvariantCulture))
     +",\"timestamp\":\""+DateTimeOffset.Now.ToString("o")+"\"}";
   using(var stream=new FileStream(temp,FileMode.Create,FileAccess.Write,FileShare.None)){
    byte[] bytes=System.Text.Encoding.UTF8.GetBytes(json);stream.Write(bytes,0,bytes.Length);stream.Flush(true);
@@ -446,6 +446,7 @@ partial class Setup:Form {
   WriteManifest(runDir,"running",-1);
   using(File.Create(Path.Combine(runDir,"pip-detail.log"))){}
   int exitCode=-1;
+  string finalResult="fatal_failure";
   using(var file=new FileStream(attemptLog,FileMode.CreateNew,FileAccess.Write,FileShare.ReadWrite))
   using(var log=new StreamWriter(file,new System.Text.UTF8Encoding(false))){
    log.AutoFlush=true;object gate=new object();var flushClock=Stopwatch.StartNew();
@@ -463,7 +464,9 @@ partial class Setup:Form {
     line=System.Text.RegularExpressions.Regex.Replace(line,@"(?i)(authorization\s*[:=]\s*(bearer|basic)?\s*|(token|password|secret|api_key)\s*[:=]\s*)\S+|(gh[pousr]_|github_pat_|hf_)[A-Za-z0-9_]+","[redacted]");
     lock(gate){log.WriteLine(DateTime.Now.ToString("o")+" "+line);log.Flush();if(flushClock.Elapsed.TotalSeconds>=5||line.StartsWith("EMBER_STAGE:")||line.StartsWith("EMBER_DIAG:")||line.StartsWith("INSTALL_ATTEMPT_")||line.StartsWith("===")){file.Flush(true);flushClock.Restart();}}AddLog(line);};
    report("ATTEMPT_ID "+Path.GetFileName(runDir)+" resource_mode="+resourceMode);
-   report("INSTALL_ATTEMPT_START version="+ReleaseVersion()+" previous_version="+(File.Exists(Path.Combine(dir,"VERSION"))?File.ReadAllText(Path.Combine(dir,"VERSION")).Trim():"none")+" profile="+compute+" components="+Components()+" destination="+dir+" trigger=owner_confirmed");
+   string previousVersionFile=Path.Combine(dir,"VERSION");
+   string previousVersion=File.Exists(previousVersionFile)?File.ReadAllText(previousVersionFile).Trim():"none";
+   report("INSTALL_ATTEMPT_START version="+ReleaseVersion()+" previous_version="+previousVersion+" profile="+compute+" components="+Components()+" destination="+dir+" trigger=owner_confirmed");
    report("INSTALL_SELECTION origin=user_wizard compute="+compute+" components="+Components()+" models="+Models()+" packs="+Packs()+" tools="+(optionalGit?"all":"required")+" package_only="+packageOnly);
    report("INSTALL_HISTORY selection_receipt="+File.Exists(Path.Combine(dir,".tools","setup","attempt-options.json"))+" action=explicit_user_selection_preferred");
    string backup=null;var changed=new System.Collections.Generic.List<string>();var created=new System.Collections.Generic.List<string>();bool extractionStarted=false;bool committed=false;
@@ -496,6 +499,23 @@ partial class Setup:Form {
     foreach(var entry in zip.Entries)stagingBytes+=2*entry.Length;
     if(new DriveInfo(Path.GetPathRoot(dir)).AvailableFreeSpace<stagingBytes)throw new IOException("Insufficient free space for installer extraction and rollback");
     int done=0,total=Math.Max(1,zip.Entries.Count);var extractionClock=Stopwatch.StartNew();
+    long copiedBytes=0,reusedBytes=0;
+    var soundHashes=new System.Collections.Generic.Dictionary<string,string>(StringComparer.Ordinal);
+    bool installSounds=packs.Contains("sounds");
+    if(installSounds){
+     var entry=zip.GetEntry("requirements-windows/sounds.json");
+     if(entry==null)throw new InvalidDataException("Missing sound inventory in release payload");
+     using(var reader=new StreamReader(entry.Open())){
+      foreach(System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+        reader.ReadToEnd(),@"""(assets/audio/[^""\\]+)""\s*:\s*""([0-9a-f]{64})""")){
+       string filename=Path.GetFileName(m.Groups[1].Value).ToLowerInvariant();
+       if(filename!="desktop.ini"&&filename!="thumbs.db"&&filename!=".ds_store")
+        soundHashes.Add(m.Groups[1].Value,m.Groups[2].Value);
+      }
+     }
+     foreach(var asset in soundHashes)
+      if(zip.GetEntry(asset.Key)==null)report("BUNDLED_ASSET_MISSING path="+asset.Key+" expected_sha256="+asset.Value);
+    }
     foreach(var entry in zip.Entries){
      if(stopRequested)throw new OperationCanceledException("Stop requested during extraction");
      string p=Path.GetFullPath(Path.Combine(dir,entry.FullName));
@@ -513,6 +533,20 @@ partial class Setup:Form {
       if(relative.StartsWith(".tools/",StringComparison.OrdinalIgnoreCase)||relative.StartsWith(".venv/",StringComparison.OrdinalIgnoreCase)||relative==".env"||relative.StartsWith("data/",StringComparison.OrdinalIgnoreCase)||relative.StartsWith("projects/",StringComparison.OrdinalIgnoreCase)||relative.StartsWith("media/",StringComparison.OrdinalIgnoreCase)||(!packs.Contains("sounds")&&relative.StartsWith("assets/audio/",StringComparison.OrdinalIgnoreCase))){report("FILE_DECISION action=preserve reason=private_data_or_unselected_pack path="+relative);done++;continue;}
       // Files that are byte-identical to the embedded release are not rewritten.
       // Leave user data and junction targets untouched (guarded above).
+      string managedHash;
+      bool managedSound=soundHashes.TryGetValue(relative,out managedHash);
+      if(relative.StartsWith("assets/audio/",StringComparison.OrdinalIgnoreCase)&&!managedSound){
+       done++;continue;
+      }
+      if(managedSound){
+       string actual;using(var embedded=entry.Open())using(var sha=System.Security.Cryptography.SHA256.Create()){
+        actual=BitConverter.ToString(sha.ComputeHash(embedded)).Replace("-","").ToLowerInvariant();
+       }
+       if(actual!=managedHash){
+        report("BUNDLED_ASSET_MISMATCH phase=embedded_payload path="+p+" relative="+relative+" expected_sha256="+managedHash+" actual_sha256="+actual+" bytes="+entry.Length+" source=EmberPayload manifest=requirements-windows/sounds.json repair=skipped");
+        done++;continue;
+       }
+      }
       bool same=false;
       if(updating&&File.Exists(p)){
        using(var embedded=entry.Open())using(var current=File.OpenRead(p)){
@@ -526,6 +560,7 @@ partial class Setup:Form {
        }
       }
       if(same){
+       reusedBytes+=entry.Length;
        done++;System.Threading.Interlocked.Exchange(ref lastActivity,DateTime.UtcNow.Ticks);
        int reused=done;
        if(done%20==0||done==total)OnUI(delegate{progress.Value=reused*100/total;stageLabel.Text=L("stage_extract")+" — "+reused+"/"+total;itemPhase="extract";itemDone=reused;itemTotal=total;itemFailed=0;});
@@ -539,11 +574,14 @@ partial class Setup:Form {
        Directory.CreateDirectory(Path.GetDirectoryName(prior));File.Copy(p,prior,true);changed.Add(relative);
       }else if(!File.Exists(p))created.Add(relative);
       using(var src=entry.Open())using(var dst=new FileStream(temporary,FileMode.Create))src.CopyTo(dst);
+      copiedBytes+=entry.Length;
+      if(managedSound)report("BUNDLED_ASSET_RESTORED phase=extraction path="+p+" sha256="+managedHash+" bytes="+entry.Length);
       try{if(File.Exists(p))File.Replace(temporary,p,null);else File.Move(temporary,p);}finally{if(File.Exists(temporary))File.Delete(temporary);}
      }
      done++;System.Threading.Interlocked.Exchange(ref lastActivity,DateTime.UtcNow.Ticks);int percent=done*100/total;
      if(done%20==0||done==total){int count=done;OnUI(delegate{progress.Value=percent;stageLabel.Text=L("stage_extract")+" — "+count+"/"+total;itemPhase="extract";itemDone=count;itemTotal=total;itemFailed=0;});}
     }
+    report("EXTRACTION_METRICS copied_bytes="+copiedBytes+" reused_bytes="+reusedBytes+" elapsed_ms="+extractionClock.ElapsedMilliseconds);
    }
    string trayTarget=Path.Combine(dir,"EmberTray.exe");
    if(updating&&File.Exists(trayTarget)){Directory.CreateDirectory(backup);File.Copy(trayTarget,Path.Combine(backup,"EmberTray.exe"),true);}
@@ -575,8 +613,16 @@ partial class Setup:Form {
     p.BeginOutputReadLine();p.BeginErrorReadLine();p.WaitForExit();int code=p.ExitCode;exitCode=code;
     string finish=Path.Combine(logDir,"setup-finish.json");
     string outcome=code==0?"success":"failure";
-    if(code==0&&File.Exists(finish)&&File.ReadAllText(finish).Contains("installed_with_warnings"))outcome="installed_with_warnings";
-    report("INSTALL_ATTEMPT_END exit_code="+code+" stop_requested="+stopRequested+" result="+outcome+" prior_version="+(updating?"existing":"none")+" requested_version="+ReleaseVersion());
+    if(code==0&&((File.Exists(finish)&&File.ReadAllText(finish).Contains("installed_with_warnings"))
+      ||(File.Exists(Path.Combine(runDir,"provisioning.json"))&&File.ReadAllText(Path.Combine(runDir,"provisioning.json")).Contains("installed_with_omissions"))))
+     outcome="installed_with_warnings";
+    report("INSTALL_ATTEMPT_END exit_code="+code+" stop_requested="+stopRequested+" result="+outcome+" prior_version="+previousVersion+" requested_version="+ReleaseVersion());
+    finalResult=stopRequested?"cancelled":code==0
+     ?(outcome=="installed_with_warnings"?"success_with_optional_omissions":"complete_success")
+     :"fatal_failure";
+    string provisioning=Path.Combine(runDir,"provisioning.json");
+    if(code!=0&&!stopRequested&&File.Exists(provisioning)&&File.ReadAllText(provisioning).Contains("\"result\": \"required_component_failure\""))
+     finalResult="required_component_failure";
     if(code==0)committed=true;
     return code;
    }
@@ -597,7 +643,7 @@ partial class Setup:Form {
      if(File.Exists(trayBackup))try{File.Copy(trayBackup,Path.Combine(dir,"EmberTray.exe"),true);}catch(Exception restore){report("ROLLBACK_WARNING tray "+restore.GetType().Name);}
      report("ROLLBACK_END backup="+backup);
     }
-    try{WriteManifest(runDir,committed?"completed":stopRequested?"interrupted":"failed",exitCode);}
+    try{WriteManifest(runDir,committed?"completed":stopRequested?"interrupted":"failed",exitCode,stopRequested?"cancelled":finalResult);}
     catch(Exception error){report("MANIFEST_WRITE_FAILED "+error.Message);}
     report("ATTEMPT_DIAGNOSTICS "+runDir);
     file.Flush(true);
