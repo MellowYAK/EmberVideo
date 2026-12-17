@@ -588,6 +588,8 @@ partial class Setup:Form {
    report("ATTEMPT_ID "+Path.GetFileName(runDir)+" resource_mode="+resourceMode);
    string previousVersionFile=Path.Combine(dir,"VERSION");
    string previousVersion=File.Exists(previousVersionFile)?File.ReadAllText(previousVersionFile).Trim():"none";
+   string installedRelease=Path.Combine(logDir,"installed-release.json");
+   if(File.Exists(installedRelease)){string recorded=OptionsValue(File.ReadAllText(installedRelease),"version");if(recorded.Length>0)previousVersion=recorded;}
    if(previousVersion=="none"){
     string priorReceipt=Path.Combine(logDir,"online-install.json");
     if(File.Exists(priorReceipt))previousVersion=OptionsValue(File.ReadAllText(priorReceipt),"version");
@@ -743,6 +745,7 @@ partial class Setup:Form {
    if(!focused&&File.Exists(bridgeConfig))args+=" -BridgeConfig \""+bridgeConfig+"\"";
    var info=new ProcessStartInfo("powershell.exe",args){WorkingDirectory=dir,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=System.Text.Encoding.UTF8,StandardErrorEncoding=System.Text.Encoding.UTF8};
    info.EnvironmentVariables["EMBER_SETUP_RUN_DIR"]=runDir;
+   info.EnvironmentVariables["EMBER_PREVIOUS_VERSION"]=previousVersion;
    if(focused){
     info.EnvironmentVariables["EMBER_TARGET"]=dir;
     info.EnvironmentVariables["EMBER_INSTALLER_VERSION"]=ReleaseVersion();

@@ -60,7 +60,8 @@ def main():
             print(json.dumps(local_services.shutdown_owned()))
             return
         if action=='open':
-            local_services.control('video_panel','start')
+            # Opening Ember starts its installed MCP services, not only the panel.
+            start_selected(['voice_service','video_gateway','video_panel','video_relay'])
             for _ in range(40):
                 try:
                     with urllib.request.urlopen('http://127.0.0.1:8892/status',timeout=2) as response:

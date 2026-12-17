@@ -190,7 +190,7 @@ def recipe(name,compute,models,legacy=False):
     if not legacy:
         inputs = {
             'core': ('requirements.txt',),
-            'shared-audio': ('requirements-windows/voice.txt',),
+            'shared-audio': ('requirements-windows/voice.txt','ember_video/requirements-video.txt'),
             'espeech-runtime': ('requirements-windows/espeech.txt',),
             'voice-espeech': ('requirements-windows/espeech.txt','ember_video/install_espeech.py'),
             'voice-qwen': ('requirements-windows/qwen.txt','ember_video/install_qwen.py'),
@@ -207,7 +207,7 @@ def recipe(name,compute,models,legacy=False):
         # Increment an individual recipe's revision when inline provisioning pins change.
         revisions = {'voice-enhance': ENHANCE_REVISION, 'voice-cosyvoice': '074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc'}
         fingerprint = [name, revisions.get(name, '1'), [input_digest(ROOT/path) for path in inputs]]
-        profile = compute if name in {'shared-audio','image','video'} else 'system'
+        profile = ('cuda' if compute=='cuda' else 'cpu') if name=='shared-audio' else compute if name in {'image','video'} else 'system'
         return [profile, name=='shared-audio' and 'chatterbox' in models,
                 hashlib.sha256(json.dumps(fingerprint).encode()).hexdigest(),str(ROOT)]
 
@@ -436,7 +436,8 @@ class Inventory:
             for folder in envs(name):
                 self.damage[name].extend(broken_packages(folder,self.cancel,self))
             if self.damage[name]:self.event('legacy_damage',component=name,files=self.damage[name])
-            return False
+            if self.damage[name]:return False
+            return self.adopt(name)
         try:
             saved_tokens=prior.get('tokens')
             for key,token in (saved_tokens if isinstance(saved_tokens,dict) else {}).items():
@@ -455,9 +456,12 @@ class Inventory:
                 bad.extend(enhance_issues(self))
             current=recipe(name,self.compute,self.models)
             old=prior.get('recipe')
-            compatible=old==current
+            comparable=list(old) if isinstance(old,list) else old
+            if name=='shared-audio' and isinstance(comparable,list) and len(comparable)==4 and comparable[0] in ('amd','intel','generic','cpu'):
+                comparable[0]='cpu'
+            compatible=comparable==current
             if not compatible and name=='shared-audio' and 'chatterbox' not in self.models:
-                compatible=old==recipe(name,self.compute,{'chatterbox'})
+                compatible=comparable==recipe(name,self.compute,{'chatterbox'})
             if not compatible and not getattr(self,'focused',False):
                 compatible=old in (recipe(name,self.compute,self.models,legacy=True),
                                    recipe(name,self.compute,self.models,legacy='rc28'))
@@ -467,6 +471,9 @@ class Inventory:
                     and digest(ROOT/'requirements-windows/cosyvoice.txt')=='23eff00c8e234e33c0e6bd3a77fec3f11be483fef81c70f0113a336b9e1e75ea')
             if compatible and old!=current and not bad and name!='shared-audio':
                 for folder in envs(name):bad.extend(broken_packages(folder,self.cancel,self))
+            if not compatible and not bad and name in ('core','shared-audio','espeech-runtime'):
+                # A recipe input can change without changing installed target packages.
+                compatible=self.adopt(name)
             if not compatible:
                 self.event('recipe_mismatch',component=name,previous=old,expected=current)
             self.damage[name]=bad
@@ -476,6 +483,56 @@ class Inventory:
         except (OSError,ValueError) as exc:
             self.event('inventory_incomplete',component=name,error=str(exc))
             return False
+    def adopt(self,name):
+        """Adopt legacy content only with target package or upstream evidence.
+
+        No application-version equality is required. Unknown legacy components
+        keep the normal reconciler rather than being trusted by directory name.
+        """
+        from importlib import metadata
+        import re
+        manifests={
+            'core':('requirements.txt',),
+            'shared-audio':('requirements-windows/voice.txt','ember_video/requirements-video.txt'),
+            'espeech-runtime':('requirements-windows/espeech.txt',),
+        }
+        requirements=manifests.get(name)
+        environments=envs(name)
+        if requirements:
+            for folder in environments:
+                if not (folder/'Scripts/python.exe').is_file():return False
+                pins={re.sub(r'[-_.]+','-',d.metadata.get('Name','')).lower():d.version
+                      for d in metadata.distributions(path=[str(folder/'Lib/site-packages')])}
+                expected=[]
+                for relative in requirements:
+                    expected.extend(line.strip() for line in (ROOT/relative).read_text(encoding='utf-8-sig').splitlines()
+                                    if line.strip() and not line.lstrip().startswith('#'))
+                if name=='shared-audio':
+                    expected=[x for x in expected if not x.lower().startswith(('torch==','torchaudio==','torchvision==','pytest==','pytest-asyncio==','pip=='))
+                              and ('chatterbox' in self.models or not x.lower().startswith('chatterbox-tts=='))]
+                    suffix='+cu124' if self.compute=='cuda' else '+cpu'
+                    expected+=['torch==2.6.0'+suffix,'torchaudio==2.6.0'+suffix]
+                for requirement in expected:
+                    match=re.fullmatch(r'([A-Za-z0-9_.-]+)(?:\[[^]]+\])?==([^\s;]+)',requirement)
+                    if not match or pins.get(re.sub(r'[-_.]+','-',match[1]).lower())!=match[2]:return False
+                if broken_packages(folder,self.cancel,self):return False
+        elif name.startswith('model-'):
+            roots=resources(name,self.compute)
+            if not roots:return False
+            for root in roots:
+                if not root.is_dir():return False
+                evidence=list(upstream_files(root))
+                if not evidence:return False
+                if not any(p.suffix in ('.safetensors','.bin','.pt','.onnx') for p in files(root)):return False
+                for path,etag in evidence:
+                    if not self.verify(path,etag,category='legacy_upstream',source='Hugging Face',
+                                       manifest='snapshot metadata',git_blob=len(etag)==40):return False
+        else:
+            return False
+        self.event('legacy_adopted',component=name,method='target_dependencies_and_upstream_content',
+                   application_version_independent=True)
+        return True
+
     def capture(self,name):
         self.component=name
         self.progress(name,force=True)

@@ -23,6 +23,7 @@ class EmberTray : ApplicationContext {
  [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr h,uint c);
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool CreateProcess(string app,StringBuilder cmd,IntPtr a,IntPtr b,bool inherit,uint flags,IntPtr env,string cwd,ref Startup s,out PI p);
  readonly string root;readonly NotifyIcon tray;readonly System.Windows.Forms.Timer timer;readonly EventWaitHandle open,stop;IntPtr job;bool closing;int pending;int ticks;bool checking;string lastIndicator="";ToolStripMenuItem updateAction;ToolStripMenuItem statusAction;Icon currentIcon;
+ bool approvalBusy=false;readonly System.Collections.Generic.HashSet<string> approvalSeen=new System.Collections.Generic.HashSet<string>();
  static string Key(string root){using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(root.ToUpperInvariant()))).Replace("-","").Substring(0,24);}
  static string Language(string root){try{return File.ReadAllText(Path.Combine(root,".tools","setup","language.txt")).Trim();}catch{return System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="ru"?"ru":"en";}}
  string L(string k){return EmberBrand.L(k,Language(root));}
@@ -52,11 +53,13 @@ class EmberTray : ApplicationContext {
   }catch{CloseHandle(job);job=IntPtr.Zero;throw;}
   tray=new NotifyIcon();tray.Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);tray.Text="Ember Video "+Version();tray.Visible=true;
   var menu=new ContextMenuStrip();menu.Items.Add("Ember Video "+Version()).Enabled=false;menu.Items.Add(L("open"),null,delegate{RequestOpen();});statusAction=new ToolStripMenuItem(L("connection_unknown")){Enabled=false};menu.Items.Add(statusAction);menu.Items.Add(L("update_check"),null,delegate{UpdateCheck();});updateAction=new ToolStripMenuItem(L("update_install")){Enabled=false};updateAction.Click+=delegate{InstallUpdate();};menu.Items.Add(updateAction);
+  menu.Items.Add(L("oauth_approve"),null,delegate{ApproveConnection();});
   menu.Items.Add(L("exit"),null,delegate{Shutdown(true);});tray.ContextMenuStrip=menu;
   tray.DoubleClick+=delegate{RequestOpen();};
+  tray.BalloonTipClicked+=delegate{ApproveConnection();};
   timer=new System.Windows.Forms.Timer();timer.Interval=300;
   timer.Tick+=delegate{if(stop.WaitOne(0)){Shutdown(false);return;}if(open.WaitOne(0))RequestOpen();
-   if(++ticks%100==0)RefreshIndicator();if(pending>0){pending--;if(PanelReady()){pending=0;Process.Start(new ProcessStartInfo("http://127.0.0.1:8892/"){UseShellExecute=true});}else if(pending==0)MessageBox.Show(L("panel_error"),"Ember Video");}};
+   if(++ticks%20==0)PollApprovals();if(ticks%100==0)RefreshIndicator();if(pending>0){pending--;if(PanelReady()){pending=0;Process.Start(new ProcessStartInfo("http://127.0.0.1:8892/"){UseShellExecute=true});}else if(pending==0)MessageBox.Show(L("panel_error"),"Ember Video");}};
   timer.Start();RequestOpen();
  }
  void StopExisting(bool force){
@@ -109,6 +112,53 @@ class EmberTray : ApplicationContext {
  static bool Flag(string data,string name){
   return System.Text.RegularExpressions.Regex.IsMatch(data,"\""+System.Text.RegularExpressions.Regex.Escape(name)+"\"\\s*:\\s*true");
  }
+
+ async void PollApprovals(){
+  if(approvalBusy||closing)return;approvalBusy=true;
+  try{
+   string data=await System.Threading.Tasks.Task.Run(()=>ReadHttp("oauth-pending",false));
+   string id=Field(data,"id");
+   if(id.Length>0&&approvalSeen.Add(id)){
+    tray.ShowBalloonTip(10000,L("oauth_request"),L("oauth_notification"),ToolTipIcon.Info);
+    ApproveConnection();
+   }
+  }catch{}finally{approvalBusy=false;}
+ }
+ void ApproveConnection(){
+  if(closing)return;
+  using(var form=new Form{Text=L("oauth_request"),Width=540,Height=320,StartPosition=FormStartPosition.CenterScreen,TopMost=true,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+   var note=new Label{Left=18,Top=15,Width=490,Height=80,Text=L("oauth_code_note")};
+   var input=new TextBox{Left=18,Top=105,Width=485,MaxLength=32};
+   var approve=new Button{Left=18,Top=160,Width=150,Height=38,Text=L("oauth_allow")};
+   var deny=new Button{Left=180,Top=160,Width=150,Height=38,Text=L("oauth_deny")};
+   var status=new Label{Left=18,Top=210,Width=490,Height=50};
+   form.Controls.AddRange(new Control[]{note,input,approve,deny,status});
+   Action<bool> decide=async delegate(bool allow){
+    string code=input.Text.Trim().Replace("-","").Replace(" ","").ToUpperInvariant();
+    if(!System.Text.RegularExpressions.Regex.IsMatch(code,"^[0-9A-F]{12}$")){status.Text=L("oauth_invalid");return;}
+    approve.Enabled=false;deny.Enabled=false;
+    try{
+     string waiting=await System.Threading.Tasks.Task.Run(()=>PostDecision(code,allow,true));
+     // The local form displays client and callback before the final decision.
+     if(MessageBox.Show(DecodeField(waiting,"client_name_base64")+"\r\n"+DecodeField(waiting,"redirect_uri_base64")+"\r\n\r\n"+L(allow?"oauth_confirm":"oauth_deny_confirm"),"Ember Video",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+     await System.Threading.Tasks.Task.Run(()=>PostDecision(code,allow));
+     MessageBox.Show(L("oauth_done"),"Ember Video");form.Close();
+    }catch{status.Text=L("oauth_invalid");}finally{if(!form.IsDisposed){approve.Enabled=true;deny.Enabled=true;}}
+   };
+   approve.Click+=delegate{decide(true);};deny.Click+=delegate{decide(false);};
+   form.ShowDialog();
+  }
+ }
+ static string DecodeField(string data,string name){
+  return Encoding.UTF8.GetString(Convert.FromBase64String(Field(data,name)));
+ }
+ static string PostDecision(string code,bool allow,bool preview=false){
+  var req=(System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:8892/"+(preview?"oauth-preview":"oauth-decision"));
+  req.Timeout=5000;req.ReadWriteTimeout=5000;req.Method="POST";req.ContentType="application/json";req.Headers["X-Ember-Request"]="1";
+  using(var writer=new StreamWriter(req.GetRequestStream()))writer.Write("{\"code\":\""+code+"\",\"allow\":"+(allow?"true":"false")+"}");
+  using(var reply=req.GetResponse())using(var reader=new StreamReader(reply.GetResponseStream()))return reader.ReadToEnd();
+ }
+
  void UpdateCheck(){
   if(checking||closing)return;
   System.Threading.Tasks.Task.Run(()=>{try{ReadHttp("update-check",true);}catch{}})

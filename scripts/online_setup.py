@@ -716,6 +716,9 @@ def main():
         print('Inventory: '+name+' | '+status,flush=True)
         event('component_detected',component=name,status=status,previous_receipt=name in previous,decision='reuse' if existing else 'reconcile',reason='explicit_repair' if name in forced else 'verified_hashes' if existing else 'previous_failure' if previous_failed else 'files_present_compatibility_unverified' if observed(name) else 'missing_files')
     print('EMBER_COUNT: inventory|'+str(len(plan))+'|'+str(len(plan))+'|0',flush=True)
+    atomic(RUN_DIR/'update-plan.json',dict(schema=1,from_version=os.environ.get('EMBER_PREVIOUS_VERSION') or old.get('version','unknown'),
+           target_version=os.environ.get('EMBER_INSTALLER_VERSION',VERSION),items=inventory_rows,
+           policy='compare_current_target_recipes_and_content',skip_intermediate_releases=True))
     atomic(metadata/'component-inventory.json',{'timestamp':utc(),'items':inventory_rows,'selected':sorted(selected),'models':sorted(models),'packs':sorted(packs),'compute':a.compute})
     def category(name):
         if name=='core':return 'system'
@@ -813,14 +816,17 @@ def main():
                     snapshot_record=inventory.capture(name)
                     previous[name]=dict(snapshot_record,compute=a.compute,version=2,timestamp=utc())
                 else:previous[name]=dict(version=2,timestamp=utc())
+            if reuse and name not in previous:
+                # Persist a new current receipt after evidence-based legacy adoption.
+                previous[name]=dict(inventory.capture(name),compute=a.compute,version=2,timestamp=utc())
             if name == 'core':
                 from scripts.configure_mcp import configure
                 configure(ROOT)
-                event('standard_mcp_configured',transport='stdio',runtime_verified=False)
+                event('standard_mcp_configured',transport='streamable-http',runtime_verified=False)
             if name in previous and 'files' in previous[name]:
                 record=previous[name]
                 record['tokens']={k:inventory.tokens[ROOT/k] for k in record['files'] if ROOT/k in inventory.tokens}
-                if reuse and name not in ('shared-audio','pack-sounds'):
+                if reuse and name!='pack-sounds':
                     record['recipe']=cs.recipe(name,a.compute,models)
                 if FOCUSED:record['focused_repair']=old.get('attempt','legacy')
                 else:record.pop('focused_repair',None)
@@ -868,6 +874,14 @@ def main():
           repeated_checks=inventory.repeated_checks,hash_seconds=inventory.scan_seconds)
     if not FOCUSED and 'audio' in selected and models.intersection({'chatterbox','espeech','qwen','cosyvoice'}) and all('voice-'+n in completed for n in ('espeech','qwen','cosyvoice','enhance') if n in models) and ('chatterbox' not in models or 'model-chatterbox' in completed):completed.append('voice-engines')
     persist('installed_with_omissions' if omitted else 'installed')
+    if not FOCUSED or a.include_core:
+        atomic(STATE/'installed-release.json',dict(schema=1,
+               version=os.environ.get('EMBER_INSTALLER_VERSION',VERSION),
+               previous_version=os.environ.get('EMBER_PREVIOUS_VERSION') or old.get('version','unknown'),
+               status='installed_with_omissions' if omitted else 'installed',
+               components={name:dict(recipe=entry.get('recipe'),installer=entry.get('installer'))
+                           for name,entry in previous.items()},
+               outcomes=outcomes,timestamp=utc(),runtime_verified=False))
     event('provisioning_completed',completed=completed,omitted=omitted,failed=failed)
     checkpoint('completed');packages()
     print('Installation actions completed. Ember was not started.',flush=True)

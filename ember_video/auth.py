@@ -1,5 +1,5 @@
 """Separate OAuth store with PKCE (MCP SDK) and local-owner approval."""
-import hashlib,json,secrets,sqlite3,time
+import asyncio,hashlib,json,re,secrets,sqlite3,time
 from urllib.parse import urlsplit
 from mcp.server.auth.provider import AuthorizationCode,RefreshToken,AccessToken,TokenError,AuthorizeError,RegistrationError,construct_redirect_uri
 from mcp.shared.auth import OAuthClientInformationFull,OAuthToken
@@ -34,23 +34,42 @@ def issue(conn,client,subject):
     put(conn,'refresh',digest(refresh),{**data,'expires_at':int(now+2592000)},now+2592000)
     return OAuthToken(access_token=access,token_type='Bearer',expires_in=3600,refresh_token=refresh,scope=SCOPE)
 class Provider:
+    def __init__(self):self.metadata_slots=asyncio.Semaphore(4)
     async def get_client(self,client_id):
         with db() as c:data=get(c,'client',client_id)
-        return OAuthClientInformationFull(**data) if data else None
+        if data:return OAuthClientInformationFull(**data)
+        # The public metadata client path mirrors YakIndex; no cross-project import.
+        if isinstance(client_id,str) and client_id.startswith('https://'):
+            from .client_metadata import fetch
+            try:
+                async with self.metadata_slots:
+                    metadata=await asyncio.to_thread(fetch,client_id)
+                if metadata.get('token_endpoint_auth_method','none')!='none':return None
+                client=OAuthClientInformationFull(**{**metadata,'client_id':client_id})
+                await self.register_client(client)
+                with db() as c:put(c,'client',client_id,client.model_dump(mode='json'),time.time()+3600)
+                return client
+            except (OSError,ValueError,TypeError,RegistrationError):return None
+        return None
     async def register_client(self,client_info):
-        for uri in client_info.redirect_uris or []:
-            u=urlsplit(str(uri))
-            if u.scheme!='https' or u.hostname not in ('chatgpt.com','chat.openai.com') or u.port not in (None,443) or u.username or u.fragment:raise RegistrationError('invalid_redirect_uri')
+        uris=client_info.redirect_uris or []
+        if not 1<=len(uris)<=8:raise RegistrationError('invalid_redirect_uri')
+        for uri in uris:
+            if not redirect_ok(str(uri)):raise RegistrationError('invalid_redirect_uri')
+        if client_info.token_endpoint_auth_method not in (None,'none','client_secret_basic','client_secret_post'):
+            raise RegistrationError('invalid_client_metadata')
         with db() as c:
+            c.execute('DELETE FROM records WHERE expires>0 AND expires<?',(time.time(),))
             if c.execute("SELECT count(*) FROM records WHERE kind='client'").fetchone()[0]>=100:raise RegistrationError('invalid_client_metadata')
-            put(c,'client',client_info.client_id,client_info.model_dump(mode='json'))
+            put(c,'client',client_info.client_id,client_info.model_dump(mode='json'),time.time()+90*86400)
     async def authorize(self,client,params):
         if params.resource not in (None,PUBLIC+'/mcp') or params.scopes not in (None,[],[SCOPE]):raise AuthorizeError('invalid_scope')
         ticket=secrets.token_urlsafe(32)
+        pairing=secrets.token_hex(6).upper()
         with db() as c:
             c.execute('DELETE FROM records WHERE expires>0 AND expires<?',(time.time(),))
             if c.execute("SELECT count(*) FROM records WHERE kind='request'").fetchone()[0]>=100:raise AuthorizeError('temporarily_unavailable')
-            put(c,'request',digest(ticket),dict(client_id=client.client_id,client_name=client.client_name,params=params.model_dump(mode='json')),time.time()+600)
+            put(c,'request',digest(ticket),dict(client_id=client.client_id,client_name=client.client_name,pairing=pairing,params=params.model_dump(mode='json')),time.time()+600)
         return PUBLIC+'/consent?ticket='+ticket
     async def load_authorization_code(self,client,authorization_code):
         with db() as c:data=get(c,'code',digest(authorization_code))
@@ -76,15 +95,57 @@ class Provider:
     async def revoke_token(self,token):
         with db() as c:c.execute("DELETE FROM records WHERE kind='grant' AND id=?",(token.subject,))
 provider=Provider()
+def redirect_ok(value):
+    # Same independent OAuth client policy as YakIndex: HTTPS or native loopback.
+    if not isinstance(value,str) or len(value)>2048 or not value.isascii() or any(ord(ch)<33 for ch in value) or chr(92) in value:return False
+    try:
+        uri=urlsplit(value)
+        return bool(uri.hostname and not uri.username and not uri.password and not uri.fragment
+                    and (uri.port is None or 1<=uri.port<=65535)
+                    and (uri.scheme=='https' or (uri.scheme=='http' and uri.hostname in ('localhost','127.0.0.1','::1'))))
+    except ValueError:return False
+
 def pending():
-    with db() as c:return [dict(id=r[0],client_name=json.loads(r[1]).get('client_name')) for r in c.execute("SELECT id,data FROM records WHERE kind='request' AND expires>?",(time.time(),))]
-def approve(key,allow):
     with db() as c:
-        c.execute('BEGIN IMMEDIATE');data=consume(c,'request',key);p=data['params']
+        rows=c.execute("SELECT id,data,expires FROM records WHERE kind='request' AND expires>? ORDER BY expires",(time.time(),)).fetchall()
+    return [dict(id=key,client_name=data.get('client_name') or data['client_id'],
+                 redirect_uri=data['params']['redirect_uri'],expires_at=expiry)
+            for key,raw,expiry in rows for data in [json.loads(raw)]]
+
+def approval_preview(code):
+    normalized=str(code).strip().replace('-','').replace(' ','').upper()
+    if not re.fullmatch('[0-9A-F]{12}',normalized):raise ValueError('invalid_pairing_code')
+    with db() as c:
+        rows=c.execute("SELECT id,data FROM records WHERE kind='request' AND expires>?",(time.time(),)).fetchall()
+    for key,raw in rows:
+        data=json.loads(raw)
+        if secrets.compare_digest(data.get('pairing',''),normalized):
+            return dict(id=key,client_name=data.get('client_name') or data['client_id'],
+                        redirect_uri=data['params']['redirect_uri'])
+    raise ValueError('invalid_pairing_code')
+
+def approval_by_code(code,allow):
+    normalized=str(code).strip().replace('-','').replace(' ','').upper()
+    if not re.fullmatch('[0-9A-F]{12}',normalized):raise ValueError('invalid_pairing_code')
+    with db() as c:
+        rows=c.execute("SELECT id,data FROM records WHERE kind='request' AND expires>?",(time.time(),)).fetchall()
+    key=next((key for key,raw in rows if secrets.compare_digest(json.loads(raw).get('pairing',''),normalized)),None)
+    if key is None:raise ValueError('invalid_pairing_code')
+    return approve(key,allow,normalized)
+def approve(key,allow,code=''):
+    with db() as c:
+        c.execute('BEGIN IMMEDIATE')
+        data=get(c,'request',key)
+        if not data:raise ValueError('expired_pairing')
+        normalized=str(code).strip().replace('-','').replace(' ','').upper()
+        if allow and (not data.get('pairing') or not secrets.compare_digest(data['pairing'],normalized)):
+            raise ValueError('invalid_pairing_code')
+        consume(c,'request',key)
+        p=data['params']
         if allow:
             subject=secrets.token_hex(16);code=secrets.token_urlsafe(36)
             put(c,'grant',subject,dict(client_id=data['client_id']),time.time()+2592000)
             put(c,'code',digest(code),dict(client_id=data['client_id'],subject=subject,scopes=[SCOPE],resource=PUBLIC+'/mcp',expires_at=time.time()+120,code_challenge=p['code_challenge'],redirect_uri=p['redirect_uri'],redirect_uri_provided_explicitly=p['redirect_uri_provided_explicitly']),time.time()+120)
-            url=construct_redirect_uri(p['redirect_uri'],code=code,state=p.get('state'))
-        else:url=construct_redirect_uri(p['redirect_uri'],error='access_denied',state=p.get('state'))
+            url=construct_redirect_uri(p['redirect_uri'],code=code,state=p.get('state'),iss=PUBLIC)
+        else:url=construct_redirect_uri(p['redirect_uri'],error='access_denied',state=p.get('state'),iss=PUBLIC)
         put(c,'approved',key,dict(url=url),time.time()+120)

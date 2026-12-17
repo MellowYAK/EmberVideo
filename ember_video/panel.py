@@ -47,7 +47,7 @@ def css():return FileResponse(ROOT/'ember_video/voice_panel.css')
 def hub_css():return FileResponse(ROOT/'ember_video/hub.css')
 @app.get('/status')
 def status():
-    return dict(services={k:v for k,v in local_services.status().items() if k in SERVICES},pending=auth.pending(),url=PUBLIC+'/mcp',install_root=str(ROOT),version=(ROOT/'VERSION').read_text().strip(),update=__import__('ember_video.release_updates',fromlist=['update_status']).update_status(),labels={k.removeprefix('server.video.'):v for k,v in catalog().items() if k.startswith('server.video.')})
+    return dict(services={k:v for k,v in local_services.status().items() if k in SERVICES and (k!='video_relay' or v.get('installed'))},pending=auth.pending(),url=__import__('scripts.configure_mcp',fromlist=['current_url']).current_url(ROOT)+'/mcp',install_root=str(ROOT),version=(ROOT/'VERSION').read_text().strip(),update=__import__('ember_video.release_updates',fromlist=['update_status']).update_status(),labels={k.removeprefix('server.video.'):v for k,v in catalog().items() if k.startswith('server.video.')})
 @app.post('/service/{name}/{action}')
 def service(name:str,action:str):
     if name not in SERVICES or action not in ('start','stop'):raise HTTPException(400,t('invalid'))
@@ -61,6 +61,32 @@ class Selection(BaseModel):
 def start_selected(body:Selection):
     if any(n not in SERVICES for n in body.services):raise HTTPException(400,t('invalid'))
     return dict(results=manage.start_selected(body.services))
+
+@app.get('/oauth-pending')
+def oauth_pending():
+    return {'pending':auth.pending()}
+
+@app.post('/oauth-preview')
+def oauth_preview(body:dict):
+    try:
+        import base64
+        preview=auth.approval_preview(body.get('code',''))
+        return {key+'_base64':base64.b64encode(str(preview[key]).encode('utf-8')).decode('ascii')
+                for key in ('client_name','redirect_uri')}
+    except ValueError:raise HTTPException(400,t('pairing_invalid'))
+
+@app.post('/oauth-decision')
+def oauth_decision(body:dict):
+    if type(body.get('allow')) is not bool or not isinstance(body.get('code'),str):raise HTTPException(400)
+    try:auth.approval_by_code(body['code'],body['allow'])
+    except ValueError:raise HTTPException(400,t('pairing_invalid'))
+    return {'ok':True}
+
+@app.post('/mcp-origin')
+def mcp_origin(body:dict):
+    from scripts.configure_mcp import save_origin
+    try:return save_origin(ROOT,body.get('origin'))
+    except ValueError:raise HTTPException(400,t('mcp_origin_invalid'))
 
 @app.get('/mcp-configuration')
 def mcp_configuration():
@@ -90,7 +116,10 @@ def update_inventory():
     if not source.is_file():return {'items':{},'status':'not_checked'}
     try:
         data=json.loads(source.read_text(encoding='utf-8-sig'))
-        return {'items':data.get('items',{}),'status':'available','timestamp':data.get('timestamp','')}
+        release_file=ROOT/'.tools/setup/installed-release.json'
+        release=json.loads(release_file.read_text(encoding='utf-8-sig')) if release_file.is_file() else {}
+        return {'items':data.get('items',{}),'status':'available','timestamp':data.get('timestamp',''),
+                'installed_release':release.get('version'),'previous_release':release.get('previous_version')}
     except (OSError,ValueError,TypeError):
         return {'items':{},'status':'unavailable'}
 
@@ -127,7 +156,9 @@ def diagnostics():
 @app.post('/approve/{key}')
 def approve(key:str,body:dict):
     if type(body.get('allow')) is not bool:raise HTTPException(400)
-    auth.approve(key,body['allow']);return {'ok':True}
+    try:auth.approve(key,body['allow'],body.get('code',''))
+    except ValueError:raise HTTPException(400,t('pairing_invalid'))
+    return {'ok':True}
 if __name__=='__main__':
     import uvicorn
     uvicorn.run(app,host='127.0.0.1',port=8892,access_log=False)

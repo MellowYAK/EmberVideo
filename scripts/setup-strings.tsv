@@ -204,8 +204,19 @@ repair_empty	Nothing selected. Close without changing the installation.	Ниче
 repair_all	Select everything	Выбрать всё
 repair_clear	Clear all selections	Снять все отметки
 
-component_mcp	Standard MCP server · stdio / YakRelay	Стандартный сервер MCP · stdio / YakRelay
-mcp_included	Installed by default. Connect the generated mcp-client.json in YakRelay; no external IP or private bridge required.	Устанавливается по умолчанию. Подключите mcp-client.json через YakRelay; внешний IP и частный мост не нужны.
-bridge_optional	Private SSH bridge is optional. Standard MCP works without it.	Частный SSH-мост необязателен. Стандартный MCP работает без него.
+component_mcp	MCP server · OAuth	Сервер MCP · OAuth
+mcp_included	MCP is included. Connect its URL in your client and approve the browser pairing code in the Ember tray.	MCP включён. Подключите его адрес в клиенте и подтвердите код из браузера в трее Ember.
+bridge_optional	Private SSH forwarding is optional and separate from the MCP server.	Частная пересылка SSH необязательна и не является сервером MCP.
 repair_present	Files found — integrity checked after confirmation	Файлы найдены — целостность проверяется после подтверждения
 repair_inspect	Select if needed — dependencies checked after confirmation	Выберите при необходимости — зависимости проверяются после подтверждения
+
+oauth_approve	Approve MCP connection	Подтвердить подключение MCP
+oauth_request	MCP connection request	Запрос подключения MCP
+oauth_notification	A client is waiting. Open the approval window and enter the code shown in your browser.	Клиент ожидает. Откройте окно подтверждения и введите код из браузера.
+oauth_code_note	Enter the pairing code from the authorization page. Review the client and callback before explicitly allowing or denying access.	Введите код со страницы авторизации. Проверьте клиент и адрес возврата перед разрешением или отказом.
+oauth_allow	Allow	Разрешить
+oauth_deny	Deny	Отклонить
+oauth_confirm	Allow this client to access Ember Video?	Разрешить этому клиенту доступ к Ember Video?
+oauth_deny_confirm	Deny this connection?	Отклонить это подключение?
+oauth_invalid	Code invalid or expired. Keep the browser page open and try again.	Код неверен или истёк. Оставьте страницу браузера открытой и повторите.
+oauth_done	Decision saved. The browser will continue automatically.	Решение сохранено. Браузер продолжит автоматически.

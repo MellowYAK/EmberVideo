@@ -209,6 +209,9 @@ def _mcp():
 
 
 def diagnose():
+    global PUBLIC
+    from scripts.configure_mcp import current_url
+    PUBLIC=current_url(ROOT)
     parts = urlsplit(PUBLIC)
     host = parts.hostname
     port = parts.port or (443 if parts.scheme == "https" else 80)
@@ -238,18 +241,18 @@ def diagnose():
     else:
         rows["identity"] = _row("unknown", "instance_comparison_unavailable", "check_routing")
     rows["relay"] = _relay(services)
-    rows["authorization"] = _oauth() if remote else _row("skipped", "local_mcp_mode")
-    rows["mcp"] = _mcp() if remote else _row("skipped", "stdio_client_managed")
+    rows["authorization"] = _oauth()
+    rows["mcp"] = _mcp()
     from scripts.configure_mcp import status
     standard = status(ROOT)
-    rows["mcp_stdio"] = _row("unknown" if standard["installed"] else "error",
-                            "stdio_installed_unverified" if standard["installed"] else "stdio_missing",
-                            "" if standard["installed"] else "repair_mcp",
-                            installed=standard["installed"], transport="stdio")
+    rows["mcp_server"] = _row("ok" if rows["local"]["state"]=="ok" else "warning" if standard["installed"] else "error",
+                              "http_oauth_ready" if rows["local"]["state"]=="ok" else "stopped" if standard["installed"] else "http_mcp_missing",
+                              "" if rows["local"]["state"]=="ok" else "start_service",
+                              installed=standard["installed"],transport="streamable-http")
     for name, result in services.items():
         rows["service_" + name] = result
     # Distinguish known local problems from an external client's unauthenticated state.
-    critical = ("local", "public", "identity", "relay") if remote else ("studio", "mcp_stdio")
+    critical = ("local", "public", "identity", "relay") if remote else ("studio", "local", "mcp_server")
     if any(rows[name]["state"] == "error" for name in critical):
         summary = "disconnected"
     elif any(rows[name]["state"] in ("warning", "unknown") for name in critical):

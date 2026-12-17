@@ -829,6 +829,8 @@ def cancel_video_job(job_id:str)->dict:
 async def lifespan(app):
     async with mcp.session_manager.run():yield
 app=FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
+from ember_video.i18n import locale_boundary
+app.middleware('http')(locale_boundary)
 
 _health_instance=secrets.token_hex(16)
 @app.get('/health')
@@ -896,7 +898,7 @@ def consent(ticket:str):
         approved=auth.get(c,'approved',auth.digest(ticket));pending=auth.get(c,'request',auth.digest(ticket))
     if approved:return RedirectResponse(approved['url'],303)
     if not pending:raise HTTPException(400,t('expired'))
-    return HTMLResponse('<!doctype html><html lang="ru"><meta charset="utf-8"><meta http-equiv="refresh" content="3"><title>Ember Video</title><h1>'+html.escape(t('consent_title'))+'</h1><p>'+html.escape(t('consent_note'))+'</p><code>'+html.escape(auth.digest(ticket)[:12])+'</code></html>',headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"})
+    return HTMLResponse('<!doctype html><html lang="ru"><meta charset="utf-8"><meta http-equiv="refresh" content="3"><title>Ember Video</title><h1>'+html.escape(t('consent_title'))+'</h1><p>'+html.escape(t('consent_note'))+'</p><p>'+html.escape(str(pending.get('client_name') or pending['client_id']))+'</p><p>'+html.escape(pending['params']['redirect_uri'])+'</p><code>'+html.escape(pending.get('pairing',''))+'</code></html>',headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"})
 
 @app.get('/training-clip/{ident}/{clip_id}')
 def training_clip(ident:str,clip_id:str,expires:int,signature:str):
@@ -1039,6 +1041,18 @@ async def voice_upload(token:str,request:Request):
             result=r.json();expiry=c.execute("SELECT expires FROM records WHERE kind='voice_upload' AND id=?",(key,)).fetchone()[0]
             auth.put(c,'voice_upload',key,dict(ticket,result=result,sha256=digest),expiry);return result
     return await run_in_threadpool(store_voice)
+
+@app.get('/.well-known/oauth-authorization-server')
+def oauth_metadata():
+    return JSONResponse(dict(issuer=PUBLIC,authorization_endpoint=PUBLIC+'/authorize',
+        token_endpoint=PUBLIC+'/token',registration_endpoint=PUBLIC+'/register',
+        revocation_endpoint=PUBLIC+'/revoke',response_types_supported=['code'],
+        grant_types_supported=['authorization_code','refresh_token'],
+        token_endpoint_auth_methods_supported=['none','client_secret_basic','client_secret_post'],
+        code_challenge_methods_supported=['S256'],scopes_supported=['audio'],
+        client_id_metadata_document_supported=True,
+        authorization_response_iss_parameter_supported=True),
+        headers={'Cache-Control':'no-store'})
 
 app.mount('/',mcp.streamable_http_app())
 

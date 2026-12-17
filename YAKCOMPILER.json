@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc32",
+  "version": "0.3.440-rc33",
   "channel": "rc",
   "ready": true,
-  "notes": "Public update discovery, translated release changes, standard local MCP and selective connection repair."
+  "notes": "Standard OAuth pairing with tray approval, automatic MCP startup, compatible component reuse and version-aware reconciliation."
 }

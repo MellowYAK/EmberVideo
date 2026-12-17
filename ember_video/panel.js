@@ -1,11 +1,11 @@
 let uiLanguage=document.cookie.split('; ').find(x=>x.startsWith('ember_language='))?.split('=')[1]==='he'?'he':'ru';
-let labels={},busy=false;const el=id=>document.getElementById(id),selection=new Set(['voice_service','video_gateway','video_relay']);
+let labels={},busy=false;const el=id=>document.getElementById(id),selection=new Set(['voice_service','video_gateway']);
 const node=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
 async function api(path,body){const r=await fetch(path,body===undefined?{headers:{'X-Ember-Language':uiLanguage}}:{method:'POST',headers:{'Content-Type':'application/json','X-Ember-Request':'1','X-Ember-Language':uiLanguage},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:labels.invalid);return d;}
 async function act(path,body){if(busy)return;busy=true;el('message').textContent=labels.hub_working;try{const result=await api(path,body);el('message').textContent=result.results?Object.entries(result.results).map(([k,v])=>labels[k]+' · '+labels['hub_'+v]).join('\n'):labels.hub_done;}catch(e){el('message').textContent=e.message;}finally{busy=false;await refresh();}}
 async function refresh(){try{const s=await api('/status');labels=s.labels;document.title=labels.hub_title;document.documentElement.lang=uiLanguage;document.documentElement.dir=uiLanguage==='he'?'rtl':'ltr';el('ui-language').value=uiLanguage;document.querySelectorAll('[data-t]').forEach(e=>e.textContent=labels[e.dataset.t]);el('url').textContent=s.url;el('install-root').textContent=s.install_root+' | '+s.version;renderUpdates(s.update);
 for(const [name,state] of Object.entries(s.services)){let row=el('svc-'+name);if(!row){row=node('div');row.id='svc-'+name;row.className='service-row';const label=node('label'),check=node('input'),caption=node('span'),button=node('button');check.type='checkbox';check.checked=selection.has(name);check.onchange=()=>check.checked?selection.add(name):selection.delete(name);label.append(check,caption);row.append(label,button);el('services').append(row);}row.querySelector('span').textContent=labels[name]+' — '+labels[!state.installed?'hub_not_installed':state.running?'running':'stopped'];const button=row.querySelector('button');button.textContent=labels[state.running?'stop':'start'];button.disabled=!state.installed||busy;button.onclick=()=>act('/service/'+name+'/'+(state.running?'stop':'start'),{});row.querySelector('input').disabled=!state.installed;}
-el('pending').replaceChildren();for(const request of s.pending){const row=node('p',(request.client_name||labels.client)+' · '+request.id.slice(0,12)+' ');for(const allow of [true,false]){const b=node('button',labels[allow?'approve':'deny']);b.onclick=()=>act('/approve/'+request.id,{allow});row.append(b);}el('pending').append(row);}}catch(e){el('message').textContent=e.message;}}
+el('pending').replaceChildren();for(const request of s.pending){const row=node('p',(request.client_name||labels.client)+' · '+(request.redirect_uri||'')+' ');for(const allow of [true,false]){const b=node('button',labels[allow?'approve':'deny']);b.onclick=()=>{const code=allow?window.prompt(labels.pairing_prompt):'';if(allow&&!code)return;act('/approve/'+request.id,{allow,code});};row.append(b);}el('pending').append(row);}}catch(e){el('message').textContent=e.message;}}
 el('start-all').onclick=()=>act('/start-selected',{services:[...el('services').children].filter(r=>!r.querySelector('input').disabled).map(r=>r.id.slice(4))});
 el('start-selected').onclick=()=>{if(!selection.size){el('message').textContent=labels.hub_choose;return;}act('/start-selected',{services:[...selection]});};
 let lastDiagnostics=null,updateBusy=false;
@@ -30,7 +30,11 @@ async function renderInventory(){
   if(!items.length)return;
   const title=node('h3',l('update_inventory_title'));target.append(title);
   const ul=node('ul');
-  for(const [name,entry] of items){ul.append(node('li',name+' · '+l('update_item_'+entry.status)));}
+  for(const [name,entry] of items){
+   const key='hub_component_'+name.replaceAll('-','_');
+   const caption=labels[key]||name;
+   ul.append(node('li',caption+' · '+l(entry.outcome?'update_outcome_'+entry.outcome:'update_item_'+entry.status)));
+  }
   target.append(ul);
  }catch(error){el('update-inventory').textContent=error.message;}
 }
@@ -40,9 +44,18 @@ el('copy-diagnostics').onclick=async()=>{if(!lastDiagnostics)return;const clean=
 el('check-updates').onclick=()=>updateAction('check');
 el('stage-update').onclick=()=>updateAction('stage');
 el('install-update').onclick=()=>{if(!window.confirm(l('update_confirm')))return;updateAction('install');};
-el('ui-language').onchange=async e=>{uiLanguage=e.target.value;document.cookie='ember_language='+uiLanguage+';path=/;max-age=31536000;SameSite=Strict';await refresh();};
+el('ui-language').onchange=async e=>{uiLanguage=e.target.value;document.cookie='ember_language='+uiLanguage+';path=/;max-age=31536000;SameSite=Strict';await refresh();await renderMcp();};
 async function renderMcp(){
- try{const data=await api('/mcp-configuration');el('mcp-config').textContent=JSON.stringify(data.configuration,null,2);el('mcp-config-state').textContent=l(data.installed?'mcp_installed':'mcp_missing');}
- catch(error){el('mcp-config-state').textContent=error.message;}
+ try{
+  const data=await api('/mcp-configuration');
+  el('url').textContent=data.url;
+  el('mcp-config-state').textContent=l(!data.installed?'mcp_missing':!data.running?'mcp_stopped':data.public_configured?'mcp_ready':'mcp_local_ready');
+  if(document.activeElement!==el('mcp-origin'))el('mcp-origin').value=data.public_origin||'';
+ }catch(error){el('mcp-config-state').textContent=error.message;}
 }
-refresh();renderInventory();renderMcp();setInterval(()=>{if(!busy)refresh();},5000);
+el('save-mcp-origin').onclick=async()=>{
+ try{await api('/mcp-origin',{origin:el('mcp-origin').value});await renderMcp();}
+ catch(error){el('mcp-config-state').textContent=error.message;}
+};
+
+refresh();renderInventory();renderMcp();setInterval(()=>{if(!busy){refresh();renderMcp();}},5000);

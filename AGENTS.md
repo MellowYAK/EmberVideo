@@ -1,3 +1,11 @@
+## 0.3.440-rc33 — standard OAuth and target-version reconciliation
+
+- HTTP MCP/OAuth is the primary connection: browser pairing code, Windows tray notification, matching client/callback preview, explicit allow/deny, PKCE and automatic callback. Opening Ember starts the installed voice, MCP and management services. Image/animation generators remain opt-in.
+- CPU, AMD, Intel and generic profiles share the CPU audio dependency recipe. Target package versions and file integrity can establish compatibility across recipe revisions; valid legacy core/audio/model components can be adopted with package/upstream evidence. Unknown content is reconciled, never trusted by version or directory presence alone.
+- Setup records installed-release.json and per-attempt update-plan.json with previous/target versions and outcomes. It compares the current target directly, so skipped releases need no repeated installers. Existing selected/new/missing components are reconciled individually. The UI shows reused, updated, repaired or newly installed.
+
+Use standard HTTP/OAuth as the primary MCP flow. Preserve optional transport compatibility. No cross-project runtime imports. Honor the owner's no-tests/checks/builds/local-access/Actions rule. Keep the existing YakCompiler builder and Defender publication gates. Update delivery-files.json after source edits.
+
 ## 0.3.440-rc32 — updates and standard MCP
 
 - Public RC discovery and manifest/installer downloads use GitHub release URLs independently of anonymous REST quotas; authenticated API fallback remains. Real rate limits carry a retry time. Release changes are displayed in Russian/Hebrew when the release supplies them.
