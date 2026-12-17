@@ -63,7 +63,7 @@ function Get-EmberVC {
  }
  return [pscustomobject]@{version='';status='install'}
 }
-function Get-EmberInventory([string]$LocalPython=''){
+function Get-EmberInventory([string]$LocalPython='',[switch]$HardwareOnly){
  $gpus=@();$cpu='';$ram=0;$virtualMachine=$false;$profile='cpu';$cuda=@();$vk=Test-Path -LiteralPath "$env:WINDIR\System32\vulkan-1.dll"
  try{$cpu=(@(Get-CimInstance Win32_Processor -OperationTimeoutSec 5 -ErrorAction Stop)[0].Name).Trim()}catch{}
  try{$machine=Get-CimInstance Win32_ComputerSystem -OperationTimeoutSec 5 -ErrorAction Stop;$ram=[math]::Round($machine.TotalPhysicalMemory/1GB,1);$virtualMachine=(([string]$machine.Manufacturer+' '+[string]$machine.Model) -match 'VMware|VirtualBox|Virtual Machine|KVM|QEMU|Parallels|Xen')}catch{}
@@ -95,7 +95,7 @@ function Get-EmberInventory([string]$LocalPython=''){
    if(@($gpus|Where-Object {$_.healthy -and $_.vendor -eq $v}).Count){$supported=if($v -eq 'cuda'){'generic'}else{$v};if($supported -notin $available){$available+=$supported};if($profile -eq 'cpu'){$profile=$supported}}
   }
  }
- $py=Get-EmberPython $LocalPython;$git=Get-EmberGit;$vc=Get-EmberVC
+ if(!$HardwareOnly){$py=Get-EmberPython $LocalPython;$git=Get-EmberGit;$vc=Get-EmberVC}
  return [pscustomobject]@{profile=$profile;virtual_machine=$virtualMachine;available_profiles=@($available);cpu=$cpu;ram_gb=$ram;gpus=$gpus;vulkan_loader=$vk;cuda_candidates=$cuda;python=$py;git=$git;vc=$vc;driver_action='none';acceleration_verified=$false}
 }
 function Write-EmberInventoryLines {

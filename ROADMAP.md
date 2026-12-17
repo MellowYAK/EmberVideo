@@ -1,3 +1,7 @@
+## 0.3.440-rc31 — selective Repair
+
+Run Windows acceptance for fresh installation, upgrade, interrupted resume, selective and full Repair. Verify long paths, journal recovery and short CosyVoice inference. Compare identical 28-item runs on the same VM, including a cold receipt migration and a warm second pass. Preserve owner-operated builds and Defender validation.
+
 ## 0.3.440-rc29 — installer integrity and recovery
 
 Branch `rc12-copper`. RC29 is a source checkpoint. Build and Windows acceptance are owner-operated through YakCompiler.

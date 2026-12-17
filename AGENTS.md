@@ -1,3 +1,7 @@
+## 0.3.440-rc31 — selective Repair
+
+Use rc12-copper. Keep the mode decision ahead of hardware and receipt discovery. Empty Repair must not start an attempt. Exercise new, interrupted and upgraded destinations. Run python tests/test_rc31_repair.py and the syntax check. Keep the RC30 Defender release gates and owner-operated YakCompiler procedure.
+
 ## 0.3.440-rc30 — Defender release validation
 
 The owner reported that Microsoft Defender blocked and removed the published RC29 installer during download. Detection was `Trojan:Win32/Wacatac.B!ml` (2147735505) with `DidThreatExecute=False`. The observed classification applies to the downloaded RC29 binary. Whether the classification was accurate and what triggered it remain undetermined. Microsoft references: [detection](https://www.microsoft.com/en-us/wdsi/threats/malware-encyclopedia-description?name=Trojan%3AWin32%2FWacatac.B%21ml&threatid=2147735505) and [file analysis](https://www.microsoft.com/en-us/wdsi/filesubmission).

@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from tempfile import NamedTemporaryFile
 import csv, hashlib, json, os, shutil, time
 
-ROOT=Path(__file__).absolute().parents[1]
+ROOT=Path(os.environ['EMBER_TARGET']) if '--focused' in __import__('sys').argv else Path(__file__).absolute().parents[1]
 TOOLS=ROOT/'.tools'
 STATE=TOOLS/'setup'
 VOICE=TOOLS/'voice'
@@ -13,7 +13,8 @@ VIDEO=TOOLS/'i2v'
 IMAGE=TOOLS/'t2i'
 MUSIC=TOOLS/'ember-video/media/music'
 SKIP={'.git','.cache','__pycache__','.locks'}
-AUDIO={k:v for k,v in json.loads((ROOT/'requirements-windows/sounds.json').read_text(encoding='utf-8')).items()
+def audio_manifest():
+    return {k:v for k,v in json.loads((ROOT/'requirements-windows/sounds.json').read_text(encoding='utf-8')).items()
        if Path(k).name.lower() not in {'desktop.ini','thumbs.db','.ds_store'}}
 
 def digest(p):
@@ -35,6 +36,7 @@ def read(p):
     return {}
 
 def envs(name):
+    if name=='espeech-runtime':return [VOICE/'espeech-venv']
     if name=='core':return [ROOT/'.venv']
     if name=='shared-audio':return [VOICE/'venv']
     if name=='video':return [VIDEO/'venv']
@@ -44,6 +46,7 @@ def envs(name):
     return []
 
 def resources(name,compute):
+    if name=='pack-sounds':return [ROOT/k for k in audio_manifest()]
     if name=='image':
         entries=read_entries('text-image-manifest')
         if compute!='cuda':entries=read_entries('vulkan-image-manifest')+[x for x in entries if x['kind']=='model']
@@ -60,7 +63,6 @@ def resources(name,compute):
         'model-hebrew-full':[MODELS/'ivrit-large-v3'],
         'video':[VIDEO/'source',VIDEO/'models/ltx',VIDEO/'models/text',VIDEO/'model-revisions.json',VIDEO/'installed.json'],
         'dubbing':[MODELS/'dubbing'],
-        'pack-sounds':[ROOT/k for k in AUDIO],
         'pack-music':[MUSIC/hashlib.sha256(('ember-original-music-v1:'+t).encode()).hexdigest()[:32]/file
                       for t in ('Copper Ambient','Studio Pulse','Opening Light','Quiet Focus') for file in ('audio.wav','meta.json')]
     }.get(name,[])
@@ -138,6 +140,7 @@ def repair_enhance(fetch, inventory):
         pending.unlink(missing_ok=True)
 
 def sound_issues(inventory):
+    AUDIO=audio_manifest()
     if not AUDIO:
         raise ValueError('Empty bundled sound inventory')
     return [key for key, expected in AUDIO.items()
@@ -173,11 +176,22 @@ RC28_RECIPE_INPUTS = {
     'ember_video/install_enhance.py': 'db97b3336a826af5a9a5a7ceef7b92dc2692b7de2c00ee435d0bd2a7338a5d27',
 }
 
+# These two import changes avoid loading the web app during standalone installs.
+# Only these exact source digests have equivalent RC30 provisioning behavior.
+RECIPE_EQUIVALENTS = {
+    'b5ddded4cdfa74608e3d60041d644a99cd904b5e2867701dafd4a4839e8c6c5f': '2b8524a77c0cfae906ec7c6b2d74aa8d5a8706c8f5a4a71cc9bd02ed7af4aa84',
+    'ac47cfd8dcb4411914ed1669eb9d3ddf6553545897059d3c6c3634900ca1c474': 'a0706453cbb77ca161a700e028a4153811ee2859bafdfcf8de3997e3f0716a41',
+}
+def input_digest(path):
+    actual=digest(path)
+    return RECIPE_EQUIVALENTS.get(actual,actual)
+
 def recipe(name,compute,models,legacy=False):
     if not legacy:
         inputs = {
             'core': ('requirements.txt',),
             'shared-audio': ('requirements-windows/voice.txt',),
+            'espeech-runtime': ('requirements-windows/espeech.txt',),
             'voice-espeech': ('requirements-windows/espeech.txt','ember_video/install_espeech.py'),
             'voice-qwen': ('requirements-windows/qwen.txt','ember_video/install_qwen.py'),
             'voice-cosyvoice': ('requirements-windows/cosyvoice.txt',),
@@ -192,7 +206,7 @@ def recipe(name,compute,models,legacy=False):
         }.get(name, ())
         # Increment an individual recipe's revision when inline provisioning pins change.
         revisions = {'voice-enhance': ENHANCE_REVISION, 'voice-cosyvoice': '074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc'}
-        fingerprint = [name, revisions.get(name, '1'), [digest(ROOT/path) for path in inputs]]
+        fingerprint = [name, revisions.get(name, '1'), [input_digest(ROOT/path) for path in inputs]]
         profile = compute if name in {'shared-audio','image','video'} else 'system'
         return [profile, name=='shared-audio' and 'chatterbox' in models,
                 hashlib.sha256(json.dumps(fingerprint).encode()).hexdigest(),str(ROOT)]
@@ -209,7 +223,36 @@ def recipe(name,compute,models,legacy=False):
     overrides = RC28_RECIPE_INPUTS if legacy == 'rc28' else RC27_RECIPE_INPUTS
     hashes=[overrides.get(p.relative_to(ROOT).as_posix()) for p in sources]
     return [compute if name!='core' else 'system',name=='shared-audio' and 'chatterbox' in models,
-            hashlib.sha256(''.join(old or digest(p) for p,old in zip(sources,hashes)).encode()).hexdigest(),str(ROOT)]
+            hashlib.sha256(''.join(old or input_digest(p) for p,old in zip(sources,hashes)).encode()).hexdigest(),str(ROOT)]
+
+COSY_RC30='5630dc51e296de07070e23c6039048c1c50d5c215f618928e0a589339ce59391'
+def extended(path):
+    value=os.path.abspath(path)
+    return '\\\\?\\' + value if os.name=='nt' and not value.startswith('\\\\?\\') else value
+
+def copy_environment(source, target):
+    def ignore(folder, names):
+        return [n for n in names if n.endswith('.pyc') and
+                (Path(folder).name=='__pycache__' or (Path(folder)/n[:-1]).is_file())]
+    try:
+        shutil.copytree(extended(source),extended(target),symlinks=True,ignore=ignore)
+    except BaseException:
+        shutil.rmtree(extended(target),ignore_errors=True)
+        raise
+
+def change_token(path, identity):
+    # Windows st_ctime is creation time. Require NTFS change time as well.
+    if not identity[0] or not identity[1] or identity[2]<1048576:return None
+    if os.name!='nt':return list(identity)
+    import ctypes, msvcrt
+    try:
+        with path.open('rb') as stream:
+            data=(ctypes.c_longlong*5)()
+            handle=ctypes.c_void_p(msvcrt.get_osfhandle(stream.fileno()))
+            if ctypes.windll.kernel32.GetFileInformationByHandleEx(handle,0,ctypes.byref(data),40) and data[3]:
+                return [*identity,data[3]]
+    except OSError:pass
+    return None
 
 class Journal:
     """Record only touched resources. Keep backups until native setup commits."""
@@ -227,7 +270,7 @@ class Journal:
         self.folder.mkdir(parents=True,exist_ok=True)
         exists=p.exists()
         if exists:
-            if not move and p.is_dir():shutil.copytree(p,dest,symlinks=True)
+            if not move and p.is_dir():copy_environment(p,dest)
             elif not move:shutil.copy2(p,dest)
         persist(self.folder/'journal.json',[[str(x.relative_to(ROOT)),y.name,z]
                 for x,y,z in self.entries+[(p,dest,exists)]])
@@ -240,8 +283,15 @@ class Journal:
             p,dest,exists=self.entries.pop()
             try:
                 if exists and not dest.exists():raise FileNotFoundError(str(dest))
-                if p.exists():os.replace(p,dest.with_name(dest.name+'.failed-'+str(time.time_ns())))
-                if exists:os.replace(dest,p)
+                displaced=None
+                if p.exists():
+                    displaced=dest.with_name(dest.name+'.failed-'+str(time.time_ns()))
+                    os.replace(p,displaced)
+                if exists:
+                    try:os.replace(dest,p)
+                    except OSError:
+                        if displaced and not p.exists():os.replace(displaced,p)
+                        raise
                 persist(dest.with_name(dest.name+'.restored.json'),{'path':str(p.relative_to(ROOT))})
                 self.event('rollback_restored',path=str(p))
             except OSError as exc:
@@ -253,6 +303,10 @@ class Inventory:
         self.compute,self.models,self.event,self.cancel=compute,models,event,cancel
         self.damage={}
         self.cache={}
+        self.tokens={}
+        self.saved={}
+        self.prior_hits=0
+        self.saved_bytes=0
         self.component=''
         self.checked_files=0
         self.checked_bytes=0
@@ -292,14 +346,27 @@ class Inventory:
         before = self.identity(path.stat())
         self.initial_stats.setdefault(path, before)
         key = (path, git_blob)
-        if key in self.cache and self.cache[key][0] == before:
+        if key in self.cache and self.cache[key][0] == before and (
+                path not in self.tokens or self.tokens[path]==change_token(path,before)):
             self.repeated_checks += 1
             return self.cache[key][1]
+        token=change_token(path,before) if not git_blob else None
+        if token and path in self.saved and self.saved[path][0]==token and self.identity(path.stat())==before and change_token(path,before)==token:
+            result=self.saved[path][1]
+            self.prior_hits+=1
+            self.saved_bytes+=before[2]
+            self.tokens[path]=token
+            self.cache[key]=(before,result)
+            return result
+        self.tokens.pop(path,None)
         with self.measuring():
             result = self.read_hash(path, git_blob, before[2])
         if self.identity(path.stat()) != before:
             raise ValueError('Component file changed during verification: ' + str(path))
         self.cache[key] = (before, result)
+        if token:
+            if change_token(path,before)!=token:raise ValueError('Changed during verification: '+str(path))
+            self.tokens[path]=token
         self.unique_paths.add(path)
         return result
 
@@ -371,6 +438,10 @@ class Inventory:
             if self.damage[name]:self.event('legacy_damage',component=name,files=self.damage[name])
             return False
         try:
+            saved_tokens=prior.get('tokens')
+            for key,token in (saved_tokens if isinstance(saved_tokens,dict) else {}).items():
+                if key in prior['files'] and isinstance(token,list):
+                    self.saved[ROOT/key]=(token,prior['files'][key])
             actual=self.scan(name)
             owned = prior['files']
             if name in ('voice-enhance', 'voice-cosyvoice'):
@@ -382,13 +453,23 @@ class Inventory:
                             source='prior installation', manifest='component-receipts')
             if name=='voice-enhance':
                 bad.extend(enhance_issues(self))
-            if not bad and prior.get('recipe')==recipe(name,self.compute,self.models,legacy=True):
-                for folder in envs(name):
-                    bad.extend(broken_packages(folder,self.cancel,self))
+            current=recipe(name,self.compute,self.models)
+            old=prior.get('recipe')
+            compatible=old==current
+            if not compatible and name=='shared-audio' and 'chatterbox' not in self.models:
+                compatible=old==recipe(name,self.compute,{'chatterbox'})
+            if not compatible and not getattr(self,'focused',False):
+                compatible=old in (recipe(name,self.compute,self.models,legacy=True),
+                                   recipe(name,self.compute,self.models,legacy='rc28'))
+            if not compatible and name=='voice-cosyvoice' and current[2]==COSY_RC30:
+                # Exact historical release inputs only. Never accept an unknown pin set.
+                compatible=(old==[self.compute,False,'83d4f472bf71a626afb1851fb97a8593051845d90c20e96084d22cd0ff5b0b5c',str(ROOT)]
+                    and digest(ROOT/'requirements-windows/cosyvoice.txt')=='23eff00c8e234e33c0e6bd3a77fec3f11be483fef81c70f0113a336b9e1e75ea')
+            if compatible and old!=current and not bad and name!='shared-audio':
+                for folder in envs(name):bad.extend(broken_packages(folder,self.cancel,self))
+            if not compatible:
+                self.event('recipe_mismatch',component=name,previous=old,expected=current)
             self.damage[name]=bad
-            compatible=prior.get('recipe') in (recipe(name,self.compute,self.models),
-                                                 recipe(name,self.compute,self.models,legacy=True),
-                                                 recipe(name,self.compute,self.models,legacy='rc28'))
             self.event('integrity_check',component=name,checked=len(actual),changed_or_missing=bad,count=len(bad),recipe_compatible=compatible)
             return not bad and compatible
         except InterruptedError:raise
@@ -402,7 +483,7 @@ class Inventory:
         if name=='pack-sounds':
             bad=sound_issues(self)
             if bad:raise ValueError('Bundled sounds failed SHA-256: '+str(bad))
-            return dict(recipe=recipe(name,self.compute,self.models),files=AUDIO)
+            return dict(recipe=recipe(name,self.compute,self.models),files=audio_manifest())
         data=self.scan(name)
         mismatches=upstream_issues(name,self)
         for folder in envs(name):

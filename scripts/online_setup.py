@@ -1,7 +1,8 @@
 """Online Windows installer; provisions dependencies, never starts Ember."""
 import argparse,hashlib,json,os,shutil,subprocess,sys,urllib.request,venv,zipfile,time,threading,queue,datetime,importlib.metadata,traceback,re
 from pathlib import Path
-ROOT=Path(os.path.abspath(__file__)).parents[1]
+FOCUSED='--focused' in sys.argv
+ROOT=Path(os.environ['EMBER_TARGET']) if FOCUSED else Path(os.path.abspath(__file__)).parents[1]
 if os.name=='nt':
     import ctypes
     for candidate in (ROOT,ROOT.resolve()):
@@ -67,6 +68,7 @@ def _packages():
         result[str(folder.relative_to(ROOT))]=sorted([{'name':d.metadata.get('Name','unknown'),'version':d.version} for d in importlib.metadata.distributions(path=[str(site)])],key=lambda x:x['name'].lower())
     atomic(STATE/'installed-packages.json',dict(timestamp=utc(),note='Distribution metadata observed; not an inference or import test',environments=result))
 def packages():
+    if FOCUSED:return
     try:_packages()
     except Exception as exc:print('Package inventory warning: '+str(exc),flush=True)
 
@@ -495,7 +497,7 @@ def cuda_present():
 def effective_compute(requested):
     # Fail closed even when online_setup.py is invoked directly, without Setup.ps1.
     try:
-        inv=json.loads((STATE/'hardware-inventory.json').read_text(encoding='utf-8-sig'))
+        inv=json.loads(((RUN_DIR if FOCUSED else STATE)/'hardware-inventory.json').read_text(encoding='utf-8-sig'))
         supported=set(inv.get('available_profiles',['cpu']))
         if 'cuda' in supported and (not inv.get('cuda_candidates') or not cuda_present()):supported.discard('cuda')
         if requested in supported:return requested
@@ -507,6 +509,9 @@ def effective_compute(requested):
 def main():
     global RUN_DIR, LOW_RESOURCE, VERBOSE_PIP, VERSION, WORK_TEMP, DIRECT_SUMMARY
     p=argparse.ArgumentParser()
+    p.add_argument('--media-tools',action='store_true')
+    p.add_argument('--focused',action='store_true')
+    p.add_argument('--include-core',action='store_true')
     p.add_argument('--repair',default='',help='Comma-separated installation stage IDs to reconcile explicitly')
     p.add_argument('--components',default='all');p.add_argument('--compute',choices=['cuda','amd','intel','generic','cpu'],default='cpu')
     p.add_argument('--models',default='all');p.add_argument('--packs',default='all');p.add_argument('--package-only',action='store_true')
@@ -516,7 +521,7 @@ def main():
     a=p.parse_args()
     LOW_RESOURCE=a.resource_mode=='low'
     VERBOSE_PIP=a.verbose_pip
-    VERSION=(ROOT/'VERSION').read_text(encoding='utf-8-sig').strip()
+    VERSION=((ROOT/'VERSION').read_text(encoding='utf-8-sig').strip() if (ROOT/'VERSION').exists() else 'none')
     stamp=datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')+'_'+str(os.getpid())
     RUN_DIR=a.run_dir or STATE/'runs'/stamp
     DIRECT_SUMMARY=not os.environ.get('EMBER_SETUP_RUN_DIR')
@@ -534,7 +539,7 @@ def main():
         packs=selection(a.packs,PACK_OPTIONS)
     except ValueError as exc:p.error(str(exc))
     requested_compute=a.compute
-    actual_compute=effective_compute(a.compute)
+    actual_compute=(a.compute if FOCUSED and not (selected or models-{'he-pronunciation'}) else effective_compute(a.compute))
     if a.package_only:
         try:inventory=json.loads((STATE/'hardware-inventory.json').read_text(encoding='utf-8-sig'))
         except (OSError,ValueError):p.error('VM test requires fresh hardware inventory')
@@ -547,20 +552,30 @@ def main():
     if a.compute!='cuda':
         for item in ('video','training'):
             if item in selected:selected.remove(item);omitted[item]='CUDA-only engine: no compatible NVIDIA adapter detected'
+        if FOCUSED and 'ltx' in models:omitted['ltx']='CUDA required'
         models.discard('ltx')
     if a.compute=='cpu':
         if 'image' in selected:selected.remove('image');omitted['image']='CPU profile: external AI image provider remains available'
+        if FOCUSED and 'zimage' in models:omitted['zimage']='GPU required'
         models.discard('zimage')
-    if 'training' in selected:selected.add('audio')
-    if 'audio' not in selected:models-=set(('chatterbox','espeech','qwen','cosyvoice','enhance','he-pronunciation'))
-    if 'dubbing' not in selected:models-=set(('hebrew-turbo','hebrew-full'))
-    if 'dubbing' in selected:models.add('whisper')
-    if 'image' not in selected:models.discard('zimage')
-    if 'video' not in selected:models.discard('ltx')
+    if FOCUSED:
+        for component,reason in omitted.items():print('EMBER_FAILURE: '+component+' / '+reason,flush=True)
+        if 'image' in selected:models.add('zimage')
+        if 'video' in selected:models.add('ltx')
+        if 'dubbing' in selected:models.add('whisper')
+        if models-{'zimage','he-pronunciation'} or 'training' in selected:selected.add('audio')
+    else:
+        if 'training' in selected:selected.add('audio')
+        if 'audio' not in selected:models-=set(('chatterbox','espeech','qwen','cosyvoice','enhance','he-pronunciation'))
+        if 'dubbing' not in selected:models-=set(('hebrew-turbo','hebrew-full'))
+        if 'dubbing' in selected:models.add('whisper')
+        if 'image' not in selected:models.discard('zimage')
+        if 'video' not in selected:models.discard('ltx')
     if 'image' in selected and 'zimage' not in models:print('Local image weights not selected; existing weights preserved.',flush=True)
     if 'video' in selected and 'ltx' not in models:print('Local video weights not selected; existing weights preserved.',flush=True)
     for key,path in {'HF_HOME':MODELS,'TORCH_HOME':TOOLS/'cache/torch','XDG_CACHE_HOME':TOOLS/'cache','EMBER_VOICE_HOME':VOICE,'EMBER_VIDEO_HOME':TOOLS/'ember-video'}.items():
-        path.mkdir(parents=True,exist_ok=True);os.environ[key]=str(path)
+        if not FOCUSED:path.mkdir(parents=True,exist_ok=True)
+        os.environ[key]=str(path)
     for key in ('PIP_NO_CACHE_DIR','PIP_LOG','PIP_VERBOSE','PIP_TARGET','PIP_PREFIX','PIP_USER'):
         os.environ.pop(key,None)
     threads='1' if LOW_RESOURCE else '2'
@@ -569,27 +584,45 @@ def main():
     os.environ.update(PIP_CACHE_DIR=str(TOOLS/'cache/pip'),PYTHONUTF8='1',PYTHONNOUSERSITE='1',
                       MAX_JOBS=threads,CMAKE_BUILD_PARALLEL_LEVEL=threads,OMP_NUM_THREADS=threads,MKL_NUM_THREADS=threads)
     suffix='+cu124' if a.compute=='cuda' else '+cpu'
-    constraints=STATE/'compute-constraints.txt';constraints.parent.mkdir(parents=True,exist_ok=True)
-    journal.save(constraints)
+    metadata=RUN_DIR if FOCUSED else STATE
+    constraints=metadata/'compute-constraints.txt';constraints.parent.mkdir(parents=True,exist_ok=True)
+    if not FOCUSED:journal.save(constraints)
     constraints.write_text('torch==2.6.0'+suffix+'\ntorchaudio==2.6.0'+suffix+'\ntorchvision==0.21.0'+suffix+'\n',encoding='utf-8')
     os.environ['PIP_CONSTRAINT']=str(constraints)
     os.environ['PIP_EXTRA_INDEX_URL']='https://download.pytorch.org/whl/'+('cu124' if a.compute=='cuda' else 'cpu')
     if a.compute!='cuda':os.environ.update(CUDA_VISIBLE_DEVICES='-1',HIP_VISIBLE_DEVICES='-1')
     STATE.mkdir(exist_ok=True);receipt=STATE/'online-install.json';completed=[];failed=[]
-    journal.save(STATE/'compute.json')
-    journal.save(STATE/'component-inventory.json')
-    atomic(STATE/'compute.json',{'profile':actual_compute if a.package_only else a.compute,'package_profile':a.compute,'package_only':a.package_only,'requested_profile':requested_compute,'voice_backend':'cuda' if a.compute=='cuda' and not a.package_only else 'cpu','image_backend':'external' if a.package_only else ('cuda' if a.compute=='cuda' else ('vulkan' if a.compute in ('amd','intel','generic') else 'external')),'unsupported':omitted,'driver_action':'none','acceleration_verified':False})
+    if not FOCUSED:journal.save(STATE/'compute.json')
+    if not FOCUSED:journal.save(metadata/'component-inventory.json')
+    atomic(metadata/'compute.json',{'profile':actual_compute if a.package_only else a.compute,'package_profile':a.compute,'package_only':a.package_only,'requested_profile':requested_compute,'voice_backend':'cuda' if a.compute=='cuda' and not a.package_only else 'cpu','image_backend':'external' if a.package_only else ('cuda' if a.compute=='cuda' else ('vulkan' if a.compute in ('amd','intel','generic') else 'external')),'unsupported':omitted,'driver_action':'none','acceleration_verified':False})
     from setup_media_packs import install_music,install_voice,voice_entries
     plan=[]
     def add(name,fn,optional=False):plan.append((name,fn,optional))
     py=VOICE/'venv/Scripts/python.exe'
     if str(ROOT) not in sys.path:
         sys.path.insert(0,str(ROOT))
-    add('core',core)
+    if not FOCUSED or a.include_core:add('core',core)
+    elif a.media_tools:
+        media_pins=[line for line in (ROOT/'requirements.txt').read_text().splitlines()
+                  if line.startswith(('imageio-ffmpeg==','yt-dlp=='))]
+        def media_tools():
+            exe=env(ROOT/'.venv')
+            pins=media_pins
+            if len(pins)!=2:raise ValueError('Missing bundled tool pins')
+            pending=missing_pins(exe,pins)
+            if pending:pip(exe,*pending)
+            if missing_pins(exe,pins):raise ValueError('Media tools verification failed')
+        add('media-tools',media_tools)
     if selected&{'audio','dubbing','video'} or 'whisper' in models:
         add('shared-audio',lambda:base_audio(a.compute=='cuda',models))
     if 'chatterbox' in models:add('model-chatterbox',lambda:snapshot(py,'ResembleAI/chatterbox',patterns=['*.safetensors','*.pt','*.json','*.model','*.txt','README.md','LICENSE*']),True)
     if 'he-pronunciation' in models:add('model-he-pronunciation',hebrew_pronunciation,True)
+    if FOCUSED and models & {'cosyvoice','enhance'} and 'espeech' not in models:
+        def overlay_runtime():
+            exe=env(VOICE/'espeech-venv')
+            link(exe,[VOICE/'venv/Lib/site-packages'])
+            locks(exe,'espeech')
+        add('espeech-runtime',overlay_runtime)
     for name in ('espeech','qwen','cosyvoice','enhance'):
         if name in models:add('voice-'+name,lambda name=name:voice_engine(py,name,inventory),True)
     if 'whisper' in models:add('model-whisper',lambda:snapshot(py,'Systran/faster-whisper-small',cache=MODELS/'whisper'),True)
@@ -603,14 +636,17 @@ def main():
         print('Training is part of compatible installed voice engines; no separate model installer.',flush=True)
     if 'music' in packs:add('pack-music',lambda:install_music(ROOT),True)
     if 'sounds' in packs:add('pack-sounds',lambda:None,True) # licensed files extracted by native setup
-    references=list(voice_entries(ROOT,packs))
-    for entry in json.loads((ROOT/'assets/local_voices/manifest.json').read_text(encoding='utf-8')):
+    want_refs=any(x.startswith('voices-') for x in packs)
+    references=list(voice_entries(ROOT,packs)) if want_refs else []
+    for entry in json.loads((ROOT/'assets/local_voices/manifest.json').read_text(encoding='utf-8')) if want_refs else []:
         if 'voices-'+entry.get('language','') in packs and entry not in references:
             event('reference_skipped',reason='no_approved_reconstruction_source',language=entry.get('language'))
     for entry in references:
         add('voice-ref-'+entry['id'],lambda entry=entry:install_voice(ROOT,entry,fetch,pip,run,env),True)
     ledger=STATE/'installed-items.json'
     previous=cs.read(ledger)
+    if ledger.exists() and not previous and ledger.read_text(encoding='utf-8-sig').strip()!='{}':
+        raise ValueError('Unreadable component ledger preserved: '+str(ledger))
     old=cs.read(receipt)
     interrupted=old.get('current_stage') if old.get('status') in ('installing','interrupted') else None
     if interrupted:
@@ -619,12 +655,25 @@ def main():
                  started=utc(),staging=str(WORK_TEMP or RUN_DIR),previous_attempt=old.get('attempt'))
     atomic(RUN_DIR/'provisioning.json',dict(attempt,status='scanning'))
     inventory=cs.Inventory(a.compute,models,event,check_cancel)
+    inventory.focused=FOCUSED
+    failures={}
+    attempt.update(failure_stages=failures,focused=FOCUSED)
     forced=set(filter(None,a.repair.split(',')))
     unknown=forced-{n for n,_,_ in plan}
     if unknown:raise ValueError('Unselected repair stages: '+str(sorted(unknown)))
     def observed(name):
         return any(p.exists() for p in cs.envs(name)+cs.resources(name,a.compute))
     def ready(name):
+        if name=='media-tools':
+            exe=ROOT/'.venv/Scripts/python.exe'
+            return exe.is_file() and len(media_pins)==2 and not missing_pins(exe,media_pins)
+        if name=='espeech-runtime' and name not in previous:
+            base=previous.get('voice-espeech',{})
+            if base.get('files') and base.get('recipe')==cs.recipe('voice-espeech',a.compute,models):
+                prefix='.tools/voice/espeech-venv/'
+                record=dict(base,files={k:v for k,v in base['files'].items() if k.startswith(prefix)},
+                            recipe=cs.recipe(name,a.compute,models))
+                return inventory.ready(name,record)
         if name.startswith('voice-ref-'):
             from setup_media_packs import digest
             for entry in voice_entries(ROOT,packs):
@@ -635,7 +684,7 @@ def main():
                     return actual==entry['sha256']
         return inventory.ready(name,previous.get(name))
     print('EMBER_OPERATION: Scanning existing installation and reconciling missing items',flush=True)
-    event('installation_identity',version=(ROOT/'VERSION').read_text(encoding='utf-8-sig').strip(),python=sys.version,executable=sys.executable,previous_status=old.get('status'),previous_omissions=old.get('unsupported',{}))
+    event('installation_identity',version=((ROOT/'VERSION').read_text(encoding='utf-8-sig').strip() if (ROOT/'VERSION').exists() else 'none'),python=sys.version,executable=sys.executable,previous_status=old.get('status'),previous_omissions=old.get('unsupported',{}))
     event('reconcile_plan',requested=requested,components=sorted(selected),models=sorted(models),packs=sorted(packs),
           skipped=sorted((set(OPTIONS)-selected)|(set(MODEL_OPTIONS)-models)|(set(PACK_OPTIONS)-packs)),
           exclusions=omitted,previous_failures=old.get('failed',[]),reason='explicit_selection_and_hardware')
@@ -650,7 +699,10 @@ def main():
         scan_started=time.monotonic()
         initial_hash_bytes=inventory.checked_bytes
         initial_repeats=inventory.repeated_checks
-        try:existing=ready(name) and name not in forced and name not in old.get('failed',[]) and name!=interrupted
+        try:
+            reconciled=previous.get(name,{}).get('focused_repair')==old.get('attempt','legacy')
+            retry_failed=not FOCUSED and name in old.get('failed',[])
+            existing=ready(name) and name not in forced and (reconciled or not (retry_failed or name==interrupted))
         except InterruptedError:raise
         except (OSError,ValueError) as exc:
             event('inventory_unavailable',component=name,error=str(exc))
@@ -664,7 +716,7 @@ def main():
         print('Inventory: '+name+' | '+status,flush=True)
         event('component_detected',component=name,status=status,previous_receipt=name in previous,decision='reuse' if existing else 'reconcile',reason='explicit_repair' if name in forced else 'verified_hashes' if existing else 'previous_failure' if previous_failed else 'files_present_compatibility_unverified' if observed(name) else 'missing_files')
     print('EMBER_COUNT: inventory|'+str(len(plan))+'|'+str(len(plan))+'|0',flush=True)
-    atomic(STATE/'component-inventory.json',{'timestamp':utc(),'items':inventory_rows,'selected':sorted(selected),'models':sorted(models),'packs':sorted(packs),'compute':a.compute})
+    atomic(metadata/'component-inventory.json',{'timestamp':utc(),'items':inventory_rows,'selected':sorted(selected),'models':sorted(models),'packs':sorted(packs),'compute':a.compute})
     def category(name):
         if name=='core':return 'system'
         if name=='shared-audio':return 'audio_dependencies'
@@ -681,10 +733,11 @@ def main():
         print('EMBER_CATEGORY: '+cat+'|'+str(len(names.intersection(completed)))+'|'+str(len(names))+'|'+str(len(names.intersection(failed))),flush=True)
     def count():print('EMBER_COUNT: components|'+str(len(completed))+'|'+str(total)+'|'+str(len(failed)),flush=True)
     def persist(status,current=None,error=None):
-        atomic(STATE/'component-inventory.json',dict(timestamp=utc(),items=inventory_rows,selected=sorted(selected),models=sorted(models),packs=sorted(packs),compute=a.compute))
+        atomic(metadata/'component-inventory.json',dict(timestamp=utc(),items=inventory_rows,selected=sorted(selected),models=sorted(models),packs=sorted(packs),compute=a.compute))
         if status!='installing':
             packages()
-            try:event('environment_summary',packages=json.loads((STATE/'installed-packages.json').read_text(encoding='utf-8'))['environments'])
+            try:
+                if not FOCUSED:event('environment_summary',packages=json.loads((STATE/'installed-packages.json').read_text(encoding='utf-8'))['environments'])
             except (OSError,ValueError,KeyError):pass
             event('final_summary',status=status,outcomes=outcomes,completed=completed,failed=failed,skipped=omitted)
         result={'installed':'complete_success','installed_with_omissions':'success_with_optional_omissions',
@@ -692,7 +745,8 @@ def main():
         atomic(RUN_DIR/'provisioning.json',dict(attempt,status=status,result=result,current_stage=current,
                completed=completed,failed=failed,outcomes=outcomes,runtime_verified=False,
                error=clean(error),timestamp=utc()))
-        atomic(receipt,dict(attempt=RUN_DIR.name,version=VERSION,status=status,result=result,outcomes=outcomes,current_stage=current,completed=completed,failed=failed,requested=requested,models=sorted(models),packs=sorted(packs),components=sorted(selected),compute=a.compute,package_only=a.package_only,actual_compute=actual_compute,unsupported=omitted,total=total,timestamp=utc(),verified=False,error=clean(error)))
+        if FOCUSED:return
+        atomic(receipt,dict(failure_stages=failures,attempt=RUN_DIR.name,version=VERSION,status=status,result=result,outcomes=outcomes,current_stage=current,completed=completed,failed=failed,requested=requested,models=sorted(models),packs=sorted(packs),components=sorted(selected),compute=a.compute,package_only=a.package_only,actual_compute=actual_compute,unsupported=omitted,total=total,timestamp=utc(),verified=False,error=clean(error)))
     count()
     for name,fn,optional in plan:
         global CURRENT_STAGE
@@ -705,6 +759,8 @@ def main():
         initial_scan=inventory.scan_seconds
         mark=len(journal.entries)
         overlay=()
+        prior_entry=previous.get(name)
+        phase="dependency"
         try:
             reuse=inventory_rows[name]['status']=='installed'
             if name in ('voice-enhance','voice-cosyvoice') and outcomes.get('voice-espeech') in ('failed','blocked'):
@@ -714,6 +770,7 @@ def main():
                 resource_gate()
                 event('component_decision',component=name,decision='install_or_repair',initiator='user_selected_component',reason='previous_failure' if name in old.get('failed',[]) else 'compatibility_not_verified')
                 overlay=(VOICE/'espeech-venv',) if 'espeech' in prepared_voice and name in ('voice-cosyvoice','voice-enhance') else ()
+                phase='model'
                 if name=='voice-enhance':
                     # Finish the independent model repair before touching its environment.
                     repair_started=time.monotonic()
@@ -734,35 +791,53 @@ def main():
                         link_file.read_text(encoding='utf-8').splitlines()==[str(path.resolve()) for path in paths] and
                         all(pins.get(key)==value for key,value in {'omegaconf':'2.3.0','resampy':'0.4.3','tabulate':'0.9.0'}.items()) and
                         not any(key.startswith(owned) for key in inventory.damage.get(name,[])))
+                phase='backup'
                 if not asset_only:
                     if name in ('voice-enhance','voice-cosyvoice') and not overlay:
                         journal.save(VOICE/'espeech-venv')
-                    cs.prepare(name,inventory,journal)
+                    if name=='media-tools':journal.save(ROOT/'.venv')
+                    else:cs.prepare(name,inventory,journal)
                 if name.startswith('voice-ref-'):
                     reference=next(x for x in references if 'voice-ref-'+x['id']==name)
                     journal.save(ROOT/'assets/local_voices'/reference['file'])
+                phase='provision'
                 if name=='video':env(TOOLS/'i2v/venv')
                 if asset_only:
                     ensure_enhance_runtime(py,inventory)
                     event('environment_preserved',component=name,reason='asset_only_repair')
                 else:
                     fn()
+                phase='verification'
                 if name.startswith('voice-ref-') and not ready(name):raise ValueError('Reference SHA-256 failed')
-                if not name.startswith('voice-ref-'):
+                if name!='media-tools' and not name.startswith('voice-ref-'):
                     snapshot_record=inventory.capture(name)
                     previous[name]=dict(snapshot_record,compute=a.compute,version=2,timestamp=utc())
                 else:previous[name]=dict(version=2,timestamp=utc())
+            if name in previous and 'files' in previous[name]:
+                record=previous[name]
+                record['tokens']={k:inventory.tokens[ROOT/k] for k in record['files'] if ROOT/k in inventory.tokens}
+                if reuse and name not in ('shared-audio','pack-sounds'):
+                    record['recipe']=cs.recipe(name,a.compute,models)
+                if FOCUSED:record['focused_repair']=old.get('attempt','legacy')
+                else:record.pop('focused_repair',None)
+                record['installer']=os.environ.get('EMBER_INSTALLER_VERSION',VERSION)
+            if not reuse:
                 atomic(ledger,previous)
                 journal.commit_component(mark)
             outcomes[name]=('reused' if reuse else 'repaired' if inventory.damage.get(name) or
-                            name in old.get('failed',[]) else 'reconciled' if
+                            name in old.get('failed',[]) else 'updated' if
                             inventory_rows[name]['status']=='update' else 'installed')
             inventory_rows[name].update(status='installed',outcome=outcomes[name])
             event('component_result',component=name,outcome=outcomes[name])
 
-            if name=='voice-espeech' or name in ('voice-cosyvoice','voice-enhance') and not reuse:prepared_voice.add('espeech')
+            if name in ('voice-espeech','espeech-runtime') or name in ('voice-cosyvoice','voice-enhance') and not reuse:prepared_voice.add('espeech')
             completed.append(name);event('stage_completed');persist('installing');count();category_count(name)
         except BaseException as exc:
+            if phase in ('backup','provision','verification','model'):
+                if prior_entry is None:previous.pop(name,None)
+                else:previous[name]=prior_entry
+            failures[name]=phase
+            print('EMBER_FAILURE: '+name+' / '+phase,flush=True)
             event('component_rollback',component=name,files=len(journal.entries)-mark)
             rollback_started=time.monotonic()
             journal.restore(mark)
@@ -784,9 +859,10 @@ def main():
                   bytes_hashed=inventory.checked_bytes-initial_bytes,
                   repeated_checks=inventory.repeated_checks-initial_repeats,
                   scan_seconds=inventory.scan_seconds-initial_scan)
-    event('verification_totals',unique_files=len(inventory.unique_paths),bytes_hashed=inventory.checked_bytes,
+    if completed and previous:atomic(ledger,previous)
+    event('verification_totals',prior_hits=inventory.prior_hits,saved_bytes=inventory.saved_bytes,unique_files=len(inventory.unique_paths),bytes_hashed=inventory.checked_bytes,
           repeated_checks=inventory.repeated_checks,hash_seconds=inventory.scan_seconds)
-    if 'audio' in selected and models.intersection({'chatterbox','espeech','qwen','cosyvoice'}) and all('voice-'+n in completed for n in ('espeech','qwen','cosyvoice','enhance') if n in models) and ('chatterbox' not in models or 'model-chatterbox' in completed):completed.append('voice-engines')
+    if not FOCUSED and 'audio' in selected and models.intersection({'chatterbox','espeech','qwen','cosyvoice'}) and all('voice-'+n in completed for n in ('espeech','qwen','cosyvoice','enhance') if n in models) and ('chatterbox' not in models or 'model-chatterbox' in completed):completed.append('voice-engines')
     persist('installed_with_omissions' if omitted else 'installed')
     event('provisioning_completed',completed=completed,omitted=omitted,failed=failed)
     checkpoint('completed');packages()

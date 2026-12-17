@@ -1,3 +1,11 @@
+## 0.3.440-rc31 — selective Repair
+
+Branch rc12-copper. RC30 source HEAD was 9b87c9efbd234ab7efd179f4a39afc4ca85ac9bf. The supplied log confirms RC28 → RC30 under the historical rc19 directory with 27/28 completed and exit 0 with warnings. It contains no build SHA. RC31 is source only. Read VALIDATION.md before a Windows build.
+
+Choose Standard (default), Low Resource or Repair on the first page. For Repair select the exact existing directory, including a partial install, or a parent for a new versioned directory. Skip pages freely or use Select everything and deselect items. On an empty computer a standalone selection provisions only its dependencies. Select core to deploy the application. A repair attempt has its own provisioning.json, compute and inventory records. Preserve normal options and online-install.json. Check failure_stages and the current run directory before interpreting older warnings.
+
+WindowsSetup.cs selects embedded helpers and support files. Setup.ps1 gates prerequisites. online_setup.py uses the same component actions with --focused, separate metadata and an explicit core switch. component_state.py handles receipt comparison, large-file reuse and rollback. When adding an item update the wizard catalog, its row, Required/SupportFile dependencies, Python options and corresponding action/receipt. Training uses the existing engine capability. Next step is Windows acceptance on fresh, interrupted, RC28 and RC30 warning targets.
+
 ## 0.3.440-rc30 — Defender release validation
 
 The owner reported that Microsoft Defender blocked and removed the published RC29 installer during download. Detection was `Trojan:Win32/Wacatac.B!ml` (2147735505) with `DidThreatExecute=False`. The observed classification applies to the downloaded RC29 binary. Whether the classification was accurate and what triggered it remain undetermined. Microsoft references: [detection](https://www.microsoft.com/en-us/wdsi/threats/malware-encyclopedia-description?name=Trojan%3AWin32%2FWacatac.B%21ml&threatid=2147735505) and [file analysis](https://www.microsoft.com/en-us/wdsi/filesubmission).

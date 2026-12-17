@@ -1,3 +1,7 @@
+## 0.3.440-rc31 — selective Repair
+
+Added Repair before discovery, selection-scoped prerequisite and payload handling, independent attempt results and component failure phases. Preserved Standard and Low Resource. Added long-path backup handling, cleanup on failed copies and large-file verification reuse with change detection. Isolated ASR and dubbing setup from application imports.
+
 ## 0.3.440-rc30 — Defender release validation
 
 The owner reported that Microsoft Defender blocked and removed the published RC29 installer during download. Detection was `Trojan:Win32/Wacatac.B!ml` (2147735505) with `DidThreatExecute=False`. The observed classification applies to the downloaded RC29 binary. Whether the classification was accurate and what triggered it remain undetermined. Microsoft references: [detection](https://www.microsoft.com/en-us/wdsi/threats/malware-encyclopedia-description?name=Trojan%3AWin32%2FWacatac.B%21ml&threatid=2147735505) and [file analysis](https://www.microsoft.com/en-us/wdsi/filesubmission).

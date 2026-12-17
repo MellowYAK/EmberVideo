@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc30",
+  "version": "0.3.440-rc31",
   "channel": "rc",
   "ready": true,
-  "notes": "Release artifact validation with Microsoft Defender before checksums and updater metadata are generated."
+  "notes": "Selective Repair, reusable verification of large files, and safer Windows environment backups."
 }

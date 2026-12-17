@@ -3,7 +3,8 @@ import sys,json,subprocess,urllib.request,zipfile,tarfile,hashlib
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from ember_video.media import AUDIO_HOME
+import os
+AUDIO_HOME=Path(os.environ.get('EMBER_VOICE_HOME',ROOT/'.tools/voice'))
 base=AUDIO_HOME/'dubbing-venv';models=AUDIO_HOME/'models/dubbing';models.mkdir(parents=True,exist_ok=True)
 python=base/'Scripts/python.exe'
 if not python.exists():subprocess.run([sys.executable,'-m','venv',str(base)],check=True)

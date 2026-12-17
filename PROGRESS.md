@@ -1,3 +1,7 @@
+## 0.3.440-rc31 — selective Repair
+
+Source checkpoint on rc12-copper. Repair supports blank pages, all/clear, individual selections and mixed tools, engines, weights and packs. The regular upgrade honors validated receipts. RC30 retained an optional CosyVoice failure. No RC31 binary, Windows install or synthesis has been validated. See VALIDATION.md for isolation and timing evidence.
+
 ## 0.3.440-rc30 — Defender release validation
 
 The owner reported that Microsoft Defender blocked and removed the published RC29 installer during download. Detection was `Trojan:Win32/Wacatac.B!ml` (2147735505) with `DidThreatExecute=False`. The observed classification applies to the downloaded RC29 binary. Whether the classification was accurate and what triggered it remain undetermined. Microsoft references: [detection](https://www.microsoft.com/en-us/wdsi/threats/malware-encyclopedia-description?name=Trojan%3AWin32%2FWacatac.B%21ml&threatid=2147735505) and [file analysis](https://www.microsoft.com/en-us/wdsi/filesubmission).

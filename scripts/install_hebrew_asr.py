@@ -2,7 +2,13 @@
 import sys,json,hashlib,argparse
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from ember_video.transcription import HEBREW_REPO,HEBREW_REVISION,FULL_REPO,FULL_REVISION,AUDIO_HOME
+# Read only the published literal model pins, without importing the web application.
+import ast,os
+root=Path(__file__).resolve().parents[1]
+AUDIO_HOME=Path(os.environ.get('EMBER_VOICE_HOME',root/'.tools/voice'))
+pins={node.targets[0].id:node.value.value for node in ast.parse((root/'ember_video/transcription.py').read_text(encoding='utf-8')).body
+      if isinstance(node,ast.Assign) and isinstance(node.targets[0],ast.Name) and isinstance(node.value,ast.Constant)}
+HEBREW_REPO,HEBREW_REVISION,FULL_REPO,FULL_REVISION=(pins[k] for k in ('HEBREW_REPO','HEBREW_REVISION','FULL_REPO','FULL_REVISION'))
 
 def main():
     from huggingface_hub import snapshot_download

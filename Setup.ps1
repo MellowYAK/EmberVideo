@@ -6,6 +6,8 @@ param(
  [ValidateSet('auto','cuda','amd','intel','generic','cpu')][string]$Compute='auto',
  [ValidateSet('en','ru')][string]$Language='en',
  [switch]$Resume,
+ [switch]$Focused,
+ [string]$Scope='',
  [ValidateSet('standard','low')][string]$ResourceMode='standard',
  [switch]$VerbosePip,
  [switch]$PackageOnly,
@@ -13,6 +15,16 @@ param(
  [string]$BridgeConfig=''
 )
 $ErrorActionPreference='Stop'
+$targetRoot=$PSScriptRoot
+$items=$Scope -split ','
+if($Focused){
+ if(!$env:EMBER_TARGET -or !$env:EMBER_SETUP_RUN_DIR){throw 'Repair requires a wizard attempt'}
+ $targetRoot=$env:EMBER_TARGET
+ $Resume=$false
+ $cancelFile=Join-Path $targetRoot '.tools/setup/cancel.request'
+ if(Test-Path -LiteralPath $cancelFile){Remove-Item -LiteralPath $cancelFile}
+ $Tools=if('git' -in $items){'all'}else{'required'}
+}
 function Assert-EmberComponents([string]$Value){
  if($Value -in @('all','core')){return}
  $valid=@('audio','dubbing','image','video','training')
@@ -27,7 +39,8 @@ $OutputEncoding=[Console]::OutputEncoding
 $env:PYTHONUTF8='1'
 $env:PYTHONUNBUFFERED='1'
 function Stage([string]$Key){
- $state=Join-Path $PSScriptRoot '.tools/setup'
+ $script:activeStage=$Key
+ $state=Join-Path $targetRoot '.tools/setup'
  New-Item -ItemType Directory -Force -Path $state|Out-Null
  if(Test-Path -LiteralPath (Join-Path $state 'cancel.request')){throw 'Installation stop requested by user'}
  Write-Output ('EMBER_STAGE:'+ $Key)
@@ -36,12 +49,12 @@ function Stage([string]$Key){
  $f=[IO.File]::Open((Join-Path $script:runDir 'summary.log'),[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
  try{$bytes=[Text.Encoding]::UTF8.GetBytes($line);$f.Write($bytes,0,$bytes.Length);$f.Flush($true)}finally{$f.Dispose()}
 }
-$installRoot=[IO.Path]::GetPathRoot([IO.Path]::GetFullPath($PSScriptRoot))
+$installRoot=[IO.Path]::GetPathRoot([IO.Path]::GetFullPath($targetRoot))
 if($installRoot.StartsWith('\\') -or ([IO.DriveInfo]::new($installRoot)).DriveType -ne [IO.DriveType]::Fixed){
  throw 'Ember Video requires a local fixed disk. Choose C: or another local fixed drive, not a VMware shared folder or network drive.'
 }
-Set-Location -LiteralPath $PSScriptRoot
-$journalDir=Join-Path $PSScriptRoot '.tools/setup'
+Set-Location -LiteralPath $targetRoot
+$journalDir=Join-Path $targetRoot '.tools/setup'
 New-Item -ItemType Directory -Force -Path $journalDir|Out-Null
 $script:ownRun=!$env:EMBER_SETUP_RUN_DIR
 if($script:ownRun){
@@ -53,12 +66,12 @@ function Write-RunManifest([string]$Status){
  if(!$script:ownRun){return}
  $target=Join-Path $script:runDir 'manifest.json'
  $tmp=$target+'.tmp'
- $record=@{attempt=(Split-Path $script:runDir -Leaf);status=$Status;resource_mode=$ResourceMode;version=(Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'VERSION')).Trim();timestamp=(Get-Date -Format o)}
+ $record=@{attempt=(Split-Path $script:runDir -Leaf);status=$Status;resource_mode=$ResourceMode;version=(Get-Content -Raw -LiteralPath (Join-Path $targetRoot 'VERSION')).Trim();timestamp=(Get-Date -Format o)}
  [IO.File]::WriteAllText($tmp,($record|ConvertTo-Json -Compress))
  if([IO.File]::Exists($target)){[IO.File]::Replace($tmp,$target,[NullString]::Value)}else{[IO.File]::Move($tmp,$target)}
 }
 $finishReceipt=Join-Path $journalDir 'setup-finish.json'
-if(Test-Path -LiteralPath $finishReceipt){Move-Item -LiteralPath $finishReceipt -Destination (Join-Path $journalDir ('finish-'+[guid]::NewGuid().ToString('N')+'.json'))}
+if(!$Focused -and (Test-Path -LiteralPath $finishReceipt)){Move-Item -LiteralPath $finishReceipt -Destination (Join-Path $journalDir ('finish-'+[guid]::NewGuid().ToString('N')+'.json'))}
 if($Resume){
  if(Test-Path -LiteralPath (Join-Path $journalDir 'attempt-options.json')){
   Copy-Item -LiteralPath (Join-Path $journalDir 'attempt-options.json') -Destination (Join-Path $journalDir ('options-'+[guid]::NewGuid().ToString('N')+'.json'))
@@ -80,6 +93,7 @@ if($Resume){
  if(Test-Path -LiteralPath $cancelMarker){Remove-Item -LiteralPath $cancelMarker}
 }
 function Save-AttemptOptions($Options){
+ if($Focused){return}
  $target=Join-Path $journalDir 'attempt-options.json'
  $tmp=$target+'.tmp'
  [IO.File]::WriteAllText($tmp,($Options|ConvertTo-Json -Compress))
@@ -91,7 +105,7 @@ $runStatus='failed'
 Save-AttemptOptions (@{components=$Components;models=$Models;packs=$Packs;tools=$Tools;compute=$Compute;language=$Language;resource_mode=$ResourceMode})
 # The GUI writes sanitized stdout. Avoid a second raw transcript with credentials.
 Write-Output ('INSTALL_PLAN '+(@{components=$Components;models=$Models;packs=$Packs;tools=$Tools;compute=$Compute;repair=$Repair;reason='explicit_parameters_then_saved_defaults'}|ConvertTo-Json -Compress))
-$toolsRoot=Join-Path $PSScriptRoot '.tools'
+$toolsRoot=Join-Path $targetRoot '.tools'
 $tempRoot=if($ResourceMode -eq 'low'){$script:runDir}else{[IO.Path]::GetTempPath()}
 $downloads=Join-Path $tempRoot ('setup-'+[guid]::NewGuid().ToString('N').Substring(0,8))
 if(([IO.DriveInfo]::new([IO.Path]::GetPathRoot($downloads))).AvailableFreeSpace -lt 2GB){
@@ -102,10 +116,23 @@ New-Item -ItemType Directory -Force -Path $downloads|Out-Null
 $env:TEMP=$downloads;$env:TMP=$downloads
 try{
 $pythonHome=Join-Path $toolsRoot 'python312'
-New-Item -ItemType Directory -Force -Path $downloads,$pythonHome | Out-Null
+if(!$Focused -or 'python' -in $items){New-Item -ItemType Directory -Force -Path $downloads,$pythonHome | Out-Null}
 $python=Join-Path $pythonHome 'python.exe'
 . (Join-Path $PSScriptRoot 'scripts\windows_preflight.ps1')
 Stage 'stage_detect'
+if($Focused){
+ $inventory=@{}
+ if($Components -ne 'core' -or $Models -notin @('none','he-pronunciation')){
+  $hw=Get-EmberInventory -HardwareOnly
+  $hw|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $script:runDir 'hardware-inventory.json') -Encoding UTF8
+  if($Compute -notin $hw.available_profiles -or ![IO.File]::Exists((Join-Path $targetRoot '.tools/setup/attempt-options.json'))){$Compute=$hw.profile}
+ }
+ $env:EMBER_SETUP_PROFILE=$Compute
+ if('python' -in $items){$inventory.python=Get-EmberPython $python}
+ if('vc' -in $items){$inventory.vc=Get-EmberVC}
+ if('git' -in $items){$inventory.git=Get-EmberGit}
+ Write-Output ('REPAIR_PREREQUISITES '+($inventory|ConvertTo-Json -Compress))
+}else{
 $inventory=Get-EmberInventory $python
 Write-Output ('DEPENDENCIES '+($inventory | ConvertTo-Json -Depth 6 -Compress))
 foreach($tool in @('ffmpeg','ffprobe','blender','magick','sox','git','chrome','msedge','firefox','node','nvidia-smi','vulkaninfo','yt-dlp')){
@@ -139,6 +166,7 @@ New-Item -ItemType Directory -Force -Path $setupDir|Out-Null
 $inventory|Add-Member -NotePropertyName selected_profile -NotePropertyValue $Compute -Force
 $inventory|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $setupDir 'hardware-inventory.json') -Encoding UTF8
 Write-Output ('Selected hardware profile: '+$Compute+'; graphics drivers unchanged.')
+}
 if($inventory.python.status -eq 'reuse'){$python=$inventory.python.path;Write-Output ('Reusing Python '+$inventory.python.version+' at '+$python)}
 
 function Fetch-Signed([string]$Url,[string]$Path,[string]$Publisher){
@@ -173,6 +201,7 @@ function Fetch-Signed([string]$Url,[string]$Path,[string]$Publisher){
   }
  }
 }
+if(!$Focused -or 'python' -in $items){
 Write-Output 'EMBER_COUNT: prerequisites|0|3|0'
 Stage 'stage_python'
 $env:EMBER_PYTHON_PROBE_LOG=Join-Path $script:runDir 'python-probe.log'
@@ -210,6 +239,8 @@ Write-Output ('COMPLETED Python '+$resolvedPython.version)
 Write-Output 'EMBER_INSTALL_BATCH: 1|1|closed'
 Write-Output 'EMBER_CATEGORY: system|1|3|0'
 Write-Output 'EMBER_COUNT: prerequisites|1|3|0'
+}
+if(!$Focused -or 'vc' -in $items){
 Stage 'stage_vc'
 Write-Output 'EMBER_CATEGORY: system|1|3|0'
 Write-Output 'EMBER_INSTALL_BATCH: 0|1|closed'
@@ -225,6 +256,8 @@ Write-Output 'COMPLETED Visual C++ prerequisite'
 Write-Output 'EMBER_INSTALL_BATCH: 1|1|closed'
 Write-Output 'EMBER_CATEGORY: system|2|3|0'
 Write-Output 'EMBER_COUNT: prerequisites|2|3|0'
+}
+if(!$Focused -or 'git' -in $items){
 Stage 'stage_git'
 Write-Output 'EMBER_CATEGORY: system|2|3|0'
 Write-Output 'EMBER_INSTALL_BATCH: 0|1|closed'
@@ -243,17 +276,34 @@ Write-Output 'COMPLETED Git prerequisite decision'
 Write-Output 'EMBER_INSTALL_BATCH: 1|1|closed'
 Write-Output 'EMBER_CATEGORY: system|3|3|0'
 Write-Output 'EMBER_COUNT: prerequisites|3|3|0'
+}
+if($Focused){
+ foreach($toolId in @('python','vc','git')){
+  if($toolId -in $items){
+   $action=if($inventory[$toolId].status -eq 'reuse'){'reused'}else{'installed'}
+   Write-Output ("REPAIR_TOOL component=$toolId outcome=$action")
+  }
+ }
+}
+if($Focused -and $Components -eq 'core' -and $Models -eq 'none' -and $Packs -eq 'none' -and 'core' -notin $items -and 'media' -notin $items){exit 0}
 Stage 'stage_dependencies'
 $setupArgs=@('scripts/online_setup.py','--components',$Components,'--compute',$Compute,'--models',$Models,'--packs',$Packs,'--resource-mode',$ResourceMode,'--run-dir',$script:runDir)
 if($VerbosePip){$setupArgs+='--verbose-pip'}
 if($Repair){$setupArgs+=@('--repair',$Repair)}
 if($PackageOnly){$setupArgs+='--package-only'}
+if($Focused){
+ $setupArgs[0]=Join-Path $PSScriptRoot 'scripts/online_setup.py'
+ $setupArgs+='--focused'
+ if('core' -in $items){$setupArgs+='--include-core'}
+ if('media' -in $items){$setupArgs+='--media-tools'}
+}
 & $python @setupArgs
 if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
 Write-Output 'COMPLETED dependency provisioning'
+if($Focused){exit 0}
 $bridgeWarning=''
 if(!$BridgeConfig){
- $localBridge=Join-Path $PSScriptRoot 'EmberVideo-PrivateBridge.json'
+ $localBridge=Join-Path $targetRoot 'EmberVideo-PrivateBridge.json'
  if(Test-Path -LiteralPath $localBridge -PathType Leaf){$BridgeConfig=$localBridge}
 }
 if($BridgeConfig){
@@ -271,11 +321,11 @@ try{
 $setupDir=Join-Path $toolsRoot 'setup'
 New-Item -ItemType Directory -Force -Path $setupDir | Out-Null
 [IO.File]::WriteAllText((Join-Path $setupDir 'language.txt'),$Language)
-$tray=Join-Path $PSScriptRoot 'EmberTray.exe'
+$tray=Join-Path $targetRoot 'EmberTray.exe'
 if(-not (Test-Path -LiteralPath $tray)){
  $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
  if(-not (Test-Path $compiler)){throw 'Windows .NET Framework compiler is required for source-only installation'}
- & $compiler /nologo /target:winexe /main:EmberTray /platform:x64 "/out:$tray" "/win32icon:$PSScriptRoot\assets\installer\ember.ico" "/resource:$PSScriptRoot\scripts\setup-strings.tsv,EmberStrings" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "$PSScriptRoot\scripts\EmberTray.cs" "$PSScriptRoot\scripts\EmberBrand.cs"
+ & $compiler /nologo /target:winexe /main:EmberTray /platform:x64 "/out:$tray" "/win32icon:$targetRoot\assets\installer\ember.ico" "/resource:$targetRoot\scripts\setup-strings.tsv,EmberStrings" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "$targetRoot\scripts\EmberTray.cs" "$targetRoot\scripts\EmberBrand.cs"
  if($LASTEXITCODE -ne 0){throw 'Tray compilation failed'}
 }
 $desktop=[Environment]::GetFolderPath('Desktop')
@@ -286,7 +336,7 @@ foreach($location in @($desktop,$programs)){
   $s=$w.CreateShortcut((Join-Path $location 'Start Ember Video.lnk'))
   $s.TargetPath=$tray
   $s.IconLocation="$tray,0"
-  $s.WorkingDirectory=$PSScriptRoot;$s.Save()
+  $s.WorkingDirectory=$targetRoot;$s.Save()
  }
 }
 }catch{
@@ -295,12 +345,15 @@ foreach($location in @($desktop,$programs)){
 }
 $finishStatus=if($finishWarnings.Count){'installed_with_warnings'}else{'installed'}
 @{status=$finishStatus;warnings=@($finishWarnings);timestamp=(Get-Date -Format o)}|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $setupDir 'setup-finish.json') -Encoding UTF8
-Write-Output ('INSTALL_SUMMARY status='+$finishStatus+' version='+(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'VERSION') -Raw).Trim())
+Write-Output ('INSTALL_SUMMARY status='+$finishStatus+' version='+(Get-Content -LiteralPath (Join-Path $targetRoot 'VERSION') -Raw).Trim())
 Stage 'stage_done'
 $runStatus=$finishStatus
 Write-Host 'Ember Video installation completed. Application not started.'
 
 exit 0
+}catch{
+ Write-Output ("EMBER_FAILURE: prerequisites / "+$script:activeStage)
+ throw
 }finally{
  if(Test-Path -LiteralPath (Join-Path $journalDir 'cancel.request')){$runStatus='interrupted'}
  try{Write-RunManifest $runStatus}finally{if($setupLock){$setupLock.Dispose()}}

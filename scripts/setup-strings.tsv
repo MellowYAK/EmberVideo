@@ -198,3 +198,8 @@ resource_low_body	Reduces CPU, memory and disk load. May take longer. Recommende
 resource_vm_recommendation	Low Resource is recommended for this virtual machine.	Для этой виртуальной машины рекомендуется режим с низкой нагрузкой.
 resource_verbose_pip	Save verbose pip diagnostics	Сохранить подробную диагностику pip
 resource_memory_recommendation	Low Resource is recommended for this computer’s memory.	Для этого компьютера рекомендуется режим с низкой нагрузкой из-за объёма памяти.
+resource_repair	Repair — only selected items	Repair — только выбранные компоненты
+resource_repair_body	Select any items or skip this page. Setup checks dependencies after confirmation.	Выберите нужные элементы или пропустите страницу. Проверка начнётся после подтверждения.
+repair_empty	Nothing selected. Close without changing the installation.	Ничего не выбрано. Закрыть без изменений.
+repair_all	Select everything	Выбрать всё
+repair_clear	Clear all selections	Снять все отметки
