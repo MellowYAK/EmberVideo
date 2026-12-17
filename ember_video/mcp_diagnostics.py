@@ -8,16 +8,26 @@ from mcp.server.fastmcp import FastMCP
 from .config import HOME
 
 
-def record(event):
-    logger = logging.getLogger('ember_video.mcp_metrics')
+def record(event, *, channel='mcp_metrics', filename='mcp-tools.jsonl'):
+    logger = logging.getLogger('ember_video.'+channel)
     if not logger.handlers:
         folder = HOME / 'diagnostics'
         folder.mkdir(parents=True, exist_ok=True)
-        handler = RotatingFileHandler(folder / 'mcp-tools.jsonl', maxBytes=2_000_000, backupCount=2, encoding='utf-8')
+        handler = RotatingFileHandler(folder / filename, maxBytes=2_000_000, backupCount=2, encoding='utf-8')
         logger.addHandler(handler)
         logger.setLevel(logging.INFO)
         logger.propagate = False
     logger.info(json.dumps(event, separators=(',', ':')))
+
+
+def record_connection(path, method, status, credential_present):
+    """Only fixed route names and response codes; never queries, headers or tokens."""
+    try:
+        record(dict(at=time.time(),path=path,method=method,status=status,
+                    credential_present=credential_present),
+               channel='mcp_connections',filename='mcp-connections.jsonl')
+    except Exception:
+        pass  # Logging cannot interfere with authentication.
 
 
 class ObservedFastMCP(FastMCP):

@@ -1,3 +1,11 @@
+## 0.3.440-rc34 — MCP OAuth first-contact discovery
+
+- Distinguish an unauthenticated MCP discovery request from a rejected credential. Return 401 with a Bearer challenge including the exact RFC 9728 metadata URL and `audio` scope, without `invalid_token` for a missing credential. Actual invalid credentials remain rejected; the existing SDK enforces bearer authorization, resource binding and scope.
+- Serve both path-aware and root protected-resource metadata explicitly, using the configured canonical origin, with OAuth discovery, dynamic registration, PKCE, browser pairing and explicit local approval preserved.
+- Record bounded connection stages in `.tools/ember-video/diagnostics/mcp-connections.jsonl` (or the configured data directory). Only route, method, status and credential presence are logged; no token, code, query or client data.
+
+Continue on rc12-copper. Retain RC33 authorization, installer and owner-operated build rules. Never disable OAuth to work around discovery. Update the delivery index; no tests/checks/builds/local-PC access/Actions.
+
 ## 0.3.440-rc33 — standard OAuth and target-version reconciliation
 
 - HTTP MCP/OAuth is the primary connection: browser pairing code, Windows tray notification, matching client/callback preview, explicit allow/deny, PKCE and automatic callback. Opening Ember starts the installed voice, MCP and management services. Image/animation generators remain opt-in.

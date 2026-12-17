@@ -832,6 +832,54 @@ app=FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
 from ember_video.i18n import locale_boundary
 app.middleware('http')(locale_boundary)
 
+# RFC 6750 / RFC 9728 discovery must distinguish an absent credential from a
+# rejected one. MCP SDK 1.30 reports invalid_token for both and omits scope.
+# Keep its token validation and session handling for every credentialed request.
+_MCP_PATHS={'/mcp','/mcp/'}
+_RESOURCE_METADATA='/.well-known/oauth-protected-resource'
+_OAUTH_PATHS=_MCP_PATHS|{_RESOURCE_METADATA,_RESOURCE_METADATA+'/mcp',
+    '/.well-known/oauth-authorization-server','/register','/authorize','/consent','/token','/revoke'}
+
+def oauth_challenge(error=None):
+    challenge=f'Bearer resource_metadata="{PUBLIC}{_RESOURCE_METADATA}/mcp", scope="{auth.SCOPE}"'
+    if error:challenge+=f', error="{error}"'
+    return challenge
+
+@app.middleware('http')
+async def oauth_discovery_boundary(request:Request,call_next):
+    path=request.url.path
+    if STDIO or path not in _OAUTH_PATHS:return await call_next(request)
+    credential=bool(request.headers.get('authorization','').strip())
+    from ember_video.mcp_diagnostics import record_connection
+    try:
+        if path in _MCP_PATHS and not credential:
+            # First contact: no tool execution, no token and no approval bypass.
+            # Metadata uses the configured origin, never an untrusted Host header.
+            response=JSONResponse({'error':'authorization_required'},status_code=401,
+                headers={'WWW-Authenticate':oauth_challenge(),'Cache-Control':'no-store'})
+        else:
+            response=await call_next(request)
+            if path in _MCP_PATHS:
+                if response.status_code==401:
+                    response.headers['WWW-Authenticate']=oauth_challenge('invalid_token')
+                    response.headers['Cache-Control']='no-store'
+                elif response.status_code==403 and 'insufficient_scope' in response.headers.get('www-authenticate',''):
+                    response.headers['WWW-Authenticate']=oauth_challenge('insufficient_scope')
+                    response.headers['Cache-Control']='no-store'
+        record_connection(path,request.method,response.status_code,credential)
+        return response
+    except Exception:
+        record_connection(path,request.method,500,credential)
+        raise
+
+@app.get(_RESOURCE_METADATA)
+@app.get(_RESOURCE_METADATA+'/mcp')
+def protected_resource_metadata():
+    if STDIO:raise HTTPException(404)
+    return JSONResponse(dict(resource=PUBLIC+'/mcp',authorization_servers=[PUBLIC],
+        bearer_methods_supported=['header'],scopes_supported=[auth.SCOPE]),
+        headers={'Cache-Control':'no-store'})
+
 _health_instance=secrets.token_hex(16)
 @app.get('/health')
 def health():return {'status':'ok','product':'ember_video','instance':_health_instance}

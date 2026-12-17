@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc33",
+  "version": "0.3.440-rc34",
   "channel": "rc",
   "ready": true,
-  "notes": "Standard OAuth pairing with tray approval, automatic MCP startup, compatible component reuse and version-aware reconciliation."
+  "notes": "Standard MCP OAuth first-contact challenge, protected resource discovery and safe connection-stage diagnostics."
 }
