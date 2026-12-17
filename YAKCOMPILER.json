@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc28",
+  "version": "0.3.440-rc29",
   "channel": "rc",
   "ready": true,
-  "notes": "Per-attempt diagnostics, verified component reuse after interrupted installation, wheel RECORD repair, isolated ESpeech legacy build and optional low-resource provisioning."
+  "notes": "Pinned Enhance asset repair, managed sound verification, component-scoped inventory and actionable installer diagnostics."
 }
