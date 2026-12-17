@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc29",
+  "version": "0.3.440-rc30",
   "channel": "rc",
   "ready": true,
-  "notes": "Pinned Enhance asset repair, managed sound verification, component-scoped inventory and actionable installer diagnostics."
+  "notes": "Release artifact validation with Microsoft Defender before checksums and updater metadata are generated."
 }

@@ -20,7 +20,35 @@ if($version -notmatch '^\d+\.\d+\.\d+(?:-rc\d+)?$'){throw 'Invalid VERSION'}
 $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if(-not (Test-Path $compiler)){throw 'C# compiler unavailable'}
 New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
-$out=(Resolve-Path $OutputDirectory).Path
+$out=(Resolve-Path -LiteralPath $OutputDirectory).Path
+$manifestPath=Join-Path $out 'release-manifest.json'
+$checksumsPath=Join-Path $out 'SHA256SUMS.txt'
+if((Test-Path -LiteralPath $manifestPath) -or (Test-Path -LiteralPath $checksumsPath)){
+ throw 'Output already has release metadata. Build into a new output directory.'
+}
+$defender=Get-MpComputerStatus -ErrorAction Stop
+if(!$defender.AntivirusEnabled -or !$defender.RealTimeProtectionEnabled -or !$defender.AMServiceEnabled -or $defender.DefenderSignaturesOutOfDate -or !$defender.AntivirusSignatureVersion){
+ throw 'Release validation requires active Microsoft Defender and current security intelligence.'
+}
+$platformRoot=Join-Path $env:ProgramData 'Microsoft\Windows Defender\Platform'
+$platformScanner=Get-ChildItem -LiteralPath $platformRoot -Directory -ErrorAction SilentlyContinue |
+ Where-Object { $_.Name -eq $defender.AMProductVersion -or $_.Name -like ($defender.AMProductVersion+'-*') } |
+ ForEach-Object { Join-Path $_.FullName 'MpCmdRun.exe' } |
+ Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+$scanner=if($platformScanner){$platformScanner}else{Join-Path $env:ProgramFiles 'Windows Defender\MpCmdRun.exe'}
+if(!(Test-Path -LiteralPath $scanner -PathType Leaf)){throw 'Microsoft Defender scan tool unavailable'}
+function Get-VerifiedReleaseHash([string]$File){
+ $before=(Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash.ToLowerInvariant()
+ Write-Host ("DEFENDER_SCAN file="+[IO.Path]::GetFileName($File)+" sha256="+$before)
+ # Diagnostic custom scan checks archives and ignores exclusions. Real-time protection stays active.
+ $result=@(& $scanner -Scan -ScanType 3 -File $File -DisableRemediation 2>&1)
+ $exitCode=$LASTEXITCODE
+ foreach($line in $result){Write-Host $line}
+ if($exitCode -ne 0){throw ("Defender did not clear this release artifact. Exit "+$exitCode+": "+$File)}
+ $after=(Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash.ToLowerInvariant()
+ if($before -cne $after){throw ("Artifact changed during validation: "+$File)}
+ return $after
+}
 $assets=Join-Path $root 'assets\installer'
 $art=Join-Path $out 'copper.zip'
 & $py.Source -c "import pathlib,zipfile,sys; root=pathlib.Path(sys.argv[1]); z=zipfile.ZipFile(sys.argv[2],'w'); [z.write(f,f.relative_to(root).as_posix()) for f in sorted(root.rglob('*')) if f.is_file()]; z.close()" (Join-Path $assets 'copper') $art
@@ -71,26 +99,41 @@ if not "%RC%"=="0" (
 exit /b %RC%
 '@
 [IO.File]::WriteAllText($launcher,$launchBody.Replace('__VERSION__',$version),[Text.Encoding]::ASCII)
-$hashes=Get-Item $setup,$zip,$tray,$launcher | ForEach-Object { (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()+'  '+$_.Name }
-$hashes | Set-Content -Encoding ASCII (Join-Path $out 'SHA256SUMS.txt')
+$verified=[ordered]@{}
+foreach($file in @($setup,$zip,$tray,$launcher)){
+ $verified[$file]=Get-VerifiedReleaseHash -File $file
+}
+foreach($file in $verified.Keys){
+ if((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $verified[$file]){
+  throw ("Artifact changed after validation: "+$file)
+ }
+}
+$hashes=foreach($file in $verified.Keys){$verified[$file]+'  '+[IO.Path]::GetFileName($file)}
 
 # A release without this manifest cannot be consumed by the authenticated updater.
 # Emit it beside the installer as a mandatory publication artifact.
-$setupSha=(Get-FileHash -Algorithm SHA256 -LiteralPath $setup).Hash.ToLowerInvariant()
+$setupSha=$verified[$setup]
 $manifest=[ordered]@{
  version=$version
  channel='rc'
  filename=[IO.Path]::GetFileName($setup)
  sha256=$setupSha
  git_commit=$commit
- source_sha256=(Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+ source_sha256=$verified[$zip]
+ defender_scan=[ordered]@{
+  engine=$defender.AMEngineVersion
+  platform=$defender.AMProductVersion
+  signatures=$defender.AntivirusSignatureVersion
+  scanned_utc=[DateTime]::UtcNow.ToString('o')
+  artifacts=@($verified.Keys | ForEach-Object { [IO.Path]::GetFileName($_) })
+ }
  size=(Get-Item $setup).Length
  notes=((Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root CHANGELOG.md) -TotalCount 5) -join [Environment]::NewLine)
 }
-$manifestPath=Join-Path $out 'release-manifest.json'
 [IO.File]::WriteAllText($manifestPath,($manifest|ConvertTo-Json -Depth 4),(New-Object System.Text.UTF8Encoding($false)))
 if(-not (Test-Path -LiteralPath $manifestPath)){throw 'Release manifest was not generated'}
-((Get-FileHash -Algorithm SHA256 -LiteralPath $manifestPath).Hash.ToLowerInvariant()+'  release-manifest.json') | Add-Content -Encoding ASCII (Join-Path $out 'SHA256SUMS.txt')
+$hashes+=((Get-FileHash -Algorithm SHA256 -LiteralPath $manifestPath).Hash.ToLowerInvariant()+'  release-manifest.json')
+$hashes | Set-Content -Encoding ASCII -LiteralPath $checksumsPath
 # GitHub release upload must include release-manifest.json along with SHA256SUMS.txt.
 # Both files are mandatory: no installer should be published without them.
 Get-Item $setup,$zip,$tray,$launcher,$manifestPath|Select-Object FullName,Length

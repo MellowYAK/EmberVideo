@@ -1,3 +1,11 @@
+## 0.3.440-rc30 — Defender release validation
+
+The owner reported that Microsoft Defender blocked and removed the published RC29 installer during download. Detection was `Trojan:Win32/Wacatac.B!ml` (2147735505) with `DidThreatExecute=False`. The observed classification applies to the downloaded RC29 binary. Whether the classification was accurate and what triggered it remain undetermined. Microsoft references: [detection](https://www.microsoft.com/en-us/wdsi/threats/malware-encyclopedia-description?name=Trojan%3AWin32%2FWacatac.B%21ml&threatid=2147735505) and [file analysis](https://www.microsoft.com/en-us/wdsi/filesubmission).
+
+RC30 requires active Defender and current definitions for release builds. It scans the exact setup EXE, source ZIP, tray EXE and launcher, rechecks their SHA-256 values, and writes the updater manifest and checksums after every artifact passes. The manifest records Defender engine, platform, signature version and scan time. A build with detections, scanner errors or changed artifacts must not be published. Leave the RC29 block in place and compare the original YakCompiler output with the published RC29 SHA-256 when investigating that file.
+
+Owner acceptance: review and update YakCompiler's trusted builder digest if its profile requires it. Build RC30 into a new output directory with Defender active, review each scan result, then verify the actual download on Windows before wider distribution. The RC30 source checkpoint does not establish a Windows scan result or a Microsoft determination about RC29.
+
 ## 0.3.440-rc29 — installer integrity and recovery
 
 Branch `rc12-copper`. RC29 is a source checkpoint. Build and Windows acceptance are owner-operated through YakCompiler.
