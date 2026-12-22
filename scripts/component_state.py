@@ -45,7 +45,15 @@ def envs(name):
         return [VOICE/(name[6:]+'-venv')]
     return []
 
+def snapshot_spec(name):
+    return read(ROOT/'requirements-windows/snapshot-models.json').get(name)
+
+def snapshot_root(spec):
+    return MODELS/spec['cache']/('models--'+spec['repo'].replace('/','--'))/'snapshots'/spec['revision']
+
 def resources(name,compute):
+    spec=snapshot_spec(name)
+    if spec:return [snapshot_root(spec)]
     if name=='pack-sounds':return [ROOT/k for k in audio_manifest()]
     if name=='image':
         entries=read_entries('text-image-manifest')
@@ -189,6 +197,8 @@ def input_digest(path):
 def recipe(name,compute,models,legacy=False):
     if not legacy:
         inputs = {
+            'model-chatterbox': ('requirements-windows/snapshot-models.json',),
+            'model-whisper': ('requirements-windows/snapshot-models.json',),
             'core': ('requirements.txt',),
             'shared-audio': ('requirements-windows/voice.txt','ember_video/requirements-video.txt'),
             'espeech-runtime': ('requirements-windows/espeech.txt',),
@@ -302,6 +312,7 @@ class Inventory:
     def __init__(self,compute,models,event,cancel):
         self.compute,self.models,self.event,self.cancel=compute,models,event,cancel
         self.damage={}
+        self.snapshot_metadata={}
         self.cache={}
         self.tokens={}
         self.saved={}
@@ -454,6 +465,8 @@ class Inventory:
                             source='prior installation', manifest='component-receipts')
             if name=='voice-enhance':
                 bad.extend(enhance_issues(self))
+            if snapshot_spec(name) and prior.get('recipe')!=recipe(name,self.compute,self.models):
+                bad.extend(pinned_snapshot_issues(name,self))
             current=recipe(name,self.compute,self.models)
             old=prior.get('recipe')
             comparable=list(old) if isinstance(old,list) else old
@@ -516,6 +529,8 @@ class Inventory:
                     match=re.fullmatch(r'([A-Za-z0-9_.-]+)(?:\[[^]]+\])?==([^\s;]+)',requirement)
                     if not match or pins.get(re.sub(r'[-_.]+','-',match[1]).lower())!=match[2]:return False
                 if broken_packages(folder,self.cancel,self):return False
+        elif snapshot_spec(name):
+            if upstream_issues(name,self):return False
         elif name.startswith('model-'):
             roots=resources(name,self.compute)
             if not roots:return False
@@ -596,7 +611,57 @@ def upstream_files(root):
             if file.is_symlink() and re.fullmatch('[0-9a-f]{40}|[0-9a-f]{64}',file.resolve().name):
                 yield file,file.resolve().name
 
+def snapshot_metadata(name, inventory):
+    """Use the pinned repository's Git/LFS content metadata, never Xet/cache ETags."""
+    import fnmatch, re, urllib.request
+    if name in inventory.snapshot_metadata:return inventory.snapshot_metadata[name]
+    spec=snapshot_spec(name)
+    url='https://huggingface.co/api/models/'+spec['repo']+'/revision/'+spec['revision']+'?blobs=true'
+    inventory.cancel()
+    with urllib.request.urlopen(urllib.request.Request(url,headers={'Accept':'application/json'}),timeout=60) as response:
+        raw=response.read(8*1024*1024+1)
+    if len(raw)>8*1024*1024:raise ValueError('Model metadata exceeds limit')
+    info=json.loads(raw)
+    if info.get('sha')!=spec['revision']:raise ValueError('Unexpected model revision')
+    result={}
+    for row in info.get('siblings',[]):
+        path=row.get('rfilename','')
+        if not any(fnmatch.fnmatchcase(path,pattern) for pattern in spec['patterns']):continue
+        if not path or '\\' in path or ':' in path or any(p in ('','.','..') for p in path.split('/')):
+            raise ValueError('Invalid model metadata path')
+        lfs=row.get('lfs')
+        pinned=spec['sha256'].get(path)
+        expected=pinned or (lfs.get('sha256') if isinstance(lfs,dict) else row.get('blobId'))
+        size=lfs.get('size') if isinstance(lfs,dict) else row.get('size')
+        git_blob=not pinned and lfs is None
+        if pinned and isinstance(lfs,dict) and lfs.get('sha256') not in (None,pinned):
+            raise ValueError('Upstream SHA-256 differs from release manifest: '+path)
+        if not isinstance(expected,str) or not re.fullmatch('[0-9a-f]{40}' if git_blob else '[0-9a-f]{64}',expected) or not isinstance(size,int) or size<0:
+            raise ValueError('No authoritative content hash/size: '+path)
+        if path in result:raise ValueError('Duplicate model metadata path')
+        result[path]=(expected,size,git_blob)
+    if not (set(spec['required'])|set(spec['sha256']))<=result.keys():raise ValueError('Required model files absent from pinned revision')
+    inventory.snapshot_metadata[name]=result
+    return result
+
+def pinned_snapshot_issues(name,inventory):
+    spec=snapshot_spec(name)
+    root=snapshot_root(spec)
+    bad=[]
+    for relative,(expected,size,git_blob) in snapshot_metadata(name,inventory).items():
+        inventory.cancel()
+        path=root/relative
+        if path.is_symlink() and not path.resolve().is_relative_to((root.parent.parent/'blobs').resolve()):
+            raise ValueError('Snapshot link escapes model cache')
+        if not inventory.verify(path,expected,category='upstream_model',source=spec['repo'],
+                manifest='pinned Hugging Face Git/LFS metadata',revision=spec['revision'],
+                source_path=relative,git_blob=git_blob,expected_size=size):
+            bad.append(path.relative_to(ROOT).as_posix())
+    inventory.event('model_metadata_check',component=name,files=len(snapshot_metadata(name,inventory)),invalid=len(bad))
+    return bad
+
 def upstream_issues(name,inventory):
+    if snapshot_spec(name):return pinned_snapshot_issues(name,inventory)
     if name=='voice-enhance':return enhance_issues(inventory)
     bad=[]
     count=0

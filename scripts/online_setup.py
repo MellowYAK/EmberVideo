@@ -381,6 +381,25 @@ def snapshot(py,repo,revision=None,dest=None,cache=None,patterns=None):
     if cache:opts['cache_dir']=str(cache)
     if patterns:opts['allow_patterns']=patterns
     run(py,'-c','import json,sys;from huggingface_hub import snapshot_download;snapshot_download(**json.loads(sys.argv[1]))',json.dumps(opts))
+def provision_pinned_snapshot(py,name,inventory):
+    spec=cs.snapshot_spec(name)
+    root=cs.snapshot_root(spec)
+    metadata=cs.snapshot_metadata(name,inventory)
+    # The previous failed capture may have left healthy downloads in the cache.
+    # No download is needed if all pinned files already match.
+    bad=cs.pinned_snapshot_issues(name,inventory)
+    if not bad:
+        event('snapshot_reused',component=name,revision=spec['revision'])
+        return
+    # Force only missing/corrupt paths rather than fetching the whole repository again.
+    for key in bad:
+        relative=(ROOT/key).relative_to(root).as_posix()
+        if relative not in metadata:raise ValueError('Unrecognized snapshot repair file')
+        opts=dict(repo_id=spec['repo'],revision=spec['revision'],filename=relative,
+                  cache_dir=str(MODELS/spec['cache']),force_download=True)
+        run(py,'-c','import json,sys;from huggingface_hub import hf_hub_download;hf_hub_download(**json.loads(sys.argv[1]))',json.dumps(opts))
+    if cs.pinned_snapshot_issues(name,inventory):raise ValueError('Pinned model repair did not verify')
+
 def core():
     py=env(ROOT/'.venv')
     missing=missing_pins(py,[x for x in (ROOT/'requirements.txt').read_text(encoding='utf-8-sig').splitlines() if x.strip() and not x.startswith('#')])
@@ -588,7 +607,7 @@ def main():
     constraints=metadata/'compute-constraints.txt';constraints.parent.mkdir(parents=True,exist_ok=True)
     if not FOCUSED:journal.save(constraints)
     constraints.write_text('torch==2.6.0'+suffix+'\ntorchaudio==2.6.0'+suffix+'\ntorchvision==0.21.0'+suffix+'\n',encoding='utf-8')
-    os.environ['PIP_CONSTRAINT']=str(constraints)
+    os.environ['PIP_CONSTRAINT']=constraints.resolve().as_uri()  # pip splits multi-value env options on whitespace; file URI encodes it
     os.environ['PIP_EXTRA_INDEX_URL']='https://download.pytorch.org/whl/'+('cu124' if a.compute=='cuda' else 'cpu')
     if a.compute!='cuda':os.environ.update(CUDA_VISIBLE_DEVICES='-1',HIP_VISIBLE_DEVICES='-1')
     STATE.mkdir(exist_ok=True);receipt=STATE/'online-install.json';completed=[];failed=[]
@@ -615,7 +634,7 @@ def main():
         add('media-tools',media_tools)
     if selected&{'audio','dubbing','video'} or 'whisper' in models:
         add('shared-audio',lambda:base_audio(a.compute=='cuda',models))
-    if 'chatterbox' in models:add('model-chatterbox',lambda:snapshot(py,'ResembleAI/chatterbox',patterns=['*.safetensors','*.pt','*.json','*.model','*.txt','README.md','LICENSE*']),True)
+    if 'chatterbox' in models:add('model-chatterbox',lambda:provision_pinned_snapshot(py,'model-chatterbox',inventory),True)
     if 'he-pronunciation' in models:add('model-he-pronunciation',hebrew_pronunciation,True)
     if FOCUSED and models & {'cosyvoice','enhance'} and 'espeech' not in models:
         def overlay_runtime():
@@ -625,7 +644,7 @@ def main():
         add('espeech-runtime',overlay_runtime)
     for name in ('espeech','qwen','cosyvoice','enhance'):
         if name in models:add('voice-'+name,lambda name=name:voice_engine(py,name,inventory),True)
-    if 'whisper' in models:add('model-whisper',lambda:snapshot(py,'Systran/faster-whisper-small',cache=MODELS/'whisper'),True)
+    if 'whisper' in models:add('model-whisper',lambda:provision_pinned_snapshot(py,'model-whisper',inventory),True)
     if 'dubbing' in selected:
         add('dubbing',lambda:dubbing(py),True)
     if 'hebrew-turbo' in models:add('model-hebrew-turbo',lambda:run(py,ROOT/'scripts/install_hebrew_asr.py'),True)

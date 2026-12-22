@@ -58,10 +58,10 @@ def selection_id(value,language=None,model=None):
     except ValueError as error:
         raise ValueError(t('missing')) from error
 
-@mcp.tool(description=t('voices'),annotations=READ)
-def list_voices(language:Literal['all','he','ru','en']='all',gender:Literal['all','male','female','unknown']='all')->dict:
-    voices=audio_client.request('/voices')
-    return {'voices':[{k:v for k,v in row.items() if k in ('id','name','label_key','language','gender','category','source_voice_id','source_name','reference_revision','selection_aliases','training_engine')} for row in voices if (language=='all' or row.get('language')==language) and (gender=='all' or row.get('gender','unknown')==gender)]}
+@mcp.tool(description=t('voices')+' List exact voice IDs, model availability, reference and fine-tuning status, saved synthesis quality; quality_score is null when not measured. Use voice_id/model with create_audio.',annotations=READ)
+def list_voices(language:Literal['all','he','ru','en']='all',gender:Literal['all','male','female','unknown']='all',model:Literal['chatterbox','qwen3_1_7b','espeech_ru','cosyvoice3']|None=None)->dict:
+    catalog=audio_client.request('/voice-catalog')
+    return {**catalog,'voices':[row for row in catalog['voices'] if (language=='all' or row.get('language')==language) and (gender=='all' or row.get('gender','unknown')==gender) and (model is None or model in row['compatible_models'])]}
 
 @mcp.tool(description=t('create'),annotations=WRITE)
 def create_audio(request_id:str,text:str,voice_id:str,language:Literal['he','ru','en'],use_saved:bool=True,quality:Literal['quality','fast','super_fast','ultra_fast']='quality',speed:float|None=None,expression:float=.5,pronunciations:dict[str,str]|None=None,delivery_settings:dict|None=None,model:Literal['chatterbox','qwen3_1_7b','espeech_ru','cosyvoice3']|None=None,letter_rules:dict[str,str]|None=None,voice_script:str|None=None,cleanup:Literal['off','resemble']|None=None,project_id:str='')->dict:

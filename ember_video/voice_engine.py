@@ -18,6 +18,19 @@ HOME=Path(os.environ.get('EMBER_VOICE_HOME',ROOT/'.tools/voice'))
 os.environ.setdefault('HF_HOME',str(HOME/'models'))
 LOCK=threading.Lock()
 
+def load_chatterbox(cls):
+    from ember_video.voice_models import snapshot_path
+    path=snapshot_path(HOME,'model-chatterbox')
+    return cls.from_local(path,device='cpu',t3_model='v3') if path else cls.from_pretrained(device='cpu',t3_model='v3')
+
+def chatterbox_file(name):
+    from ember_video.voice_models import snapshot_path
+    path=snapshot_path(HOME,'model-chatterbox')
+    if path:return str(path/name)
+    from huggingface_hub import hf_hub_download
+    return hf_hub_download('ResembleAI/chatterbox',name)
+
+
 # Legacy category IDs remain accepted for saved NPCs, but never alter pitch.
 CATEGORIES=('general','narrator','adult_male','adult_female','elder_male','elder_female','young_male','young_female','child','wizard','witch','bartender','vampire','warrior','large','small')
 PRESETS={key:(0,1) for key in CATEGORIES}
@@ -171,7 +184,7 @@ class Engine:
                 key=str(adapter) if adapter else ''
                 if self.tts is None or getattr(self,'training_adapter_key','')!=key:
                     self.tts=None;self.condition_cache.clear();gc.collect()
-                    self.tts=ChatterboxMultilingualTTS.from_pretrained(device='cpu',t3_model='v3')
+                    self.tts=load_chatterbox(ChatterboxMultilingualTTS)
                     if adapter:
                         from ember_video.voice_training_lora import merge
                         merge(self.tts.t3,adapter)
@@ -239,7 +252,10 @@ class Engine:
             if mode=='transcribe':
                 from faster_whisper import WhisperModel
                 progress(stage='loading_model')
-                if self.asr is None:self.asr=WhisperModel('small',device='cpu',compute_type='int8',download_root=str(HOME/'models/whisper'))
+                if self.asr is None:
+                    from ember_video.voice_models import snapshot_path
+                    path=snapshot_path(HOME,'model-whisper')
+                    self.asr=WhisperModel(str(path) if path else 'small',device='cpu',compute_type='int8',download_root=str(HOME/'models/whisper'))
                 segments,info=self.asr.transcribe(str(folder/'input'),language=spec.get('language') or None,vad_filter=True,beam_size=5 if spec.get('quality')=='quality' else 1)
                 lines=[]
                 for segment in segments:
@@ -288,7 +304,7 @@ class Engine:
                     if getattr(self,'training_adapter_key','')!=adapter_key:
                         self.tts=None;self.condition_cache.clear();gc.collect()
                     if self.tts is None:
-                        self.tts=ChatterboxMultilingualTTS.from_pretrained(device='cpu',t3_model='v3')
+                        self.tts=load_chatterbox(ChatterboxMultilingualTTS)
                         if adapter:
                             from ember_video.voice_training_lora import merge
                             merge(self.tts.t3,adapter)
@@ -302,16 +318,14 @@ class Engine:
                             if next(self.tts.t3.parameters()).dtype!=torch.float32:
                                 # Widening FP16 alone cannot recover the original FP32 weights.
                                 from safetensors.torch import load_file
-                                from huggingface_hub import hf_hub_download
                                 self.tts.t3.float()
-                                self.tts.t3.load_state_dict(load_file(hf_hub_download('ResembleAI/chatterbox','t3_mtl23ls_v3.safetensors')))
+                                self.tts.t3.load_state_dict(load_file(chatterbox_file('t3_mtl23ls_v3.safetensors')))
                     self.activate(self.tts)
                     progress(stage='conditioning')
                     # Restore a stable base voice after a custom reference request.
                     if not ref:
                         from chatterbox.mtl_tts import Conditionals
-                        from huggingface_hub import hf_hub_download
-                        self.tts.conds=Conditionals.load(hf_hub_download('ResembleAI/chatterbox','conds.pt'),map_location='cpu').to(torch_device())
+                        self.tts.conds=Conditionals.load(chatterbox_file('conds.pt'),map_location='cpu').to(torch_device())
                     else:
                         import copy,torch
                         key=(ref,Path(ref).stat().st_mtime_ns,float(spec.get('expression',.5)))

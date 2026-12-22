@@ -205,6 +205,40 @@ def catalog(lang: str = None):return media_catalog(lang)
 @app.get('/voices')
 def voices():return profiles()
 
+@app.get('/voice-catalog')
+def voice_catalog():
+    from voice_engine import reference
+    from ember_video.voice_training import voice_adapter
+    from ember_video.voice_profiles import PROFILES
+    installed=models()
+    settings=read_processing(HOME)
+    fields=('id','name','label_key','language','gender','category','source_voice_id','source_name','reference_revision','selection_aliases','training_engine','training_review','accent','favorite','mode','source_seconds','reference_seconds','source_count','analyzed_segments','license')
+    rows=[]
+    for voice in profiles():
+        row={k:voice[k] for k in fields if k in voice}
+        row['name']=row.get('name') or text(row.get('label_key',row['id']))
+        try:
+            ref=reference(row['id'])
+            has_reference=bool(ref and Path(ref).is_file())
+        except (OSError,ValueError):has_reference=False
+        compatible=[];available=[];adapter_ready=False
+        for model in installed:
+            mid=model['id']
+            if row.get('language') not in model['languages'] or (mid!='chatterbox' and not has_reference):continue
+            if voice.get('training_id'):
+                if mid!=voice.get('training_engine'):continue
+                try:adapter_ready=bool(voice_adapter(row['id'],mid,row['language']))
+                except (OSError,ValueError,KeyError,HTTPException):adapter_ready=False
+            compatible.append(mid)
+            if model['available'] and (not voice.get('training_id') or adapter_ready):available.append(mid)
+        saved={**settings.get('global',{}),**settings.get('voices',{}).get(row['id'],{})}
+        row.update(reference_audio=has_reference,compatible_models=compatible,available_models=available,
+                   saved_quality=saved.get('quality','quality'),saved_model=saved.get('model','chatterbox'),
+                   quality_score=None,quality_assessment='not_measured',
+                   fine_tuning=dict(status=('adapter_ready' if adapter_ready else 'adapter_unavailable') if voice.get('training_id') else 'reference_only' if has_reference else 'base',engine=voice.get('training_engine'),review=voice.get('training_review')))
+        rows.append(row)
+    return dict(voices=rows,models=installed,quality_modes=PROFILES,quality_note='Synthesis settings are not measured voice quality. Use listening review to assess output.')
+
 @app.get('/voice-categories')
 def categories():
     from voice_engine import CATEGORIES
