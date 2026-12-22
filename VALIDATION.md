@@ -1,3 +1,7 @@
+### RC36 build correction — 2026-12-23
+
+Owner YakCompiler reported CS0120 at `WindowsSetup.cs:30`: the instance-specific Repair destination guard had been inserted into the static startup-log helper. Move the guard into `ExtractAndInstall`, immediately before creating the destination; restore the startup-log helper. RC36 remains the same version because its first build failed. Windows compilation and runtime acceptance remain owner-operated.
+
 ## 0.3.440-rc36 — in-place Windows repair recovery
 
 RC35 incident: the active installation was under `C:\EmberVideo\EmberVideo-0.3.440-rc34` (historical folder name). An update hit snapshot links reported as escaping the model cache and reference-voice backup PermissionError; a later focused repair incorrectly created a separate RC35 folder and had no pinned manifest. The exact Windows link targets and cause of the access denial remain unconfirmed.

@@ -27,8 +27,7 @@ partial class Setup:Form {
    try{
     if(String.IsNullOrEmpty(root))continue;
     string dir=Path.Combine(root,"EmberVideo","Logs");
-    if(focused&&!ApplicationPresent(dir))throw new IOException(L("repair_existing_required"));
-   Directory.CreateDirectory(dir);
+    Directory.CreateDirectory(dir);
     string file=Path.Combine(dir,"setup-startup.log");
     using(var probe=new FileStream(file,FileMode.Append,FileAccess.Write,FileShare.ReadWrite)){}
     startupLogPath=file;return file;
@@ -608,6 +607,7 @@ partial class Setup:Form {
  }
  int ExtractAndInstall(string dir){
   if(!LocalDestination(dir))throw new IOException(L("local_destination_required"));
+  if(focused&&!ApplicationPresent(dir))throw new IOException(L("repair_existing_required"));
   Directory.CreateDirectory(dir);
   string logDir=Path.Combine(dir,".tools","setup");Directory.CreateDirectory(logDir);
   using(var installLock=new FileStream(Path.Combine(logDir,"install.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
