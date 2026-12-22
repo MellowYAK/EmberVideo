@@ -27,7 +27,8 @@ partial class Setup:Form {
    try{
     if(String.IsNullOrEmpty(root))continue;
     string dir=Path.Combine(root,"EmberVideo","Logs");
-    Directory.CreateDirectory(dir);
+    if(focused&&!ApplicationPresent(dir))throw new IOException(L("repair_existing_required"));
+   Directory.CreateDirectory(dir);
     string file=Path.Combine(dir,"setup-startup.log");
     using(var probe=new FileStream(file,FileMode.Append,FileAccess.Write,FileShare.ReadWrite)){}
     startupLogPath=file;return file;
@@ -85,7 +86,18 @@ partial class Setup:Form {
  }
 
  Setup(string updateDir){
-  if(!String.IsNullOrWhiteSpace(updateDir)){if(!Path.IsPathRooted(updateDir))throw new IOException("Existing installation directory is required");folder=Path.GetFullPath(updateDir);}
+  if(!String.IsNullOrWhiteSpace(updateDir)){
+    if(!Path.IsPathRooted(updateDir))throw new IOException("Existing installation directory is required");
+    folder=Path.GetFullPath(updateDir);
+    if(!ApplicationPresent(folder))throw new IOException("Update requires the existing Ember Video application directory: "+folder);
+   }else{
+    string installed=ShortcutInstall();
+    if(installed!=null)folder=installed;
+    else{
+     string common=Path.Combine(Path.GetPathRoot(Environment.SystemDirectory),"EmberVideo");
+     if(Directory.Exists(common))folder=common;
+    }
+   }
   Text="Ember Video • Setup";Size=new Size(940,650);MinimumSize=new Size(940,650);MaximumSize=new Size(940,650);StartPosition=FormStartPosition.CenterScreen;FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=false;BackColor=Color.White;Font=new Font("Segoe UI",10);try{Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);}catch(Exception e){StartupTrace("WARNING icon: "+e);}
   art=new PictureBox{Dock=DockStyle.Left,Width=325,SizeMode=PictureBoxSizeMode.Zoom,BackColor=Color.FromArgb(47,35,25)};Controls.Add(art);
   var right=new Panel{Dock=DockStyle.Fill,Padding=new Padding(32,20,32,20)};Controls.Add(right);right.BringToFront();
@@ -95,10 +107,11 @@ partial class Setup:Form {
   body=new Label{Left=32,Top=165,Width=515,Height=130,ForeColor=Color.FromArgb(68,79,99),Font=new Font("Segoe UI",11)};right.Controls.Add(body);
   content=new Panel{Left=30,Top=295,Width=525,Height=220};right.Controls.Add(content);
   back=new Button{Left=30,Top=535,Width=110,Height=42,FlatStyle=FlatStyle.Flat};next=new Button{Left=390,Top=535,Width=150,Height=42,FlatStyle=FlatStyle.Flat,BackColor=EmberBrand.Ink,ForeColor=Color.White};cancel=new Button{Left=260,Top=535,Width=120,Height=42,FlatStyle=FlatStyle.Flat};
-  right.Controls.AddRange(new Control[]{back,next,cancel});back.Click+=delegate{SavePage();page--;DrawPage();};next.Click+=delegate{SavePage();if(page==0&&!focused){
+  right.Controls.AddRange(new Control[]{back,next,cancel});back.Click+=delegate{SavePage();page--;DrawPage();};next.Click+=delegate{SavePage();if(page==0){
     if(!ValidateFolder())return;
-    LoadExistingChoices();
-    if(!detected)DetectHardware();
+    try{string target=Destination();if(focused)folder=target;}
+    catch(Exception e){MessageBox.Show(e.Message,"Ember Video",MessageBoxButtons.OK,MessageBoxIcon.Warning);return;}
+    if(!focused){LoadExistingChoices();if(!detected)DetectHardware();}
    }
    if(page==1&&!focused&&!detected)return;
    if(page==LastPage&&focused&&chosen.Count+models.Count+packs.Count+extras.Count==0){Close();return;}
@@ -140,7 +153,29 @@ partial class Setup:Form {
  }
  bool SupportedProfile(string id){return id=="cpu"||(detected&&(Array.IndexOf(Found("available").Split(','),id)>=0||(packageOnly&&VirtualMachine())));}
  string Components(){var list=new System.Collections.Generic.List<string>(chosen);if(!focused)list.RemoveAll(x=>((x=="video"||x=="training")&&compute!="cuda")||(x=="image"&&compute=="cpu"));list.Sort();return list.Count==0?"core":String.Join(",",list.ToArray());}
- bool Existing(string dir){return File.Exists(Path.Combine(dir,".tools","setup","installed-items.json"))||File.Exists(Path.Combine(dir,".tools","setup","attempt-options.json"))||File.Exists(Path.Combine(dir,".tools","setup","repair-target"))||(File.Exists(Path.Combine(dir,"VERSION"))&&File.Exists(Path.Combine(dir,"Setup.ps1"))&&File.Exists(Path.Combine(dir,"ember_video","manage.py")))||(Path.GetFileName(dir).StartsWith("EmberVideo-",StringComparison.OrdinalIgnoreCase)&&File.Exists(Path.Combine(dir,".tools","setup","installer-live.log")));}
+ bool ApplicationPresent(string dir){
+    return File.Exists(Path.Combine(dir,"VERSION"))&&File.Exists(Path.Combine(dir,"Setup.ps1"))&&File.Exists(Path.Combine(dir,"ember_video","manage.py"));
+   }
+   string ShortcutInstall(){
+    foreach(string location in new[]{Environment.GetFolderPath(Environment.SpecialFolder.Desktop),Environment.GetFolderPath(Environment.SpecialFolder.Programs)}){
+     object shell=null,shortcut=null;
+     try{
+      string link=Path.Combine(location,"Start Ember Video.lnk");if(!File.Exists(link))continue;
+      Type type=Type.GetTypeFromProgID("WScript.Shell");if(type==null)continue;
+      shell=Activator.CreateInstance(type);
+      shortcut=type.InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[]{link});
+      string target=Convert.ToString(shortcut.GetType().InvokeMember("TargetPath",BindingFlags.GetProperty,null,shortcut,null));
+      if(!String.Equals(Path.GetFileName(target),"EmberTray.exe",StringComparison.OrdinalIgnoreCase))continue;
+      string dir=Path.GetDirectoryName(target);
+      if(LocalDestination(dir)&&ApplicationPresent(dir)&&File.Exists(target))return dir;
+     }catch{}finally{
+      if(shortcut!=null&&System.Runtime.InteropServices.Marshal.IsComObject(shortcut))System.Runtime.InteropServices.Marshal.ReleaseComObject(shortcut);
+      if(shell!=null&&System.Runtime.InteropServices.Marshal.IsComObject(shell))System.Runtime.InteropServices.Marshal.ReleaseComObject(shell);
+     }
+    }
+    return null;
+   }
+   bool Existing(string dir){return File.Exists(Path.Combine(dir,".tools","setup","installed-items.json"))||File.Exists(Path.Combine(dir,".tools","setup","attempt-options.json"))||File.Exists(Path.Combine(dir,".tools","setup","repair-target"))||(File.Exists(Path.Combine(dir,"VERSION"))&&File.Exists(Path.Combine(dir,"Setup.ps1"))&&File.Exists(Path.Combine(dir,"ember_video","manage.py")))||(Path.GetFileName(dir).StartsWith("EmberVideo-",StringComparison.OrdinalIgnoreCase)&&File.Exists(Path.Combine(dir,".tools","setup","installer-live.log")));}
  bool LocalDestination(string value){
   try{
    if(String.IsNullOrWhiteSpace(value)||!Path.IsPathRooted(value))return false;
@@ -156,18 +191,31 @@ partial class Setup:Form {
  string Destination(){
   if(!LocalDestination(folder))throw new IOException(L("local_destination_required"));
   string p=Path.GetFullPath(folder);
-  if(Existing(p))return p;
-  string exact=Path.Combine(p,"EmberVideo-"+ReleaseVersion());
-  if(Existing(exact))return exact;
-  if(focused)return exact;
-  if(Directory.Exists(p)){
-   string found=null;
-   foreach(string d in Directory.GetDirectories(p,"EmberVideo-*"))if(Existing(d)){
-    if(found!=null)return exact;found=d;
+  if(ApplicationPresent(p))return p;
+   string exact=Path.Combine(p,"EmberVideo-"+ReleaseVersion());
+   if(Directory.Exists(p)){
+    var installed=new System.Collections.Generic.List<string>();
+    foreach(string d in Directory.GetDirectories(p,"EmberVideo-*"))if(ApplicationPresent(d))installed.Add(d);
+    if(installed.Count==1)return installed[0];
+    if(installed.Count>1)throw new IOException(L("multiple_installations"));
    }
-   if(found!=null)return found;
-  }
-  return exact;
+   if(focused)throw new IOException(L("repair_existing_required"));
+   if(Existing(p)){
+    if(File.Exists(Path.Combine(p,".tools","setup","repair-target")))throw new IOException(L("repair_existing_required"));
+    return p;
+   }
+   if(Existing(exact)){
+    if(File.Exists(Path.Combine(exact,".tools","setup","repair-target")))throw new IOException(L("repair_existing_required"));
+    return exact;
+   }
+   if(Directory.Exists(p)){
+    string found=null;
+    foreach(string d in Directory.GetDirectories(p,"EmberVideo-*"))if(Existing(d)&&!File.Exists(Path.Combine(d,".tools","setup","repair-target"))){
+     if(found!=null)throw new IOException(L("multiple_installations"));found=d;
+    }
+    if(found!=null)return found;
+   }
+   return exact;
  }
  string Receipt(string dir,string stage,string marker){
   if(!Existing(dir))return L("will_install");
@@ -225,6 +273,7 @@ partial class Setup:Form {
   if(path=="scripts/setup_pip_progress.py")return chosen.Count>0||models.Overlaps(new[]{"ltx","whisper","hebrew-turbo","hebrew-full","cosyvoice","qwen","enhance","chatterbox","espeech"})||extras.Contains("media")||packs.Overlaps(new[]{"voices-ru","voices-he","voices-en"});
   if(path=="requirements.txt")return extras.Contains("media");
   if(path=="requirements-windows/sounds.json")return packs.Contains("sounds");
+   if(path=="requirements-windows/snapshot-models.json")return models.Overlaps(new[]{"chatterbox","whisper"})||chosen.Contains("dubbing");
   if(path=="assets/local_voices/manifest.json")return packs.Overlaps(new[]{"voices-ru","voices-he","voices-en"});
   if(path=="scripts/setup_media_packs.py")return packs.Contains("music");
   var required=new System.Collections.Generic.HashSet<string>(Required());
@@ -330,7 +379,7 @@ partial class Setup:Form {
    if(page==LastPage){
     if(chosen.Count+models.Count+packs.Count+extras.Count==0){next.Text=L("close");body.Text=L("repair_empty");}
     content.Controls.Add(new TextBox{ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,Width=510,Height=230,
-     Text=folder+"\r\n"+L("tools")+": "+String.Join(", ",extras)+"\r\n"+L("components")+": "+String.Join(", ",chosen)+"\r\n"+L("engines")+": "+Models()+"\r\n"+L("media_packs")+": "+Packs()+"\r\n"+L("required")+": "+String.Join(", ",Array.FindAll(Required(),x=>!extras.Contains(x)&&!models.Contains(x)))});return;
+     Text=CurrentDestination()+"\r\n"+L("tools")+": "+String.Join(", ",extras)+"\r\n"+L("components")+": "+String.Join(", ",chosen)+"\r\n"+L("engines")+": "+Models()+"\r\n"+L("media_packs")+": "+Packs()+"\r\n"+L("required")+": "+String.Join(", ",Array.FindAll(Required(),x=>!extras.Contains(x)&&!models.Contains(x)))});return;
    }
   }
   if(page==1){
@@ -513,11 +562,11 @@ partial class Setup:Form {
  }
  async void Install(){
   if(busy)return;
-  if(!SupportedProfile(compute))compute="cpu";
+  if(!focused&&!SupportedProfile(compute))compute="cpu";
   if(packageOnly&&!VirtualMachine())packageOnly=false;
   string dir;try{dir=Destination();
    if(focused&&(chosen.Count+models.Count)>0)try{string saved=OptionsValue(File.ReadAllText(Path.Combine(dir,".tools","setup","attempt-options.json")),"compute");if(Array.IndexOf(new[]{"cuda","amd","intel","generic","cpu"},saved)>=0)compute=saved;}catch(IOException){}
-   if(!Existing(dir)&&Directory.Exists(dir)&&Directory.GetFileSystemEntries(dir).Length!=0){MessageBox.Show(L("exists"));return;}if(!focused&&Existing(dir)&&MessageBox.Show(L("confirm_repair")+"\n"+dir,"Ember Video",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;}catch(Exception e){MessageBox.Show(e.Message);return;}
+   if(!Existing(dir)&&Directory.Exists(dir)&&Directory.GetFileSystemEntries(dir).Length!=0){MessageBox.Show(L("exists"));return;}if(Existing(dir)&&MessageBox.Show(L("confirm_repair")+"\n"+dir,"Ember Video",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;}catch(Exception e){MessageBox.Show(e.Message);return;}
   traceEnabled=true;StartupTrace("INSTALL_CONFIRMED");
   installDir=dir;stopRequested=false;busy=true;ShowProgress();
   try{result=await Task.Run(()=>ExtractAndInstall(dir));}
@@ -611,7 +660,7 @@ partial class Setup:Form {
      process.WaitForExit();report("LOCAL_COMMAND_END exit="+process.ExitCode);return process.ExitCode;
     }
    };
-   if(application&&Existing(dir)){
+   if(ApplicationPresent(dir)){
     string trayPath=Path.Combine(dir,"EmberTray.exe");
     if(File.Exists(trayPath)&&runLocal(new ProcessStartInfo(trayPath,"--exit"),20000)!=0)throw new IOException("Close Ember before repair");
     string py=Path.Combine(dir,".venv","Scripts","python.exe");
@@ -625,9 +674,9 @@ partial class Setup:Form {
    using(Stream input=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberPayload"))
    using(var zip=new ZipArchive(input,ZipArchiveMode.Read)){
     if(focused){
-     if(!updating)File.WriteAllText(Path.Combine(logDir,"repair-target"),ReleaseVersion());
+     if(!ApplicationPresent(dir))throw new IOException(L("repair_existing_required"));
      report("REPAIR_CONFIRMED plan="+String.Join(",",Required()));
-     foreach(string helper in new[]{"Setup.ps1","scripts/windows_preflight.ps1","scripts/online_setup.py","scripts/component_state.py","scripts/setup_media_packs.py"}){
+     foreach(string helper in new[]{"Setup.ps1","scripts/windows_preflight.ps1","scripts/online_setup.py","scripts/component_state.py","scripts/setup_media_packs.py","requirements-windows/snapshot-models.json"}){
       string dst=Path.Combine(runDir,helper);Directory.CreateDirectory(Path.GetDirectoryName(dst));
       using(var src=zip.GetEntry(helper).Open())using(var output=File.Create(dst))src.CopyTo(output);
      }

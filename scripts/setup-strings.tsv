@@ -220,3 +220,5 @@ oauth_confirm	Allow this client to access Ember Video?	Разрешить это
 oauth_deny_confirm	Deny this connection?	Отклонить это подключение?
 oauth_invalid	Code invalid or expired. Keep the browser page open and try again.	Код неверен или истёк. Оставьте страницу браузера открытой и повторите.
 oauth_done	Decision saved. The browser will continue automatically.	Решение сохранено. Браузер продолжит автоматически.
+repair_existing_required	Repair requires an existing Ember Video application. Select its actual installation folder (not a new RC folder).	Для восстановления выберите действующую папку Ember Video, а не новую папку версии.
+multiple_installations	Multiple Ember installations found. Select the exact existing application folder.	Найдено несколько установок Ember. Выберите точную папку нужной установки.

@@ -1,6 +1,6 @@
 {
-  "version": "0.3.440-rc35",
-  "he": "תיקון התקנה בנתיב עם רווחים. אימות ותיקון ממוקד של Chatterbox (עברית) ושל Whisper לפי SHA-256 ותוכן גרסת המקור. עדכון שומר על רכיבים תקינים ומנסה שוב רכיבים שנכשלו. קטלוג קולות MCP כולל מזהים, מנועים זמינים, הגדרות איכות ומצב אימון. בדיקת איכות אמיתית מחייבת האזנה. נדרשת בניית Windows ובדיקה בפועל.",
-  "ru": "Исправлена передача пути с пробелами в pip. Проверка и выборочное восстановление Chatterbox (иврит) и Whisper по SHA-256 закреплённой версии. Исправные компоненты сохраняются. Каталог голосов MCP показывает идентификаторы, доступные модели, настройки качества и состояние обучения. Реальное качество требует прослушивания. Сборка и проверка Windows ещё не выполнены.",
-  "en": "Fix pip paths containing spaces; pin and verify Chatterbox (Hebrew) and Whisper content and repair only missing/damaged files. Reuse verified compatible resources. MCP voice catalog includes model availability, saved quality and fine-tuning status; measured quality remains unknown until assessed. Windows build and live acceptance pending."
+  "version": "0.3.440-rc36",
+  "he": "תיקון זיהוי תיקיית ההתקנה הקיימת, כולל Repair ממוקד. תיקון Chatterbox ו-Whisper לפי תוכן מאומת בלי לגעת ביעדי קישורים חיצוניים; שמירת קולות תקינים ושחזור קולות פגומים עם גיבוי. הגרסה דורשת בנייה ובדיקת Windows.",
+  "ru": "Исправлен выбор существующей установки и выборочное восстановление. Chatterbox и Whisper восстанавливаются после проверки закреплённых файлов; внешние цели ссылок не изменяются. Исправные голоса сохраняются, повреждённые заменяются с возможностью отката. Требуется сборка и проверка Windows.",
+  "en": "Resolve existing install targets for update/Repair. Recover pinned Chatterbox/Whisper files with staged content verification and without changing external link targets. Reuse valid reference voices and preserve damaged files for rollback. Windows build and acceptance pending."
 }

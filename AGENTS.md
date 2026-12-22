@@ -1,3 +1,14 @@
+## 0.3.440-rc36 — in-place Windows repair recovery
+
+RC35 incident: the active installation was under `C:\EmberVideo\EmberVideo-0.3.440-rc34` (historical folder name). An update hit snapshot links reported as escaping the model cache and reference-voice backup PermissionError; a later focused repair incorrectly created a separate RC35 folder and had no pinned manifest. The exact Windows link targets and cause of the access denial remain unconfirmed.
+
+- Prefer the existing desktop/Start Menu shortcut target; a parent directory resolves to its unique installed application. Multiple installed applications require an explicit folder. Repair refuses an empty or repair-only stub before writing; normal updates retain the application directory and saved selections. Existing installations are confirmed explicitly and their own services stopped before dependency repair. The actual current hardware is still checked; drivers are untouched.
+- Include pinned model metadata in the isolated Repair payload and selected target support files. Normalize Windows link containment; classify stale/out-of-cache links as repair candidates, never mutate external targets or shared blobs. Stage pinned files and check size plus SHA-256/Git blob identity, then transactionally replace only the damaged leaf. Capture only authoritative pinned files; a previous failed attempt does not force a verified model or reference to be reinstalled.
+- Check reference hashes without unnecessary rereads. Preserve damaged or unreadable installer-owned reference leaves by rename instead of opening them to make a backup; restore them on failure. If Windows denies rename or a parent is redirected, report the failure and retain the data. No global permission changes. A valid existing reference remains untouched.
+- The historical installation folder name need not change. Do not delete either of the friend's existing directories automatically. The RC35 MCP voice catalog and OAuth behavior remain intact.
+
+Source checkpoint on `rc12-copper`, base `ab0ce05160edcfbd586704d72bc03fa46d748b54`. Owner builds with YakCompiler and publishes via the existing release procedure. No tests, syntax checks, compilation, Windows acceptance, or Actions performed here. Next physical acceptance: run RC36 as administrator, confirm the existing RC34-named active directory, reconcile the selected components and verify Chatterbox, Whisper and reference voice results. Then synthesize Hebrew, transcribe audio, and check the MCP catalog. A focused Repair alone does not upgrade the entire application version; use normal in-place RC36 update for application code.
+
 ## 0.3.440-rc35 — Windows installer recovery and MCP voice catalog
 
 - Owner incident: RC34 fresh install to `C:\Program Files\Ember video` failed at core pip provisioning with `No such file or directory: C:\Program`. The compute constraint is now passed as a percent-encoded file URI rather than a whitespace-split pip environment value.

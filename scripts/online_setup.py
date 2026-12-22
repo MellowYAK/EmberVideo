@@ -382,6 +382,7 @@ def snapshot(py,repo,revision=None,dest=None,cache=None,patterns=None):
     if patterns:opts['allow_patterns']=patterns
     run(py,'-c','import json,sys;from huggingface_hub import snapshot_download;snapshot_download(**json.loads(sys.argv[1]))',json.dumps(opts))
 def provision_pinned_snapshot(py,name,inventory):
+    from urllib.parse import quote
     spec=cs.snapshot_spec(name)
     root=cs.snapshot_root(spec)
     metadata=cs.snapshot_metadata(name,inventory)
@@ -395,9 +396,23 @@ def provision_pinned_snapshot(py,name,inventory):
     for key in bad:
         relative=(ROOT/key).relative_to(root).as_posix()
         if relative not in metadata:raise ValueError('Unrecognized snapshot repair file')
-        opts=dict(repo_id=spec['repo'],revision=spec['revision'],filename=relative,
-                  cache_dir=str(MODELS/spec['cache']),force_download=True)
-        run(py,'-c','import json,sys;from huggingface_hub import hf_hub_download;hf_hub_download(**json.loads(sys.argv[1]))',json.dumps(opts))
+        path=root/relative
+        cs.owned_parent(path)
+        if path.is_junction() or (path.is_dir() and not path.is_symlink()):
+            raise ValueError('Unexpected directory at model file: '+str(path))
+        expected,size,git_blob=metadata[relative]
+        # Download to an independent, owned regular file, never through the old link.
+        # Existing external targets and shared HF blobs are not modified.
+        staged=RUN_DIR/'snapshot-staging'/name/relative
+        cs.owned_parent(staged)
+        url='https://huggingface.co/'+spec['repo']+'/resolve/'+spec['revision']+'/'+quote(relative,safe='/')
+        fetch(url,staged,None if git_blob else expected)
+        if staged.stat().st_size!=size or inventory.read_hash(staged,git_blob,size)!=expected:
+            raise ValueError('Staged pinned model content mismatch: '+relative)
+        path.parent.mkdir(parents=True,exist_ok=True)
+        journal.save(path,move=True,allow_file_link=True)
+        os.replace(staged,path)
+        event('snapshot_file_repaired',component=name,path=str(path),bytes=size)
     if cs.pinned_snapshot_issues(name,inventory):raise ValueError('Pinned model repair did not verify')
 
 def core():
@@ -541,6 +556,8 @@ def main():
     LOW_RESOURCE=a.resource_mode=='low'
     VERBOSE_PIP=a.verbose_pip
     VERSION=((ROOT/'VERSION').read_text(encoding='utf-8-sig').strip() if (ROOT/'VERSION').exists() else 'none')
+    if FOCUSED and (VERSION=='none' or not (ROOT/'ember_video/manage.py').is_file()):
+        p.error('Repair requires the existing Ember Video application directory')
     stamp=datetime.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')+'_'+str(os.getpid())
     RUN_DIR=a.run_dir or STATE/'runs'/stamp
     DIRECT_SUMMARY=not os.environ.get('EMBER_SETUP_RUN_DIR')
@@ -694,11 +711,15 @@ def main():
                             recipe=cs.recipe(name,a.compute,models))
                 return inventory.ready(name,record)
         if name.startswith('voice-ref-'):
-            from setup_media_packs import digest
-            for entry in voice_entries(ROOT,packs):
+            for entry in references:
                 if name=='voice-ref-'+entry['id']:
                     path=ROOT/'assets/local_voices'/entry['file']
-                    actual=digest(path) if path.is_file() else None
+                    cs.owned_parent(path)
+                    try:
+                        actual=inventory.hash(path) if not path.is_symlink() and not path.is_junction() and path.is_file() else None
+                    except OSError as exc:
+                        event('reference_unreadable',component=name,path=str(path),error=str(exc))
+                        actual=None
                     event('reference_integrity',component=name,expected=entry['sha256'],actual=actual,valid=actual==entry['sha256'])
                     return actual==entry['sha256']
         return inventory.ready(name,previous.get(name))
@@ -721,7 +742,8 @@ def main():
         try:
             reconciled=previous.get(name,{}).get('focused_repair')==old.get('attempt','legacy')
             retry_failed=not FOCUSED and name in old.get('failed',[])
-            existing=ready(name) and name not in forced and (reconciled or not (retry_failed or name==interrupted))
+            content_only=name in cs.PINNED_MODELS or name.startswith('voice-ref-')
+            existing=ready(name) and name not in forced and (content_only or reconciled or not (retry_failed or name==interrupted))
         except InterruptedError:raise
         except (OSError,ValueError) as exc:
             event('inventory_unavailable',component=name,error=str(exc))
@@ -821,7 +843,13 @@ def main():
                     else:cs.prepare(name,inventory,journal)
                 if name.startswith('voice-ref-'):
                     reference=next(x for x in references if 'voice-ref-'+x['id']==name)
-                    journal.save(ROOT/'assets/local_voices'/reference['file'])
+                    path=ROOT/'assets/local_voices'/reference['file']
+                    # Rename the old managed leaf instead of opening/copying an unreadable file.
+                    # The original remains in the rollback journal if reconstruction fails.
+                    cs.owned_parent(path)
+                    if path.is_junction() or (path.is_dir() and not path.is_symlink()):
+                        raise ValueError('Unexpected directory at reference file: '+str(path))
+                    if not ready(name):journal.save(path,move=True,allow_file_link=True)
                 phase='provision'
                 if name=='video':env(TOOLS/'i2v/venv')
                 if asset_only:
@@ -835,9 +863,12 @@ def main():
                     snapshot_record=inventory.capture(name)
                     previous[name]=dict(snapshot_record,compute=a.compute,version=2,timestamp=utc())
                 else:previous[name]=dict(version=2,timestamp=utc())
-            if reuse and name not in previous:
-                # Persist a new current receipt after evidence-based legacy adoption.
-                previous[name]=dict(inventory.capture(name),compute=a.compute,version=2,timestamp=utc())
+            if reuse and (name not in previous or name in cs.PINNED_MODELS):
+                # Reference evidence is the exact manifest digest, not a directory scan.
+                if name.startswith('voice-ref-'):
+                    previous[name]=dict(version=2,timestamp=utc())
+                else:
+                    previous[name]=dict(inventory.capture(name),compute=a.compute,version=2,timestamp=utc())
             if name == 'core':
                 from scripts.configure_mcp import configure
                 configure(ROOT)

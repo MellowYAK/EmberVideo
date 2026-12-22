@@ -45,8 +45,38 @@ def envs(name):
         return [VOICE/(name[6:]+'-venv')]
     return []
 
+PINNED_MODELS={'model-chatterbox','model-whisper'}
+
 def snapshot_spec(name):
-    return read(ROOT/'requirements-windows/snapshot-models.json').get(name)
+    if name not in PINNED_MODELS:return None
+    # Focused repair uses the current installer payload, not stale target sources.
+    manifest=Path(__file__).absolute().parents[1]/'requirements-windows/snapshot-models.json'
+    spec=read(manifest).get(name)
+    if not isinstance(spec,dict):raise ValueError('Missing pinned model manifest: '+str(manifest)+' / '+name)
+    return spec
+
+def owned_parent(path):
+    # Never traverse an installation-owned ancestor that redirects outside the root.
+    for parent in path.parents:
+        if parent==ROOT:return
+        if parent.is_symlink() or parent.is_junction():
+            raise ValueError('Linked resource directory retained: '+str(parent))
+    raise ValueError('Resource outside installation: '+str(path))
+
+def within(path, parent):
+    try:
+        a=os.path.normcase(os.path.realpath(path))
+        b=os.path.normcase(os.path.realpath(parent))
+        return os.path.commonpath((a,b))==b
+    except (OSError,ValueError):return False
+
+def snapshot_link_safe(path,root):
+    owned_parent(path)
+    if path.is_junction():return False
+    if not path.is_symlink():return True
+    # A dangling or relocated cache link is repairable, not a fatal scan error.
+    blobs=root.parent.parent/'blobs'
+    return not blobs.is_symlink() and not blobs.is_junction() and within(path,blobs) and path.is_file()
 
 def snapshot_root(spec):
     return MODELS/spec['cache']/('models--'+spec['repo'].replace('/','--'))/'snapshots'/spec['revision']
@@ -273,12 +303,15 @@ class Journal:
     def commit_component(self,mark):
         # Completed components remain usable after subsequent failures.
         del self.entries[mark:]
-    def save(self,p,move=False):
+    def save(self,p,move=False,allow_file_link=False):
         if any(p==item[0] for item in self.entries):return
-        if p.is_junction() or p.is_symlink():raise ValueError('Cannot replace linked dependency: '+str(p))
+        if allow_file_link:
+            owned_parent(p)
+        if p.is_junction() or (p.is_symlink() and not (allow_file_link and move)):
+            raise ValueError('Cannot replace linked dependency: '+str(p))
         dest=self.folder/str(time.time_ns())
         self.folder.mkdir(parents=True,exist_ok=True)
-        exists=p.exists()
+        exists=os.path.lexists(p)
         if exists:
             if not move and p.is_dir():copy_environment(p,dest)
             elif not move:shutil.copy2(p,dest)
@@ -292,15 +325,15 @@ class Journal:
         while len(self.entries)>mark:
             p,dest,exists=self.entries.pop()
             try:
-                if exists and not dest.exists():raise FileNotFoundError(str(dest))
+                if exists and not os.path.lexists(dest):raise FileNotFoundError(str(dest))
                 displaced=None
-                if p.exists():
+                if os.path.lexists(p):
                     displaced=dest.with_name(dest.name+'.failed-'+str(time.time_ns()))
                     os.replace(p,displaced)
                 if exists:
                     try:os.replace(dest,p)
                     except OSError:
-                        if displaced and not p.exists():os.replace(displaced,p)
+                        if displaced and not os.path.lexists(p):os.replace(displaced,p)
                         raise
                 persist(dest.with_name(dest.name+'.restored.json'),{'path':str(p.relative_to(ROOT))})
                 self.event('rollback_restored',path=str(p))
@@ -419,6 +452,15 @@ class Inventory:
         self.progress(path,done=True)
         return h.hexdigest()
     def scan(self,name):
+        spec=snapshot_spec(name)
+        if spec:
+            root=snapshot_root(spec)
+            result={}
+            for relative in snapshot_metadata(name,self):
+                p=root/relative
+                if not snapshot_link_safe(p,root):raise ValueError('Unverified snapshot link: '+str(p))
+                result[p.relative_to(ROOT).as_posix()]=self.hash(p)
+            return result
         roots=envs(name)+resources(name,self.compute)
         result={}
         for root in roots:
@@ -439,6 +481,10 @@ class Inventory:
         self.component=name
         self.progress(name,force=True)
         self.phase='preflight'
+        if name in PINNED_MODELS:
+            # Pinned upstream content is stronger evidence than a legacy local receipt.
+            self.damage[name]=pinned_snapshot_issues(name,self)
+            return not self.damage[name]
         if name=='pack-sounds':
             self.damage[name]=sound_issues(self)
             return not self.damage[name]
@@ -565,6 +611,8 @@ class Inventory:
         return dict(recipe=recipe(name,self.compute,self.models),files=data)
 
 def prepare(name,inventory,journal,preserve=()):
+    # Pinned files are staged, verified and journaled individually by their provisioner.
+    if name in PINNED_MODELS:return
     damaged=set(inventory.damage.get(name,[]))
     for folder in envs(name):
         if folder in preserve:continue
@@ -651,12 +699,18 @@ def pinned_snapshot_issues(name,inventory):
     for relative,(expected,size,git_blob) in snapshot_metadata(name,inventory).items():
         inventory.cancel()
         path=root/relative
-        if path.is_symlink() and not path.resolve().is_relative_to((root.parent.parent/'blobs').resolve()):
-            raise ValueError('Snapshot link escapes model cache')
-        if not inventory.verify(path,expected,category='upstream_model',source=spec['repo'],
-                manifest='pinned Hugging Face Git/LFS metadata',revision=spec['revision'],
-                source_path=relative,git_blob=git_blob,expected_size=size):
+        if not snapshot_link_safe(path,root):
+            inventory.event('snapshot_link_repair_needed',component=name,path=str(path))
             bad.append(path.relative_to(ROOT).as_posix())
+            continue
+        try:
+            valid=inventory.verify(path,expected,category='upstream_model',source=spec['repo'],
+                manifest='pinned Hugging Face Git/LFS metadata',revision=spec['revision'],
+                source_path=relative,git_blob=git_blob,expected_size=size)
+        except OSError as exc:
+            inventory.event('snapshot_file_unreadable',component=name,path=str(path),error=str(exc))
+            valid=False
+        if not valid:bad.append(path.relative_to(ROOT).as_posix())
     inventory.event('model_metadata_check',component=name,files=len(snapshot_metadata(name,inventory)),invalid=len(bad))
     return bad
 

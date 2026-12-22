@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc35",
+  "version": "0.3.440-rc36",
   "channel": "rc",
   "ready": true,
-  "notes": "Windows path-safe pip constraints; pinned Chatterbox/Whisper content recovery; MCP voice catalog and fine-tuning status."
+  "notes": "In-place repair target resolution; pinned Chatterbox/Whisper staged recovery; reference voice rollback without opening damaged source."
 }

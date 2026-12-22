@@ -20,6 +20,7 @@ $items=$Scope -split ','
 if($Focused){
  if(!$env:EMBER_TARGET -or !$env:EMBER_SETUP_RUN_DIR){throw 'Repair requires a wizard attempt'}
  $targetRoot=$env:EMBER_TARGET
+ if(!(Test-Path -LiteralPath (Join-Path $targetRoot 'VERSION') -PathType Leaf) -or !(Test-Path -LiteralPath (Join-Path $targetRoot 'ember_video/manage.py') -PathType Leaf)){throw 'Repair requires the existing Ember Video application directory'}
  $Resume=$false
  $cancelFile=Join-Path $targetRoot '.tools/setup/cancel.request'
  if(Test-Path -LiteralPath $cancelFile){Remove-Item -LiteralPath $cancelFile}
