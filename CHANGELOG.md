@@ -1,10 +1,17 @@
+## Next — For every AI assistant, and button fixes
+
+- The interface no longer reads as if Ember works only with ChatGPT. The MCP server is general, and all pages in English, Russian and Hebrew now speak about any AI assistant that supports MCP. ChatGPT is named only as an example.
+- "Process an existing recording" and "Return to this version" are switched off when there is no recording or saved version. Before, a press did nothing.
+- Searching YouTube with an empty box points at the box instead of showing a technical error.
+- The language buttons in the menu fit when the menu scrolls.
+
 ## 0.3.440-rc44 — English interface and a second design round
 
 - The interface is now in English, Russian and Hebrew. English is the first language when none was chosen; a saved choice is kept.
 - "Continue in a new chat" was an unstyled page without the menu. It is now a normal page with two steps, and it is in the menu.
 - Adding a sound effect to a project was refused, without a message, when its length was not a round tenth of a second. Any length is accepted now.
 - The window for managing and deleting projects opened with empty buttons, and the window for editing an effect had no design. All windows share one style.
-- On a phone, tabs are one sliding row with the chosen tab in view, scene cards slide sideways, and fields that cut their values take a full row.
+- On a phone, every tab is visible as a small button, scene cards slide sideways, and fields that cut their values take a full row.
 - Scene subtitles, layer settings, publishing settings, voice filters and conversation tags are arranged in clear groups. Clip settings appear only when a clip is chosen, and a service shows only the action that applies.
 - Clearer texts: no progress bar when progress is unknown, the ChatGPT page says at the top that an HTTPS address is needed, release notes are normal text, and a missing file no longer shows an internal ID.
 

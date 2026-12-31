@@ -290,7 +290,7 @@ Use Setup.cmd for the full online Windows installation; see docs/WINDOWS_RELEASE
 
 # Ember Video
 
-A local audio and video production studio with a browser interface and an MCP gateway for ChatGPT. Create narration, manage voice profiles, edit scenes and captions, render videos, and connect publishing workflows. Ember Video is a standalone product; optional game integration uses HTTP APIs only.
+A local audio and video production studio with a browser interface and a general MCP server for any AI assistant that supports MCP, for example ChatGPT. Create narration, manage voice profiles, edit scenes and captions, render videos, and connect publishing workflows. Ember Video is a standalone product; optional game integration uses HTTP APIs only.
 
 ## Repository and installation
 
@@ -338,7 +338,7 @@ The automatic installer installs the **core studio, API gateway, service manager
 
 On a fresh installation, voices and recordings live in `.tools/voice`; projects, media and accounts live in `%LOCALAPPDATA%/EmberVideo/data`, linked from `.tools/ember-video`. `.tools/services/runtime.json` sets the local gateway address. An installation whose `.tools/ember-video` already links elsewhere keeps that link.
 
-External ChatGPT access, social accounts and SSH relay credentials require your own configuration. An unconfigured relay is skipped instead of starting a failing tunnel. The server binds to loopback; opening it in a local browser does not make it accessible from another device.
+Access for assistants on the internet, social accounts and SSH relay credentials require your own configuration. An unconfigured relay is skipped instead of starting a failing tunnel. The server binds to loopback; opening it in a local browser does not make it accessible from another device.
 
 ## Start, stop and inspect the server
 
@@ -419,7 +419,7 @@ Separated source, Python runtime, service manager, tests and shortcuts from the 
 
 ## Ember Video — feature and workflow reference
 
-Ember Video is an independent local media studio in its own repository. The browser interface and ChatGPT connector operate on the same saved projects and media. This inventory describes implemented capabilities, not a promise that every optional model or external account is installed on another computer.
+Ember Video is an independent local media studio in its own repository. The browser interface and the MCP server operate on the same saved projects and media. This inventory describes implemented capabilities, not a promise that every optional model or external account is installed on another computer.
 
 ### Start here
 
@@ -450,12 +450,12 @@ Ember Video is an independent local media studio in its own repository. The brow
 | Channels and history | Optional manual brand/channel assignment plus associations from confirmed publications; channel/platform/language/title/script history for duplicate-topic checks. Does not infer ownership from a title or enumerate every external upload automatically. |
 | Publishing | Connected YouTube accounts, saved publication drafts and receipts; TikTok inbox upload with creator completion, or explicit on-demand TikTok publication through Buffer. Unknown outcomes block blind retries. No automatic YouTube-to-TikTok crossposting. `/#social`. |
 | Comments | Shared cache of all connected YouTube channels, complete conversation threads, video context, unanswered filter, independent sync progress and guarded replies. `/social/inbox/page`. |
-| GPT integration | Tools to inspect capabilities, search assets/effects/projects, read/edit revisions, generate/monitor results, update music timelines, inspect channel history and publish when requested. The connector and UI share saved data; refreshing connector discovery may be needed after a tool update. `/#api`, `/#connections`. |
+| AI assistants (MCP) | Tools to inspect capabilities, search assets/effects/projects, read/edit revisions, generate/monitor results, update music timelines, inspect channel history and publish when requested. The connector and UI share saved data; refreshing connector discovery may be needed after a tool update. `/#api`, `/#connections`. |
 | Operations | Per-service start/stop, dependency-aware startup, GPU admission, persistent jobs, selected worker recovery, reverse-relay health checks, bilingual errors, signed media delivery and encrypted local publishing credentials. |
 
 ### Recommended workflow and limitations
 
-1. Find or create a clearly named project, assign its channel if useful, and save the work plan. Return the project ID and monitoring link immediately when using GPT.
+1. Find or create a clearly named project, assign its channel if useful, and save the work plan. Return the project ID and monitoring link immediately when an AI assistant does the work.
 2. Import and review source media; preserve source URLs, time ranges and descriptive notes. Correct training transcripts before voice training and audition narration before a long render.
 3. Edit scene regions, layers, captions, music and effects. For a small change, read the current revision and patch only that section; retain existing audio/images/clips unless the request requires replacement.
 4. Export and inspect the final video, then explicitly choose a destination account. Check the durable publication status before retrying. Accepted/uploaded is not necessarily publicly published.
