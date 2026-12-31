@@ -38,5 +38,5 @@ $('recovery-form').onsubmit=e=>{e.preventDefault();run(async()=>{
  const data=await api('profile',{revision:same?profile.revision:0,channel:$('channel').value,series:$('series').value,aliases:same?profile.aliases:[],recipe:$('recipe').value,project_id:$('project_id').value,pending_request:$('pending_request').value});
  profile=data.profile;display(data);$('status').textContent=labels.saved;await listing();$('profiles').value=profile.id;
 });};
-$('copy').onclick=()=>run(async()=>{const text=labels.prompt.replace('{channel}',$('channel').value).replace('{series}',$('series').value);await navigator.clipboard.writeText(text);$('status').textContent=labels.saved;});
+$('copy').onclick=()=>run(async()=>{const text=labels.prompt.replace('{channel}',$('channel').value).replace('{series}',$('series').value);await navigator.clipboard.writeText(text);$('status').textContent=labels.copied;});
 run(listing);

@@ -10,9 +10,14 @@ const GROUPS=[
  {key:'media',icon:'▤',items:[['media_images','/#images'],['shell_download','/#tools']]},
  {key:'publish',icon:'↗',items:[['social_title','/#social'],['inbox_title','/social/inbox/page']]},
  {key:'jobs',icon:'◷',href:'/activity'},
- {key:'system',icon:'⚙',items:[['shell_control',HUB+'/'],['nav_connections','/#connections'],['nav_api','/#api'],['docs_help','/help'],['docs_about','/about']]},
+ {key:'system',icon:'⚙',items:[['shell_control',HUB+'/'],['nav_connections','/#connections'],['nav_api','/#api'],['recovery_title','/recovery'],['docs_help','/help'],['docs_about','/about']]},
 ];
-const lang=()=>['he','ru'].includes(document.documentElement.lang)&&!onHub?document.documentElement.lang:document.cookie.includes('ember_language=he')?'he':'ru';
+// Pages without a language of their own start in the saved one, so nothing is drawn in another language first.
+if(!document.documentElement.lang){
+ const wanted=new URLSearchParams(location.search).get('lang'),saved=(document.cookie.match(/(?:^|; )ember_language=(en|ru|he)/)||[])[1]||'en';
+ document.documentElement.lang=['en','ru','he'].includes(wanted)?wanted:saved;document.documentElement.dir=document.documentElement.lang==='he'?'rtl':'ltr';
+}
+const lang=()=>['en','he','ru'].includes(document.documentElement.lang)&&!onHub?document.documentElement.lang:(document.cookie.match(/(?:^|; )ember_language=(en|ru|he)/)||[])[1]||'en';
 let labels={},loaded=false,turn=0;
 const text=k=>labels['ui.local_voice.'+k]||labels['server.video.'+k]||(loaded?k:'');
 const full=href=>href.startsWith('http')?href:onHub?STUDIO+href:href;
@@ -50,7 +55,7 @@ const picker=()=>document.querySelector('#ui-language,#language:not([name]),#loc
 function languages(){
  const box=make('div','shell-languages');box.setAttribute('role','group');box.setAttribute('aria-label',text('ui_language'));
  const now=document.documentElement.lang||lang();
- for(const [code,name] of [['he','עברית'],['ru','Русский']]){
+ for(const [code,name] of [['en','English'],['ru','Русский'],['he','עברית']]){
   const b=make('button','',name);b.type='button';b.lang=code;b.setAttribute('aria-pressed',String(now===code));
   b.onclick=()=>{
    if(now===code)return;document.cookie='ember_language='+code+';path=/;max-age=31536000;SameSite=Strict';
@@ -105,6 +110,10 @@ function tabs(host,name,entries,before){
  const control={bar,show:key=>show(Math.max(0,entries.findIndex(e=>e[0]===key))),label:()=>buttons.forEach(b=>b.textContent=text(b.dataset.tab))};
  all.push(control);return control;
 }
+// A tab strip slides on a phone, so the chosen tab is brought into view.
+function centre(b){const bar=b.parentElement,a=b.getBoundingClientRect(),c=bar.getBoundingClientRect();if(bar.scrollWidth>bar.clientWidth)bar.scrollBy({left:a.left+a.width/2-c.left-c.width/2});}
+new MutationObserver(list=>{for(const {target} of list)if(target.getAttribute('aria-selected')==='true'&&target.closest('.shell-tabs'))requestAnimationFrame(()=>centre(target));}).observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['aria-selected']});
+window.addEventListener('resize',()=>document.querySelectorAll('.shell-tabs [aria-selected=true]').forEach(centre));
 window.emberShell={sync,tabs,files,text,reload:load};
 document.body.classList.add('has-shell');document.body.prepend(toggle,side);
 window.addEventListener('hashchange',sync);

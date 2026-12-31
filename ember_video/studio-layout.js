@@ -22,7 +22,7 @@ function library(){
  packs.classList.add('packs');bar.append(go('packs_title',()=>{packs.open=!packs.open;}),create);heading.append(bar);
  const extra=[...first.querySelectorAll('button')];
  first.append(label('library-language'),label('favorite-only'));
- const more=fold('shell_more_filters',label('library-gender'),label('voice-category-filter'),label('voice-kind-filter'));more.className='more-filters';first.after(more);second.remove();
+ const group=make('div','field-grid');group.append(label('library-gender'),label('voice-category-filter'),label('voice-kind-filter'));const more=fold('shell_more_filters',group);more.className='more-filters';first.after(more);second.remove();
  return extra;
 }
 function clone(extra){
@@ -60,10 +60,10 @@ function processing(){
  const group=(...nodes)=>{const box=make('div','field-grid');box.append(...nodes.filter(Boolean));return box;};
  const more=(key,...nodes)=>{const box=make('details');box.append(words('summary',key),...nodes.filter(Boolean));return box;};
  const scope=make('div','card scope-bar');scope.append(scopeSelect.closest('label'));
- const general=make('details');general.append(words('summary','shell_how_it_works'),...direct(card,'p'));scope.append(general);
+ const general=make('details');general.append(words('summary','shell_how_voice'),...direct(card,'p'));scope.append(general);
  const sound=make('div','card'),pauses=make('div','card'),speech=make('div','card'),save=make('div','card save-bar');
  sound.append(group(field('model'),field('quality'),field('speed'),field('expression'),field('cleanup')),more('advanced',group(field('pitch'),field('gain'),field('echo'),field('seed')),note('take_number_note')),more('shell_engine_notes',note('model_note'),note('cosy_note')));
- pauses.append(group(field('phrasing'),field('sentence_pause'),field('comma_pause'),field('paragraph_pause'),field('question_pause'),field('auto_pause_scale')),more('shell_how_it_works',note('phrasing_note'),note('automatic_delivery_note')));
+ pauses.append(group(field('phrasing'),field('sentence_pause'),field('comma_pause'),field('paragraph_pause'),field('question_pause'),field('auto_pause_scale')),more('shell_how_pauses',note('phrasing_note'),note('automatic_delivery_note')));
  const script=more('voice_script');for(const e of [...form.children])if(e.matches('#script-example,#script-download,#script-preview,#script-preview-output,p[data-t="voice_script_help"]')||e.querySelector('[name=voice_script],#script-upload,#script-test-text'))script.append(e);
  const words1=rules(form.elements.pronunciations),avoid=make('div','link-line'),avoidLink=$('#processing a[href="/word-avoidance"]'),oldAvoid=avoidLink.closest('p');avoidLink.className='button';
  avoid.append(words('p','shell_avoid_note'),avoidLink);oldAvoid.remove();
@@ -113,6 +113,8 @@ function scenes(){
  text.append(field('scene-title'),field('scene-script'),$('#scene-duration').closest('.row'));
  const shown=make('div','scene-shown');shown.append($('#scene-clip-preview'),$('#scene-preview'));
  const choose=make('div');choose.append(field('scene-asset'),field('scene-clip'),fold('shell_clip_settings',...clip,$('#stock-inspect'),review,$('#stock-sheet'),$('#stock-review-state')),stock);picture.className='scene-picture';picture.append(shown,choose);
+ // All subtitle choices of a scene share one grid.
+ const looks=make('div','field-grid'),choices=[...caption.querySelectorAll('label')].filter(e=>!e.parentElement.closest('label'));looks.append(...choices);caption.append(looks);for(const old of direct(caption,'div'))if(old!==looks&&!old.children.length)old.remove();
  sound.append($('#scene-audio-job').closest('.row'),caption);
  field('scene-effect').hidden=true;motion.append(words('h3','mv_effect'),$('#effect-previews'));if(layers){layers.className='';motion.append(fold('anim_title',layers));layers.querySelector('h2')?.remove();}
  ideas.append(field('scene-image'),field('scene-video'));
@@ -131,7 +133,7 @@ function video(){
  // Timing: what is read, an optional check, then the run itself.
  const open=timing.querySelector('[data-go=scenes]'),source=card('shell_timing_source',$('#project-audio-job').closest('.row'),fold('shell_timing_scenes',$('#video-timeline'),open),$('#media-refresh'));
  const check=fold('shell_timing_check',field('review-mode'),timing.querySelector('[data-t=review_help]'),$('#review-open'),$('#review-materials'),$('#review-approve'),$('#review-state'));check.className='card';
- timing.prepend(words('h2','shell_timing_run'));timing.before(source,check);
+ timing.prepend(words('h2','shell_timing_run'));timing.before(source);timing.after(check);
  // Captions: picture and styles on one side, settings on the other.
  const seen=make('div','caption-seen'),set=make('div','caption-set'),grid=make('div','caption-grid'),old=direct(captions,'.row');
  const advanced=fold('advanced',field('media-margin'),field('media-caption-weight'),field('media-caption-stroke'),field('media-caption-stroke-color'));field('media-caption-style').hidden=true;
@@ -139,7 +141,7 @@ function video(){
  old.forEach(e=>e.remove());captions.querySelector('.typography-controls')?.remove();grid.append(seen,set);captions.append(grid);
  const styles=()=>[...$('#caption-previews').children].forEach((b,i)=>b.setAttribute('aria-pressed',String($('#media-caption-style').options[i]?.value===$('#media-caption-style').value)));
  new MutationObserver(styles).observe($('#typography-preview'),{attributes:true,attributeFilter:['src']});new MutationObserver(styles).observe($('#caption-previews'),{childList:true});
- const empty=make('div','card empty-step');empty.append(words('h2','shell_step_produce'),words('p','shell_words_first'),go('shell_next_timing',()=>control.show('shell_step_timing'),'primary'));panel.before(empty);
+ const empty=make('div','card empty-step');empty.append(words('h2','shell_step_produce'),words('p','shell_words_first'),go('shell_back_timing',()=>control.show('shell_step_timing'),'primary'));panel.before(empty);
  const music=[$('#media-music-gain'),$('#media-music-offset')].map(e=>e.closest('.row'));const spot=make('div');music[0].before(spot);spot.replaceWith(fold('shell_mix_levels',...music));
  const control=emberShell.tabs(root,'video',[['shell_step_format',[format]],['shell_step_timing',[source,check,timing]],['shell_step_captions',[captions]],['shell_step_produce',[empty,panel,result]]],format);
  const ready=()=>{empty.hidden=!panel.hidden||!result.hidden;};ready();
@@ -159,7 +161,8 @@ function social(){
  const root=view('social'),connections=$('#social-connections'),form=$('#social-form'),cards=direct(root,'.card').filter(e=>e!==form),published=$('#social-publications').closest('.card'),managed=cards.filter(e=>e!==published);
  const save=form.querySelector('button.primary'),date=field('social-schedule'),mode=$('#social-publish-mode'),extra=mode.closest('.row'),pair=$('#social-platform').closest('.row');
  form.querySelector('h2').remove();save.remove();
- form.append(row(field('social-platform'),field('social-channel')),row(field('social-project'),field('social-video')),field('social-name'),field('social-description'),row(field('social-privacy'),field('social-ai'),field('social-publish-mode'),date),fold('advanced',field('social-tags'),field('social-reply-guidance')),save);save.classList.add('form-save');extra.remove();pair.remove();
+ const publishing=make('div','form-group');publishing.append(words('h3','shell_social_publish'),row(field('social-privacy'),field('social-ai'),field('social-publish-mode'),date));
+ form.append(row(field('social-platform'),field('social-channel')),row(field('social-project'),field('social-video')),field('social-name'),field('social-description'),publishing,fold('advanced',field('social-tags'),field('social-reply-guidance')),save);save.classList.add('form-save');extra.remove();pair.remove();
  const when=()=>{date.hidden=mode.value!=='scheduled';};mode.addEventListener('change',when);new MutationObserver(when).observe($('#social-schedule'),{attributes:true});when();
  head(published,$('#social-refresh'));none($('#social-publications'),'shell_no_posts');
  for(const box of managed){const help=direct(box,'p')[0];if(help?.dataset.t)help.replaceWith(fold('shell_what_editable',words('p',help.dataset.t)));const pick=box.querySelector('label'),load=pick?.nextElementSibling;if(load?.matches('button')){const spot=make('div');pick.before(spot);spot.replaceWith(row(pick,load));}}

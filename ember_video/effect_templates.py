@@ -28,7 +28,7 @@ def catalog():
     from .i18n import CATALOGS
     return [dict(id=i, name=t('template_'+i), description=t('template_'+i+'_help'),
                  category=category(i), category_name=t('template_category_'+category(i)),
-                 search_terms=[CATALOGS[lang]['server.video.template_'+i] for lang in ('he','ru')],
+                 search_terms=[CATALOGS[lang]['server.video.template_'+i] for lang in ('en','he','ru')],
                  requires_image=i in ('subject_reveal', 'smoke_reveal'),
                  requires_text=not i.startswith('sticker_') and category(i)!='transitions',
                  default_duration=.5 if category(i)=='transitions' else 3,

@@ -5,7 +5,7 @@ function animationInput(parent,key,value,choices,change){
  const label=document.createElement('label'),title=document.createElement('span');title.textContent=t('anim_'+key);label.append(title);
  if(typeof value==='boolean'){const input=document.createElement('input');input.type='checkbox';input.checked=value;input.onchange=()=>change(input.checked);label.append(input);parent.append(label);return input;}
  const input=document.createElement(choices?'select':key==='text'?'textarea':'input');
- if(choices)input.append(...choices.map(v=>option(v,t('anim_'+v))));
+ if(choices)input.append(...choices.map(v=>option(v,t(key==='sound_mode'&&v==='none'?'anim_no_sound':'anim_'+v))));
  else if(['color','stroke_color'].includes(key))input.type='color';
  else if(typeof value==='number'){input.type='number';input.step='0.01';}
  input.value=value;input.onchange=()=>change(typeof value==='number'?Number(input.value):input.value);label.append(input);parent.append(label);return input;
@@ -42,9 +42,11 @@ function renderAnimation(){
   }
   if(layer.sound_mode&&layer.sound_mode!=='none')for(const key of ['sound_gain','sound_duration'])animationInput(fields,key,layer[key]??(key==='sound_gain'?.12:.45),null,v=>set(key,v));
   animationInput(fields,'motion',layer.motion,['none','fade','pop','slide_left','slide_up','pulse','shake','typewriter','word_stack'],v=>set('motion',v));
-  for(const key of ['start','end','x','y','width','rotation','opacity','font_size','stroke_width','color','stroke_color'])animationInput(fields,key,layer[key],null,v=>set(key,v));
-  for(const key of ['speed','intensity','end_scale'])animationInput(fields,key,layer[key]??1,null,v=>set(key,v));
-  animationInput(fields,'font',layer.font,['sans','serif','mono','impact'],v=>set('font',v));
+  // Timing, placement and look are separate groups, each with its own heading.
+  const group=name=>{const title=document.createElement('h4'),box=document.createElement('div');title.textContent=t('anim_group_'+name);box.className='row';row.append(title,box);return box;};
+  const inputs=(box,keys)=>{for(const key of keys)animationInput(box,key,layer[key]??1,null,v=>set(key,v));};
+  inputs(group('timing'),['start','end','speed']);inputs(group('place'),['x','y','width','rotation']);
+  const look=group('look');inputs(look,['opacity','font_size','stroke_width','color','stroke_color','intensity','end_scale']);animationInput(look,'font',layer.font,['sans','serif','mono','impact'],v=>set('font',v));
   for(const [key,delta] of [['back',-1],['front',1]]){const b=document.createElement('button');b.type='button';b.textContent=t('anim_'+key);b.disabled=index+delta<0||index+delta>=scene.layers.length;b.onclick=()=>{[scene.layers[index],scene.layers[index+delta]]=[scene.layers[index+delta],scene.layers[index]];dirty();renderAnimation();};row.append(b);}
   const remove=document.createElement('button');remove.type='button';remove.textContent=t('voice_delete');remove.onclick=()=>{scene.layers.splice(index,1);dirty();renderAnimation();};row.append(remove);box.append(row);
  });
@@ -69,4 +71,4 @@ $('#animation-cutout').onclick=async()=>{
 
 animationBox.querySelectorAll('[data-t]').forEach(el=>el.textContent=t(el.dataset.t));
 
-const visualBuilderLink=document.createElement("a");visualBuilderLink.textContent=t("builder_title");visualBuilderLink.href="/scene-builder";visualBuilderLink.onclick=()=>{visualBuilderLink.href="/scene-builder"+(project?.id?"?project="+project.id:"");};animationBox.prepend(visualBuilderLink);
+const visualBuilderLink=document.createElement("a");visualBuilderLink.dataset.t="builder_title";visualBuilderLink.textContent=t("builder_title");visualBuilderLink.href="/scene-builder";visualBuilderLink.onclick=()=>{visualBuilderLink.href="/scene-builder"+(project?.id?"?project="+project.id:"");};animationBox.prepend(visualBuilderLink);

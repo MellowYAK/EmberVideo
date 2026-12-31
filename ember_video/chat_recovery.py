@@ -133,16 +133,20 @@ def context(channel:str=Query('',max_length=120),series:str=Query('',max_length=
 
 
 @router.get('',response_class=HTMLResponse)
-def page(lang:str|None=Query(None,pattern='^(he|ru)$')):
+def page(lang:str|None=Query(None,pattern='^(en|he|ru)$')):
     import html
     from .i18n import CATALOGS,language,selected
     lang=selected(lang or language.get())
     cat=CATALOGS[lang]
     def label(key):return html.escape(cat['ui.local_voice.recovery_'+key])
-    fields=''.join(f'<label>{label(key)}<input id="{key}" maxlength="120"></label>' for key in ('channel','series'))
-    fields+=f'<label>{label("recipe")}<textarea id="recipe" maxlength="12000"></textarea></label><label>{label("project")}<input id="project_id" maxlength="32"></label><label>{label("pending")}<textarea id="pending_request" maxlength="4000"></textarea></label>'
-    labels={k:cat['ui.local_voice.recovery_'+k] for k in ('saved','failed','choose','prompt','new','status','revision','scenes','images','clips','active','remaining','ready','not_ready','stale','unavailable','none')}
-    return f'<!doctype html><html lang="{lang}" dir="{"rtl" if lang=="he" else "ltr"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{label("title")}</title><link rel="stylesheet" href="/help/style.css"><style>form label{{display:block;margin:16px 0}}input,textarea,select{{display:block;width:100%;box-sizing:border-box;padding:10px;font:inherit}}textarea{{min-height:150px}}button{{padding:10px;margin:6px}}#summary{{margin:20px 0;padding:16px;border:1px solid #888;border-radius:12px}}</style></head><body><main><nav><a href="/">{label("home")}</a><a href="/recovery?lang={"ru" if lang=="he" else "he"}">{label("language")}</a></nav><h1>{label("title")}</h1><p>{label("intro")}</p><select id="profiles"><option value="">{label("new")}</option></select><form id="recovery-form">{fields}<button type="button" id="load">{label("load")}</button><button type="submit">{label("save")}</button><button type="button" id="copy">{label("copy")}</button></form><p id="status" role="status"></p><section id="summary" aria-live="polite"></section><details><summary>{label("details")}</summary><pre id="context" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details><script type="application/json" id="labels">{json.dumps(labels,ensure_ascii=False).replace("<","&lt;")}</script><script src="/recovery/app.js"></script></main></body></html>'
+    def text(key,tag='',limit=120):return f'<label>{label(key)}<input id="{tag or key}" maxlength="{limit}"></label>'
+    def area(key,tag,limit):return f'<label>{label(key)}<textarea id="{tag}" maxlength="{limit}"></textarea></label>'
+    labels={k:cat['ui.local_voice.recovery_'+k] for k in ('saved','copied','failed','choose','prompt','new','status','revision','scenes','images','clips','active','remaining','ready','not_ready','stale','unavailable','none')}
+    data=json.dumps(labels,ensure_ascii=False).replace('<','\\u003c')
+    return f'''<!doctype html><html lang="{lang}" dir="{'rtl' if lang=='he' else 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{label('title')}</title><link rel="stylesheet" href="/help/style.css"><link rel="stylesheet" href="/shell.css"></head><body class="recovery-page"><script src="/shell.js"></script><main><header><h1>{label('title')}</h1><p class="lead">{label('intro')}</p></header>
+<div class="recovery-grid"><form id="recovery-form" class="card"><h2>{label('step_save')}</h2><label>{label('profiles')}<select id="profiles"><option value="">{label('new')}</option></select></label><div class="pair">{text('channel')}{text('series')}</div>{area('pending','pending_request',4000)}<details><summary>{label('more')}</summary>{area('recipe','recipe',12000)}{text('project','project_id',32)}</details><div class="actions"><button type="submit" class="primary">{label('save')}</button><button type="button" id="load">{label('load')}</button></div></form>
+<section class="card"><h2>{label('step_copy')}</h2><p>{label('copy_help')}</p><button type="button" id="copy" class="primary">{label('copy')}</button><p id="status" role="status"></p><section id="summary" aria-live="polite"></section><details><summary>{label('details')}</summary><pre id="context"></pre></details></section></div>
+<script type="application/json" id="labels">{data}</script><script src="/recovery/app.js"></script></main></body></html>'''
 
 
 @router.get('/app.js')

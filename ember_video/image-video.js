@@ -1,5 +1,5 @@
 (()=>{
-const $=s=>document.querySelector(s),lang=document.cookie.split('; ').find(x=>x.startsWith('ember_language='))?.split('=')[1]==='he'?'he':'ru';let cat={};
+const $=s=>document.querySelector(s),lang=(document.cookie.match(/(?:^|; )ember_language=(en|ru|he)/)||[])[1]||'en';let cat={};
 const t=k=>cat['ui.local_voice.'+k]||cat['server.video.'+k]||k;
 async function api(path,data){const opts={headers:{'x-ember-language':lang}};if(data){opts.method='POST';opts.headers['x-ember-request']='1';opts.body=data instanceof FormData?data:JSON.stringify(data);if(!(data instanceof FormData))opts.headers['content-type']='application/json';}const r=await fetch(path,opts);if(!r.ok){const e=await r.json();throw Error(typeof e.detail==='string'?e.detail:t('error'));}return r.json();}
 const node=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};

@@ -1,5 +1,5 @@
 (()=>{
-const $=s=>document.querySelector(s),lang=document.cookie.split('; ').find(x=>x.startsWith('ember_language='))?.split('=')[1]==='he'?'he':'ru';let cat={},caps={};
+const $=s=>document.querySelector(s),lang=(document.cookie.match(/(?:^|; )ember_language=(en|ru|he)/)||[])[1]||'en';let cat={},caps={};
 const t=k=>cat['ui.local_voice.'+k]||cat['server.video.'+k]||k;
 async function api(path,data){const o={headers:{'x-ember-language':lang}};if(data!==undefined){o.method='POST';o.headers['x-ember-request']='1';o.headers['content-type']='application/json';o.body=JSON.stringify(data);}const r=await fetch(path,o),v=await r.json();if(!r.ok)throw Error(typeof v.detail==='string'?v.detail:t('invalid'));return v;}
 const node=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};

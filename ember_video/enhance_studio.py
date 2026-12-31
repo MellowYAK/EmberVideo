@@ -28,7 +28,7 @@ async def reprocess(body:Retry):
         return await server.submit(json.dumps(spec),UploadFile(file=stream,filename='source.wav'))
 
 @router.get('',response_class=HTMLResponse)
-def page(lang:str|None=Query(None,pattern='^(he|ru)$')):
+def page(lang:str|None=Query(None,pattern='^(en|he|ru)$')):
     from .i18n import CATALOGS,language,selected
     lang=selected(lang or language.get())
     labels={k.split('enhance_studio_',1)[1]:v for k,v in CATALOGS[lang].items() if k.startswith('ui.local_voice.enhance_studio_')}

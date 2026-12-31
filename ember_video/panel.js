@@ -1,4 +1,4 @@
-let uiLanguage=document.cookie.split('; ').find(x=>x.startsWith('ember_language='))?.split('=')[1]==='he'?'he':'ru';
+let uiLanguage=(document.cookie.match(/(?:^|; )ember_language=(en|ru|he)/)||[])[1]||'en';
 let labels={},busy=false;const el=id=>document.getElementById(id),selection=new Set(['voice_service','video_gateway']);
 const node=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e;};
 async function api(path,body){const r=await fetch(path,body===undefined?{headers:{'X-Ember-Language':uiLanguage}}:{method:'POST',headers:{'Content-Type':'application/json','X-Ember-Request':'1','X-Ember-Language':uiLanguage},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:labels.invalid);return d;}
@@ -13,16 +13,16 @@ function serviceRow(name,state){
  const [caption,pill,button]=row.children;caption.textContent=labels[name];
  pill.textContent=labels[!state.installed?'hub_not_installed':state.running?'running':'stopped'];pill.className='state '+(!state.installed?'off':state.running?'on':'stopped');
  button.hidden=!state.installed;button.disabled=busy;button.textContent=labels[state.running?'stop':'start'];button.onclick=()=>act('/service/'+name+'/'+(state.running?'stop':'start'),{});
- let help=row.querySelector('p');if(!state.installed){if(!help){help=node('p');row.append(help);}help.textContent=labels.shell_install_note;}else help?.remove();
- pick.hidden=!state.installed;pick.lastChild.textContent=labels[name];
+  pick.hidden=!state.installed;pick.lastChild.textContent=labels[name];if(!state.installed)el('install-help').hidden=false;
 }
 // The first screen answers three questions: is it on, is ChatGPT connected, is it up to date.
 function dashboard(s){
  const core=['voice_service','video_gateway'],up=core.filter(k=>s.services[k]?.running),state=up.length===core.length?'on':up.length?'part':'off';
  el('power').dataset.state=state;el('power-title').textContent=labels['shell_power_'+state];el('power-note').textContent=state==='part'?labels.shell_power_missing+' '+core.filter(k=>!s.services[k]?.running).map(k=>labels[k]).join(', '):labels['shell_power_'+state+'_note'];
- el('start-all').hidden=state==='on';el('start-all').disabled=busy;el('open-studio').hidden=!s.services.voice_service?.running;el('open-studio').className='button'+(state==='on'?' primary':'');
+ const ready=core.filter(k=>s.services[k]?.installed!==false&&s.services[k]);if(state==='off'&&ready.length<core.length)el('power-note').textContent=ready.length?labels.shell_power_some.replace('{names}',ready.map(k=>labels[k]).join(', ')):labels.shell_power_none;
+ el('start-all').hidden=state==='on';el('start-all').disabled=busy||!ready.length;el('open-studio').hidden=!s.services.voice_service?.running;el('open-studio').className='button'+(state==='on'?' primary':'');
  const chat=s.services.video_gateway||{};el('tile-chat').className='state '+(!chat.installed?'off':chat.running?'on':'stopped');el('tile-chat').textContent=labels[!chat.installed?'hub_not_installed':chat.running?'running':'stopped'];
- chatRunning=chat.running;chatNote();
+ chatRunning=chat.running;chatInstalled=chat.installed!==false;chatNote();
  el('tile-tools').replaceChildren(...['voice_service','text_image_service','image_video_service'].filter(k=>s.services[k]).map(k=>{const v=s.services[k],li=node('li'),pill=node('em',labels[!v.installed?'hub_not_installed':v.running?'running':'stopped']);pill.className='state '+(!v.installed?'off':v.running?'on':'stopped');li.append(node('span',labels['shell_tool_'+k]),pill);return li;}));
  el('tile-version').textContent=s.version;const u=s.update||{};el('tile-update').textContent=labels['hub_update_state_'+u.status]||'';el('tile-update').className=u.available?'bad':'';
 }
@@ -35,8 +35,8 @@ el('start-selected').onclick=()=>{if(!selection.size){el('message').textContent=
 let lastDiagnostics=null,updateBusy=false;
 function l(key){return labels['hub_'+key]||key;}
 function renderUpdates(u){if(!u)return;const summary=el('update-summary');summary.replaceChildren();summary.append(node('p',l('update_installed')+': '+(u.installed||'')));summary.append(node('p',l('update_available')+': '+(u.version||l('update_unknown'))));summary.append(node('p',l('update_state_'+u.status)+(u.error?' '+l('update_error_'+u.error):'')));const releaseNotes=typeof u.notes==='object'&&u.notes!==null?(u.notes[uiLanguage]||u.notes.en||''):u.notes;
-if(releaseNotes){const details=node('details'),title=node('summary',l('update_changes'));const notes=node('pre',releaseNotes);notes.style.whiteSpace='pre-wrap';details.append(title,notes);details.open=!!el('update-notes').querySelector('details')?.open;el('update-notes').replaceChildren(details);}
-if(u.retry_at)summary.append(node('p',l('update_retry_at')+': '+new Date(u.retry_at*1000).toLocaleString()));
+if(releaseNotes){const details=node('details'),title=node('summary',l('update_changes'));const notes=node('p',releaseNotes);notes.className='release-text';details.append(title,notes);details.open=!!el('update-notes').querySelector('details')?.open;el('update-notes').replaceChildren(details);}
+if(u.retry_at)summary.append(node('p',l('update_retry_at')+': '+new Date(u.retry_at*1000).toLocaleString(({en:'en-GB',ru:'ru-RU',he:'he-IL'})[uiLanguage])));
 
 if(u.status==='downloading'){
  const bar=node('progress');
@@ -70,7 +70,8 @@ el('stage-update').onclick=()=>updateAction('stage');
 el('install-update').onclick=()=>{if(!window.confirm(l('update_confirm')))return;updateAction('install');};
 el('ui-language').onchange=async e=>{uiLanguage=e.target.value;document.cookie='ember_language='+uiLanguage+';path=/;max-age=31536000;SameSite=Strict';await refresh();await renderMcp();await loadFolders();await renderInventory();};
 let chatRunning=false,chatPublic=false;
-function chatNote(){el('tile-chat-note').textContent=labels[!chatRunning?'shell_tile_chat_off':chatPublic?'shell_tile_chat_on':'shell_tile_chat_local'];}
+let chatInstalled=true;
+function chatNote(){el('https-note').hidden=chatPublic;el('url-line').hidden=!chatPublic;el('tile-chat-note').textContent=labels[!chatInstalled?'shell_install_note':!chatRunning?'shell_tile_chat_off':chatPublic?'shell_tile_chat_on':'shell_tile_chat_local'];}
 async function renderMcp(){
  try{
   const data=await api('/mcp-configuration');
@@ -80,7 +81,7 @@ async function renderMcp(){
   if(document.activeElement!==el('mcp-origin'))el('mcp-origin').value=data.public_origin||'';
  }catch(error){el('mcp-config-state').textContent=error.message;}
 }
-el('copy-url').onclick=async()=>{try{await navigator.clipboard.writeText(el('url').textContent);el('copy-url').textContent=labels.shell_copied;}catch(error){el('mcp-config-state').textContent=error.message;}};
+for(const [button,source] of [['copy-url','url'],['copy-local','local-url']])el(button).onclick=async()=>{try{await navigator.clipboard.writeText(el(source).textContent);el(button).textContent=labels.shell_copied;}catch(error){el('mcp-config-state').textContent=error.message;}};
 el('save-mcp-origin').onclick=async()=>{
  try{await api('/mcp-origin',{origin:el('mcp-origin').value});await renderMcp();}
  catch(error){el('mcp-config-state').textContent=error.message;}

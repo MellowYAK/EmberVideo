@@ -5,11 +5,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PREFIXES = ('ui.local_voice.', 'ui.voice.', 'server.video.')
-CATALOGS = {lang: json.loads((ROOT / 'app/locales' / (lang + '.json')).read_text(encoding='utf-8')) for lang in ('ru', 'he')}
+CATALOGS = {lang: json.loads((ROOT / 'app/locales' / (lang + '.json')).read_text(encoding='utf-8')) for lang in ('ru', 'he', 'en')}
+# English is the main interface language. A text without an English version (tool guides for the chat,
+# old release notes) falls back to Russian, the most complete catalog.
+ENGLISH = CATALOGS['en']
+CATALOGS['en'] = {**{k: v for k, v in CATALOGS['ru'].items() if k.startswith(PREFIXES)}, **ENGLISH}
 language = ContextVar('media_language', default='ru')
 
 def selected(value):
-    return value if value in CATALOGS else 'ru'
+    return value if value in CATALOGS else 'en'
 
 def catalog(lang=None):
     return {k:v for k,v in CATALOGS[selected(lang or language.get())].items() if k.startswith(PREFIXES)}

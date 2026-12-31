@@ -125,14 +125,14 @@ def preview(body: Preview):
 
 
 @router.get('', response_class=HTMLResponse)
-def page(lang: str | None = Query(None, pattern='^(he|ru)$')):
+def page(lang: str | None = Query(None, pattern='^(en|he|ru)$')):
     import html
     from .i18n import CATALOGS, language, selected
     lang = selected(lang or language.get())
     labels = {k: v for k,v in CATALOGS[lang].items() if k.startswith('ui.local_voice.avoid_')}
     def label(key): return html.escape(labels['ui.local_voice.avoid_'+key])
     payload = json.dumps({k.split('avoid_',1)[1]:v for k,v in labels.items()}, ensure_ascii=False).replace('<', '\\u003c')
-    return f'''<!doctype html><html lang="{lang}" dir="{'rtl' if lang=='he' else 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{label('title')}</title><link rel="stylesheet" href="/help/style.css"><link rel="stylesheet" href="/shell.css"></head><body class="plain-page"><script src="/shell.js"></script><main class="card"><h1>{label('title')}</h1><p>{label('intro')}</p><label><input id="enabled" type="checkbox">{label('enabled')}</label><div id="rules"></div><button id="add">{label('add')}</button><button id="save" class="primary">{label('save')}</button><p id="status" role="status"></p><details><summary>{label('preview')}</summary><label>{label('language')}<select id="language"><option value="ru">ru</option><option value="he">he</option><option value="en">en</option><option value="ar">ar</option></select></label><label>{label('input')}<textarea id="input"></textarea></label><button id="preview">{label('preview')}</button><label>{label('output')}<textarea id="output" readonly></textarea></label></details><script id="labels" type="application/json">{payload}</script><script src="/word-avoidance/app.js"></script></main></body></html>'''
+    return f'''<!doctype html><html lang="{lang}" dir="{'rtl' if lang=='he' else 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{label('title')}</title><link rel="stylesheet" href="/help/style.css"><link rel="stylesheet" href="/shell.css"></head><body class="plain-page recovery-page"><script src="/shell.js"></script><main><header><h1>{label('title')}</h1><p class="lead">{label('intro')}</p></header><section class="card"><label><input id="enabled" type="checkbox">{label('enabled')}</label><div id="rules"></div><button id="add">{label('add')}</button><button id="save" class="primary">{label('save')}</button><p id="status" role="status"></p><details><summary>{label('preview')}</summary><label>{label('language')}<select id="language"><option value="ru"{" selected" if lang=="ru" else ""}>ru</option><option value="he"{" selected" if lang=="he" else ""}>he</option><option value="en"{" selected" if lang=="en" else ""}>en</option><option value="ar">ar</option></select></label><label>{label('input')}<textarea id="input"></textarea></label><p>{label('preview_saved')}</p><button id="preview">{label('preview')}</button><label>{label('output')}<textarea id="output" readonly></textarea></label></details></section><script id="labels" type="application/json">{payload}</script><script src="/word-avoidance/app.js"></script></main></body></html>'''
 
 
 @router.get('/app.js')
