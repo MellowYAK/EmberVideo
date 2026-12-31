@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc38",
+  "version": "0.3.440-rc39",
   "channel": "rc",
   "ready": true,
-  "notes": "Smaller Chatterbox download: only the files Ember uses, about 9.6 GB less. Voice conversion loads its model offline."
+  "notes": "Voice profiles, voice repository, uninstall choices and faster setup."
 }

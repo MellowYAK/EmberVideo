@@ -2,7 +2,8 @@
 from pathlib import Path
 from contextlib import contextmanager
 from tempfile import NamedTemporaryFile
-import csv, hashlib, json, os, shutil, time
+import csv, hashlib, json, os, shutil, stat as modes, threading, time
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT=Path(os.environ['EMBER_TARGET']) if '--focused' in __import__('sys').argv else Path(__file__).absolute().parents[1]
 TOOLS=ROOT/'.tools'
@@ -375,8 +376,12 @@ class Inventory:
         self.initial_stats={}
         self.phase='preflight'
         self.last_progress=0
+        self.gate=threading.RLock()
+        self.measured=0
     def progress(self,path,amount=0,done=False,force=False):
         self.cancel()
+        with self.gate:self.report(path,amount,done,force)
+    def report(self,path,amount,done,force):
         self.checked_bytes+=amount
         self.checked_files+=int(done)
         now=time.monotonic()
@@ -390,11 +395,15 @@ class Inventory:
             self.last_progress=now
     @contextmanager
     def measuring(self):
-        started = time.monotonic()
+        with self.gate:
+            if not self.measured:self.measure_started=time.monotonic()
+            self.measured+=1
         try:
             yield
         finally:
-            self.scan_seconds += time.monotonic() - started
+            with self.gate:
+                self.measured-=1
+                if not self.measured:self.scan_seconds+=time.monotonic()-self.measure_started
 
     @staticmethod
     def identity(stat):
@@ -431,7 +440,9 @@ class Inventory:
 
     def verify(self, path, expected, *, category, source, manifest, revision=None,
                source_path=None, git_blob=False, expected_size=None):
-        stat = path.stat() if path.is_file() else None
+        try:stat=path.stat()
+        except OSError:stat=None
+        if stat and not modes.S_ISREG(stat.st_mode):stat=None
         self.initial_stats.setdefault(path, self.identity(stat) if stat else None)
         actual = self.hash(path, git_blob) if stat else None
         if actual == expected and (expected_size is None or stat.st_size == expected_size):
@@ -466,6 +477,14 @@ class Inventory:
                 self.progress(path,len(block))
         self.progress(path,done=True)
         return h.hexdigest()
+    def hash_all(self,paths):
+        """Hash several files at once. Opening many small files costs more than reading them."""
+        paths=list(paths)
+        with ThreadPoolExecutor(1 if os.environ.get('EMBER_SETUP_LOW_RESOURCE') else 4) as pool:
+            try:return list(zip(paths,pool.map(self.hash,paths)))
+            except BaseException:
+                pool.shutdown(wait=True,cancel_futures=True)
+                raise
     def scan(self,name):
         spec=snapshot_spec(name)
         if spec:
@@ -487,9 +506,7 @@ class Inventory:
                         or info.get('include-system-site-packages','false').strip().lower()!='false'):
                     raise ValueError('Incompatible Python '+str(root))
             before=len(result)
-            for p in files(root):
-                self.cancel()
-                result[p.relative_to(ROOT).as_posix()]=self.hash(p)
+            for p,value in self.hash_all(files(root)):result[p.relative_to(ROOT).as_posix()]=value
             if before==len(result):raise ValueError('Missing component files: '+str(root))
         return result
     def ready(self,name,prior):
@@ -756,20 +773,37 @@ def broken_packages(folder,cancel,inventory=None):
     site=folder/'Lib/site-packages'
     if not site.is_dir():return []
     damage=[]
+    base=os.path.realpath(folder)
+    parents={}
+    def listing(path):
+        # Resolve and list each directory once instead of querying every file several times.
+        parent=os.path.dirname(path)
+        if parent not in parents:
+            try:
+                with os.scandir(parent) as entries:links={os.path.normcase(e.name):e.is_symlink() for e in entries}
+            except OSError:links={}
+            parents[parent]=within(parent,base),links
+        return parents[parent]
+    def inside(path):
+        path=os.path.normpath(path);valid,links=listing(path)
+        return valid and (not links.get(os.path.normcase(os.path.basename(path))) or within(path,base))
     for package in importlib.metadata.distributions(path=[str(site)]):
         metadata=Path(package._path)
         record=metadata/'RECORD'
+        entries=[]
+        cancel()
         try:
             if metadata.name.endswith('.dist-info'):
                 with record.open(encoding='utf-8',newline='') as source:
                     for row in csv.reader(source,strict=True):
-                        cancel()
                         if len(row)!=3 or not row[0] or any(ord(ch)<32 for ch in row[0]):
                             raise csv.Error('Invalid wheel RECORD row')
                         candidate=Path(row[0])
-                        if candidate.is_absolute() or candidate.drive or not (site/candidate).resolve().is_relative_to(folder.resolve()):
+                        if candidate.is_absolute() or candidate.drive or not inside(site/candidate):
                             raise csv.Error('Wheel RECORD path escapes the environment')
-            entries=package.files or ()
+                        entries.append((site/candidate,row[1],row[2]))
+            else:entries=[(Path(package.locate_file(f)),'%s=%s'%(f.hash.mode,f.hash.value) if f.hash else '',f.size or '') for f in package.files or ()]
+            source_name,source_version=package.metadata.get('Name'),package.version  # parsed on every access
             if metadata.name.endswith('.dist-info') and not entries:
                 raise csv.Error('Empty wheel RECORD')
         except InterruptedError:
@@ -778,14 +812,16 @@ def broken_packages(folder,cancel,inventory=None):
             if inventory:inventory.event('wheel_record_invalid',component=inventory.component,path=str(record),error_type=type(exc).__name__,error=str(exc))
             damage.append(record.relative_to(ROOT).as_posix())
             continue
-        for f in entries:
-            if not f.hash or f.hash.mode!='sha256' or str(f).endswith('.pyc'):continue
+        for path,value,size in entries:
+            if not value.startswith('sha256=') or path.name.endswith('.pyc') or not inside(path):continue
+            # An absent file is not listed, as in importlib.metadata.
+            normal=os.path.normpath(path)
+            if os.path.normcase(os.path.basename(normal)) not in listing(normal)[1]:continue
             cancel()
-            path=Path(package.locate_file(f))
-            if not path.resolve().is_relative_to(folder.resolve()):continue
-            expected=base64.urlsafe_b64decode(f.hash.value+'='*(-len(f.hash.value)%4)).hex()
-            valid=(inventory.verify(path, expected, category='python_package', source=package.metadata.get('Name'),
-                                    revision=package.version, manifest=str(record), expected_size=f.size)
+            value=value[7:]
+            expected=base64.urlsafe_b64decode(value+'='*(-len(value)%4)).hex()
+            valid=(inventory.verify(path, expected, category='python_package', source=source_name,
+                                    revision=source_version, manifest=str(record), expected_size=int(size) if size else None)
                    if inventory else path.is_file() and digest(path)==expected)
             if not valid:
                 damage.append(path.relative_to(ROOT).as_posix())

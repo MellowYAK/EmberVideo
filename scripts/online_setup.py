@@ -17,6 +17,7 @@ MODEL_OPTIONS=('chatterbox','espeech','qwen','cosyvoice','enhance','he-pronuncia
 PACK_OPTIONS=('music','sounds','voices-en','voices-he','voices-ru')
 STATE=TOOLS/'setup'
 import component_state as cs
+import package_reuse
 CURRENT_STAGE='initializing'
 CANCEL=STATE/'cancel.request'
 RUN_DIR=STATE
@@ -72,7 +73,13 @@ def packages():
     try:_packages()
     except Exception as exc:print('Package inventory warning: '+str(exc),flush=True)
 
+cancel_checked=0.0
 def check_cancel():
+    # Called for every file and block; one query of the disk in 0.2 seconds is enough.
+    global cancel_checked
+    now=time.monotonic()
+    if now-cancel_checked<0.2:return
+    cancel_checked=now
     if CANCEL.exists():raise InterruptedError('Installation stop requested by user')
 def require_space(path,minimum=512*1024**2):
     import shutil
@@ -260,9 +267,33 @@ def missing_pins(py,lines):
             event('dependency_reconcile',requirement=line,found_version=actual.get(re.sub(r'[-_.]+','-',m[1]).lower()) if m else None,decision='install_or_update',reason='version_missing_or_incompatible' if m else 'unparsed_requirement')
     return missing
 
+def reuse_packages(py,lines):
+    """Copy exact, verified packages already on this computer. pip installs whatever remains."""
+    present=installed_pins(py);wanted={}
+    for line in lines:
+        m=re.fullmatch(r'([A-Za-z0-9_.-]+)(?:\[[^]]+\])?==([^\s;]+)',line.strip())
+        if m and package_reuse.key(m[1]) not in present:wanted[package_reuse.key(m[1])]=m[2]
+    if not wanted:return []
+    own=[ROOT/'.venv',*sorted(VOICE.glob('*venv')),TOOLS/'i2v/venv']
+    started=time.monotonic()
+    done=package_reuse.reuse(py.parent.parent,wanted,own,ROOT,workers=1 if LOW_RESOURCE else 4,
+                             cancel=check_cancel,event=event,space=lambda size:require_space(ROOT,size+2*1024**3))
+    event('packages_reused',count=len(done),requested=len(wanted),seconds=round(time.monotonic()-started,1))
+    # pip compiles what it installs and creates launchers, so do the same for copied packages.
+    if done:run(py,Path(package_reuse.__file__),'1' if LOW_RESOURCE else '4',py.parent.parent/'Lib/site-packages',','.join(done))
+    return done
+
+def pip_cache():
+    """The user's own pip cache survives reinstallation. Keep a cache that this installation already has."""
+    local=TOOLS/'cache/pip';shared=os.environ.get('LOCALAPPDATA')
+    if local.exists() or not shared:return local
+    try:return Path(shared)/'pip/Cache' if shutil.disk_usage(shared).free>=20*1024**3 else local
+    except OSError:return local
+
 def locks(py,name,skip=()):
     excluded=set(skip)|{'pip','pytest','pytest-asyncio','torch','torchaudio','torchvision'}
     lines=[s for s in (LOCKS/(name+'.txt')).read_text(encoding='utf-8-sig').splitlines() if s.strip() and not s.lstrip().startswith('#') and s.split('==')[0].lower().replace('_','-') not in excluded]
+    reuse_packages(py,lines)
     lines=missing_pins(py,lines)
     # docopt is a tiny legacy source-only distribution. Avoid its extra isolated
     # build environment by installing known build tools into the Ember venv first.
@@ -417,8 +448,11 @@ def provision_pinned_snapshot(py,name,inventory):
 
 def core():
     py=env(ROOT/'.venv')
-    missing=missing_pins(py,[x for x in (ROOT/'requirements.txt').read_text(encoding='utf-8-sig').splitlines() if x.strip() and not x.startswith('#')])
-    if missing:
+    pins=[x for x in (ROOT/'requirements.txt').read_text(encoding='utf-8-sig').splitlines() if x.strip() and not x.startswith('#')]
+    copied=reuse_packages(py,pins)
+    missing=missing_pins(py,pins)
+    # Dependencies are not pinned here, so pip must complete them even if every pin was copied.
+    if missing or copied:
         pip(py,'-r',ROOT/'requirements.txt')
     else:print('Reusing core packages',flush=True)
     for name in ('voice','ember-video','services','setup'):(TOOLS/name).mkdir(parents=True,exist_ok=True)
@@ -427,6 +461,7 @@ def core():
 def base_audio(cuda,models):
     py=env(VOICE/'venv')
     suffix='+cu124' if cuda else '+cpu'
+    reuse_packages(py,['torch==2.6.0'+suffix,'torchaudio==2.6.0'+suffix])
     if missing_pins(py,['torch==2.6.0'+suffix,'torchaudio==2.6.0'+suffix]):
         require_space(ROOT,(12 if cuda else 3)*1024**3)
         pip(py,'torch==2.6.0'+suffix,'torchaudio==2.6.0'+suffix,'--index-url','https://download.pytorch.org/whl/'+('cu124' if cuda else 'cpu'))
@@ -628,7 +663,7 @@ def main():
     threads='1' if LOW_RESOURCE else '2'
     os.environ.pop('PYTHONPATH',None)
     os.environ.pop('PYTHONHOME',None)
-    os.environ.update(PIP_CACHE_DIR=str(TOOLS/'cache/pip'),PYTHONUTF8='1',PYTHONNOUSERSITE='1',
+    os.environ.update(PIP_CACHE_DIR=str(pip_cache()),PYTHONUTF8='1',PYTHONNOUSERSITE='1',
                       MAX_JOBS=threads,CMAKE_BUILD_PARALLEL_LEVEL=threads,OMP_NUM_THREADS=threads,MKL_NUM_THREADS=threads)
     suffix='+cu124' if a.compute=='cuda' else '+cpu'
     metadata=RUN_DIR if FOCUSED else STATE

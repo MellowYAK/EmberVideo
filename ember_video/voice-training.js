@@ -18,6 +18,8 @@ dialog.innerHTML=`<div class="row"><h2 data-t="training_title"></h2><button id="
 document.body.append(dialog);
 const open=document.createElement('button');open.dataset.t='training_title';open.type='button';toolChooser.querySelector('.row').append(open);
 const libraryOpen=open.cloneNode(true);$('.voice-filters').append(libraryOpen);
+// The page may already be translated when this script arrives.
+if(catalog&&Object.keys(catalog).length)applyLanguage();
 let current=null,clips=[],page=0,timer=null,busy=false;
 const path=s=>'/voice-training/sessions/'+current.id+(s?'/'+s:'');
 async function task(fn){if(busy)return;busy=true;try{await fn();}catch(e){notice(e.message);}finally{busy=false;}}

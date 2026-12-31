@@ -3504,7 +3504,7 @@
   "ui.local_voice.profile_name": "שם הפרופיל",
   "ui.local_voice.profile_note": "הערה (רשות)",
   "ui.local_voice.profile_save": "שמור פרופיל",
-  "ui.local_voice.profile_choose_voice": "בחר קול ברשימה שלמטה כדי לראות ולשמור פרופילים.",
+  "ui.local_voice.profile_choose_voice": "בחר קול ברשימה כדי לראות ולשמור פרופילים.",
   "ui.local_voice.profile_none": "עוד אין פרופילים לקול הזה.",
   "ui.local_voice.profile_active": "פעיל עכשיו",
   "ui.local_voice.profile_shared": "עולה יחד עם הקול",
