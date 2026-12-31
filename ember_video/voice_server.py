@@ -26,6 +26,8 @@ from ember_video.help_pages import router as help_router
 app.include_router(help_router)
 from ember_video.voice_packs import router as voice_packs_router
 app.include_router(voice_packs_router)
+from ember_video.voice_settings_profiles import router as voice_profiles_router
+app.include_router(voice_profiles_router)
 from ember_video.enhance_studio import router as enhance_router
 app.include_router(enhance_router)
 from ember_video.dubbing import router as dubbing_router,recover as recover_dubbing

@@ -145,3 +145,38 @@ $('#voice-preview-generate').onclick=async()=>{
 const plainLoadVoices=loadVoices;
 loadVoices=async function(){await plainLoadVoices();loadVoiceDetails().catch(()=>{});};
 if(voices.length)loadVoiceDetails().catch(()=>{});
+// Saved setups of the voice chosen in the settings list.
+function profileVoice(){const id=$('#processing-scope').value;return id&&id!=='global'?voices.find(v=>v.id===id):null;}
+async function loadProfiles(){
+ const v=profileVoice(),list=$('#profile-list');list.replaceChildren();
+ $('#profiles-voice').textContent=v?voiceLabel(v):t('profile_choose_voice');
+ $('#profile-save').disabled=!v;$('#voice-file-save').disabled=!v||!v.id.startsWith('voice_');if(!v)return;
+ const data=await api('/voice-profiles?voice_id='+encodeURIComponent(v.id));if(profileVoice()?.id!==v.id)return;
+ if(!data.profiles.length){const none=document.createElement('p');none.textContent=t('profile_none');list.append(none);}
+ for(const p of data.profiles){
+  const card=document.createElement('article'),title=document.createElement('h3'),note=document.createElement('p'),facts=document.createElement('p'),row=document.createElement('div');
+  title.textContent=p.name+(p.active?' \u00b7 '+t('profile_active'):'');note.textContent=p.note||'';row.className='row';
+  facts.textContent=[engineName(p.settings.model),t('settings_summary').replace('{quality}',t({quality:'quality_mode',fast:'fast',super_fast:'super_fast',ultra_fast:'ultra_fast'}[p.settings.quality])).replace('{speed}',p.settings.speed).replace('{echo}',p.settings.echo||0),t(p.shared?'profile_shared':'profile_private')].join(' \u00b7 ');
+  const act=(key,body,after)=>{const b=document.createElement('button');b.type='button';b.textContent=t(key);b.onclick=async()=>{
+   if(body.action==='delete'&&!confirm(t('profile_delete_confirm').replace('{name}',p.name)))return;
+   try{const r=await api('/voice-profiles/'+p.id,body);await after?.(r);await loadProfiles();}catch(e){notice(e.message);}};row.append(b);return b;};
+  act('profile_apply',{action:'apply'},async r=>{await loadProcessing();$('#profiles-state').textContent=t(r.files_match?'profile_applied':'profile_files_changed');}).disabled=p.active;
+  act(p.shared?'profile_keep_private':'profile_share',{action:p.shared?'keep_private':'share'});act('profile_delete',{action:'delete'});
+  card.append(title,facts,note,row);list.append(card);
+ }
+}
+$('#profile-save').onclick=async()=>{
+ const v=profileVoice(),name=$('#profile-name').value.trim();if(!v)return;if(!name){$('#profile-name').focus();return;}
+ // Saves what is on the form now and makes it active, so the profile is what the person hears.
+ try{const settings=processingValues();processingData=await api('/processing',{scope:v.id,settings});await api('/voice-profiles',{voice_id:v.id,name,note:$('#profile-note').value,settings});
+  $('#profile-name').value='';$('#profile-note').value='';$('#profiles-state').textContent=t('saved');await loadProfiles();}catch(e){notice(e.message);}
+};
+$('#voice-file-save').onclick=()=>{const v=profileVoice();if(v)location.href='/voice-packs/file/'+v.id;};
+$('#voice-file-open').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;const data=new FormData();data.append('file',file,file.name);
+ try{const made=await api('/voice-packs/file',data);await loadVoices();$('#processing-scope').value=made.id;showProcessing();$('#profiles-state').textContent=t('voice_file_ready')+' '+made.name;await loadProfiles();}
+ catch(error){notice(error.message);}finally{e.target.value='';}
+};
+$('#processing-scope').addEventListener('change',()=>loadProfiles().catch(e=>notice(e.message)));
+const plainLoadProcessing=loadProcessing;
+loadProcessing=async function(){await plainLoadProcessing();await loadProfiles().catch(()=>{});};

@@ -65,6 +65,17 @@ def list_voices(language:Literal['all','he','ru','en']='all',gender:Literal['all
     counts={k:sum(row['kind']==k for row in rows) for k in ('fine_tuned','sample','engine')}
     return {**catalog,'counts':counts,'voices':rows}
 
+@mcp.tool(description=t('voice_profiles_tool'),annotations=ToolAnnotations(readOnlyHint=False,destructiveHint=True,openWorldHint=False))
+def manage_voice_profiles(action:Literal['list','save','apply','rename','share','keep_private','delete']='list',voice_id:str='',profile_id:str='',name:str='',note:str='',settings:dict|None=None)->dict:
+    import re
+    if action in ('list','save') and voice_id and voice_id not in {v['id'] for v in audio_client.request('/voices')}:raise ValueError(t('missing'))
+    if action=='list':
+        data=audio_client.request('/voice-profiles')
+        return dict(profiles=[p for p in data['profiles'] if not voice_id or p['voice_id']==voice_id])
+    if action=='save':return audio_client.request('/voice-profiles',dict(voice_id=voice_id,name=name,note=note,settings=settings))
+    if not re.fullmatch(r'profile_[a-f0-9]{16}',profile_id):raise ValueError(t('invalid'))
+    return audio_client.request('/voice-profiles/'+profile_id,dict(action=action,name=name))
+
 @mcp.tool(description=t('voice_repository_tool'),annotations=READ)
 def find_downloadable_voices(query:str='',language:Literal['all','he','ru','en']='all',gender:Literal['all','male','female','unknown']='all',kind:Literal['all','fine_tuned','sample']='all',model:Literal['chatterbox','qwen3_1_7b','espeech_ru','cosyvoice3']|None=None)->dict:
     from ember_video.voice_packs import search

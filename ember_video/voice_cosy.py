@@ -34,7 +34,7 @@ def run(folder):
     from ember_video.voice_script import prepare
     from ember_video.voice_cosy_control import render_plan
     from ember_video.voice_pronunciation import apply
-    from ember_video.voice_processing import process_audio
+    from ember_video.voice_processing import process_audio,seed_take
     from ember_video.voice_cosy_join import smooth_edges,repair_onset
     from ember_video.voice_cosy_cache import conditioning
     from ember_video.voice_job_io import write_json
@@ -75,6 +75,7 @@ def run(folder):
             speaker_key,reused_reference=conditioning(model,ref,prompt)
             conditioning_seconds+=time.perf_counter()-begin;conditioning_hits+=int(reused_reference)
             write_json(folder/'cosy-timing.json',dict(model_reused=reused,setup_seconds=setup,conditioning_seconds=conditioning_seconds,conditioning_hits=conditioning_hits,conditioning_requests=i+1))
+            seed_take(spec,i)
             audio=list(synthesize(text,prompt,str(ref),zero_shot_spk_id=speaker_key,stream=False,text_frontend=False))
             if not audio:raise ValueError('text_invalid')
             wave=torch.cat([x['tts_speech'].cpu() for x in audio],dim=1).numpy().reshape(-1)

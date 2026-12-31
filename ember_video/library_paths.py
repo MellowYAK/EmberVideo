@@ -114,7 +114,7 @@ def _missing(base,engine):
     return result
 
 # Personal voice settings. They are copied into the installation, so the source stays as a backup.
-SETTINGS=('processing.json','library-overrides.json','favorites.json','engine-control.json')
+SETTINGS=('processing.json','voice-profiles.json','library-overrides.json','favorites.json','engine-control.json')
 
 def _settings_count(path):
     """Voices with their own saved settings, or None when this is not an Ember settings folder."""

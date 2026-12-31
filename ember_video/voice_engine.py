@@ -375,6 +375,8 @@ class Engine:
                             from voice_progress import observe_generation
                             from ember_video.voice_chatterbox import REPETITION_PENALTY
                             with decoder_profile(self.tts,spec.get('quality','fast')),observe_generation(self.tts,progress,i,parts):
+                                from ember_video.voice_processing import seed_take
+                                seed_take(spec,i)
                                 wav=self.tts.generate(text,language_id=spec.get('language','he'),audio_prompt_path=None,exaggeration=segment['expression'],cfg_weight=PROFILES[spec.get('quality','fast')]['cfg'] if ref else 0,temperature=.65,repetition_penalty=REPETITION_PENALTY).detach().cpu().numpy().reshape(-1)
                             progress(stage='finishing',eta_seconds=None)
                             wav=process_audio(wav,sr,{**spec,'pitch':pitch,'speed':segment['speed']})

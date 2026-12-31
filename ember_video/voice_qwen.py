@@ -31,7 +31,7 @@ def run(folder):
     from qwen_tts import Qwen3TTSModel
     from ember_video.voice_engine import HOME,reference,resolve_voice,load_audio,chunks
     from ember_video.library_paths import folder as library_folder,whisper
-    from ember_video.voice_processing import process_audio
+    from ember_video.voice_processing import process_audio,seed_take
     from ember_video.voice_pronunciation import apply
     from scripts.speech_director import render_plan
     spec=json.loads((folder/'spec.json').read_text(encoding='utf-8'))
@@ -66,6 +66,7 @@ def run(folder):
         for i,segment in enumerate(segments):
             progress(stage='synthesizing',completed=i,total=len(segments),fraction=i/len(segments))
             text=apply(segment['text'],spec.get('pronunciations',{}),spec.get('letter_rules',{}))
+            seed_take(spec,i)
             wavs,sr=model.generate_voice_clone(text=text,language={'ru':'Russian','en':'English'}[spec['language']],voice_clone_prompt=prompt,max_new_tokens=2048)
             if sr!=24000:raise ValueError('qwen_sample_rate')
             if segment['pause_before']:stream.write(np.zeros(int(sr*segment['pause_before'])))

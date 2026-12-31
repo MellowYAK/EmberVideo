@@ -38,6 +38,14 @@ class Processing(BaseModel):
     auto_pause_scale: float=Field(default=1,ge=0,le=2)
     paragraph_pause: float=Field(default=.8,ge=0,le=2)
     question_pause: float=Field(default=.6,ge=0,le=2)
+    # 0: every recording is a new take. Any other number repeats the same take for the same text.
+    seed: int=Field(default=0,ge=0,le=999999)
+
+def seed_take(spec,index=0):
+    """Fix the random choices of one speech part when the voice has a take number."""
+    if spec.get('seed'):
+        import torch
+        torch.manual_seed(int(spec['seed'])*1000+index)
 
 def read(home):
     path=home/'processing.json'

@@ -101,7 +101,7 @@ def run(folder):
     from ember_video.library_paths import whisper
     from ember_video.voice_russian import frontend
     from ember_video.voice_pronunciation import apply
-    from ember_video.voice_processing import process_audio
+    from ember_video.voice_processing import process_audio,seed_take
     from ember_video.voice_tail import inspect_tail
     from ember_video.voice_script import prepare
     from speech_director import render_plan
@@ -143,6 +143,7 @@ def run(folder):
             records['segments'].append(dict(input=text,output=spoken))
             (folder/'russian-pronunciation.json').write_text(json.dumps(records,ensure_ascii=False,indent=2),encoding='utf-8')
             progress(stage='synthesizing',completed=i,total=len(segments),fraction=i/len(segments))
+            seed_take(spec,i)
             wav,rate,_=infer_process(str(ref_path),ref_text,spoken,model,vocoder,nfe_step=48 if spec.get('quality')=='quality' else 32,cross_fade_duration=0.0,speed=1.0,show_info=lambda *a:None,progress=None,device=torch_device())
             if rate!=24000:raise ValueError('espeech_sample_rate')
             raw=np.asarray(wav).reshape(-1)

@@ -6,7 +6,8 @@ repository, so a voice can be offered without a new program version.
 """
 import hashlib,json,re,shutil,threading,time,zipfile
 from pathlib import Path
-from fastapi import APIRouter,HTTPException
+from fastapi import APIRouter,HTTPException,UploadFile,File
+from fastapi.responses import FileResponse
 from pydantic import BaseModel,ConfigDict
 from .config import ROOT,t
 from .library_paths import training_dir,voices_dir
@@ -17,7 +18,7 @@ CATALOG=ROOT/'assets/voice-catalog.json'
 LIVE='https://raw.githubusercontent.com/'+REPO+'/rc12-copper/assets/voice-catalog.json'
 RELEASES='https://github.com/'+REPO+'/releases/download/'
 ENGINES=('chatterbox','espeech_ru','cosyvoice3','qwen3_1_7b')
-FILES={'voice.json','reference.wav','settings.json','adapter.pt','receipt.json'}
+FILES={'profiles.json','voice.json','reference.wav','settings.json','adapter.pt','receipt.json'}
 LIMIT=256*1024*1024
 router=APIRouter(prefix='/voice-packs');lock=threading.RLock();jobs={};cache={'at':0,'rows':None}
 
@@ -85,11 +86,13 @@ def packs():
 def unpack(archive,row,base):
     """Check and place one pack. Existing voices, trainings and settings are never replaced."""
     from .voice_processing import Processing,read,save
+    from .voice_settings_profiles import adopt
     voices=voices_dir(base);target=voices/(row['id']+'.json')
-    if target.exists():return
     with zipfile.ZipFile(archive) as z:
         names=[i.filename for i in z.infolist()]
         if set(names)-FILES or len(names)!=len(set(names)) or sum(i.file_size for i in z.infolist())>LIMIT:raise ValueError('pack')
+        extra=json.loads(z.read('profiles.json').decode('utf-8')) if 'profiles.json' in names else []
+        if target.exists():return adopt(base,row['id'],extra)
         value=json.loads(z.read('voice.json').decode('utf-8'));trained=row['kind']=='fine_tuned'
         if value.get('id')!=row['id'] or trained!=bool(value.get('training_id')):raise ValueError('pack')
         if trained:
@@ -110,6 +113,7 @@ def unpack(archive,row,base):
         allowed=('id','name','category','language','gender','accent','training_id','training_engine','training_review','reference_seconds','source_seconds','source_count','mode','analyzed_segments')
         # The JSON is written last: a voice appears only when all its files are in place.
         write_json(target,{**{k:value[k] for k in allowed if k in value},'downloaded':True})
+        adopt(base,row['id'],extra)
 
 def download(row):
     job=jobs[row['id']];temporary=home()/'tmp'/('pack-'+row['id']+'.zip')
@@ -132,6 +136,37 @@ class Share(BaseModel):
     model_config=ConfigDict(extra='forbid')
     permission:bool=False
 
+@router.get('/file/{ident}')
+def transfer_file(ident:str):
+    """One file with the voice, its training, settings and all profiles, for another computer."""
+    if not re.fullmatch(r'voice_[a-f0-9]{24}',ident) or not (voices_dir(home())/(ident+'.json')).is_file():raise HTTPException(404,t('missing'))
+    try:row=export(home(),ident,home()/'tmp'/'voice-files',private=True)
+    except (OSError,KeyError,ValueError):raise HTTPException(400,t('voice_share_failed'))
+    name=re.sub(r'[<>:"/\\\\|?*\x00-\x1f]','_',row['name'])[:80]
+    return FileResponse(home()/'tmp'/'voice-files'/(ident+'.zip'),filename='Ember voice - '+name+'.zip')
+
+@router.post('/file')
+async def transfer_import(file:UploadFile=File(...)):
+    temporary=home()/'tmp'/('import-'+str(time.time_ns())+'.zip');temporary.parent.mkdir(parents=True,exist_ok=True);size=0
+    try:
+        with temporary.open('wb') as out:
+            while block:=await file.read(1024*1024):
+                size+=len(block)
+                if size>LIMIT:raise ValueError('size')
+                out.write(block)
+        with zipfile.ZipFile(temporary) as z:
+            if z.getinfo('voice.json').file_size>1024*1024:raise ValueError('pack')
+            value=json.loads(z.read('voice.json').decode('utf-8'))
+            settings=json.loads(z.read('settings.json').decode('utf-8')) if 'settings.json' in z.namelist() else {}
+        trained=bool(value.get('training_id'));engine=value.get('training_engine') if trained else settings.get('model','chatterbox')
+        row=dict(id=value['id'],name=value['name'],kind='fine_tuned' if trained else 'sample',language=value['language'],gender=value.get('gender') or 'unknown',engines=[engine],best_engine=engine,
+                 url=RELEASES+'local.zip',size=size,sha256='0'*64)
+        if not valid(row):raise ValueError('pack')
+        with lock:unpack(temporary,row,home())
+        return dict(id=row['id'],name=row['name'])
+    except Exception:raise HTTPException(400,t('voice_pack_failed'))
+    finally:temporary.unlink(missing_ok=True)
+
 @router.post('/share/{ident}')
 def share(ident:str,body:Share):
     """Prepare files for the voice repository on this computer. Nothing is sent anywhere."""
@@ -153,22 +188,30 @@ def install(ident:str):
             threading.Thread(target=download,args=(row,),daemon=True).start()
     return jobs[ident]
 
-def export(base,ident,output,description=None):
-    """Prepare a pack and its catalog row. Recordings, transcripts and source names are left out."""
+def export(base,ident,output,description=None,private=False):
+    """Prepare a pack and its catalog row. Recordings, transcripts and source names are left out.
+
+    A public pack has only profiles marked for sharing. A private one, for moving to
+    another computer, has all profiles and the exact current settings.
+    """
     base=Path(base);value=read_json(voices_dir(base)/(ident+'.json'));trained=bool(value.get('training_id'))
     from .voice_processing import effective
     engine=value.get('training_engine') if trained else effective(base,ident)['model']
-    if value.get('gender') not in ('male','female'):raise ValueError('Set the gender of this voice first')
+    if not private and value.get('gender') not in ('male','female'):raise ValueError('Set the gender of this voice first')
     clean={k:value[k] for k in ('id','name','category','language','gender','training_id','training_engine','training_review','reference_seconds') if k in value}
     settings=effective(base,ident)
-    for private in ('instructions','voice_script','pronunciations','letter_rules'):settings.pop(private,None)
+    if not private:
+        for key in ('instructions','voice_script','pronunciations','letter_rules'):settings.pop(key,None)
+    from .voice_settings_profiles import load as saved_profiles
+    chosen=[p for p in saved_profiles(base) if p['voice_id']==ident and (private or p.get('shared'))]
     output=Path(output);output.mkdir(parents=True,exist_ok=True);path=output/(ident+'.zip')
     with zipfile.ZipFile(path,'w',zipfile.ZIP_DEFLATED) as z:
-        z.writestr('voice.json',json.dumps(clean,ensure_ascii=False));z.writestr('settings.json',json.dumps(settings))
+        z.writestr('voice.json',json.dumps(clean,ensure_ascii=False));z.writestr('settings.json',json.dumps(settings,ensure_ascii=False))
+        if chosen:z.writestr('profiles.json',json.dumps(chosen,ensure_ascii=False))
         z.write(voices_dir(base)/(ident+'.wav'),'reference.wav')
         if trained:
             for name in ('adapter.pt','receipt.json'):z.write(training_dir(base)/value['training_id']/name,name)
-    row=dict(id=ident,name=value['name'],kind='fine_tuned' if trained else 'sample',language=value['language'],gender=value['gender'],engines=[engine],best_engine=engine,
+    row=dict(id=ident,name=value['name'],kind='fine_tuned' if trained else 'sample',language=value['language'],gender=value.get('gender') or 'unknown',profiles=[p['name'] for p in chosen],engines=[engine],best_engine=engine,
              description=description or {},url=RELEASES+'voices/'+path.name,size=path.stat().st_size,sha256=hashlib.sha256(path.read_bytes()).hexdigest())
     if not valid(row):raise ValueError('Voice cannot be offered with these details')
     return row
