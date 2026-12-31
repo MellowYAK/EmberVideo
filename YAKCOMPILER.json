@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc42",
+  "version": "0.3.440-rc43",
   "channel": "rc",
   "ready": true,
-  "notes": "Every page follows the chosen interface language."
+  "notes": "Projects are kept in AppData, outside the program folder."
 }

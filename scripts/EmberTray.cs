@@ -242,10 +242,34 @@ static class EmberUninstall {
  static readonly Kind[] Kinds={
   new Kind{Flag=Voices,Key="uninstall_voices",Folders=new[]{".tools/voice/voices",".tools/voice/designs",".tools/voice/presets",".tools/voice/uploads"},Files=new string[0]},
   new Kind{Flag=Training,Key="uninstall_training",Folders=new[]{".tools/voice/training"},Files=new string[0]},
-  new Kind{Flag=Projects,Key="uninstall_projects",Folders=new[]{".tools/ember-video/projects",".tools/ember-video/media",".tools/ember-video/jobs",".tools/ember-video/activity",".tools/ember-video/chat-recovery",".tools/voice/jobs",".tools/voice/batches"},Files=new string[0]},
-  new Kind{Flag=Settings,Key="uninstall_settings",Folders=new[]{".tools/services",".tools/ember-video/diagnostics",".tools/ember-video/word-avoidance-history"},
+  new Kind{Flag=Projects,Key="uninstall_projects",Folders=new[]{".tools/ember-video/projects",".tools/ember-video/media",".tools/ember-video/jobs",".tools/ember-video/activity",".tools/ember-video/chat-recovery",".tools/voice/jobs",".tools/voice/batches",Before},Files=new string[0]},
+  new Kind{Flag=Settings,Key="uninstall_settings",Folders=new[]{".tools/services",".tools/ember-video/diagnostics",".tools/ember-video/word-avoidance-history",Before},
    Files=new[]{".tools/voice/*.json",".tools/voice/*.log",".tools/ember-video/*.json",".tools/ember-video/*.key",".tools/ember-video/*.sqlite",".tools/ember-video/*.sqlite-*",".tools/setup/attempt-options.json",".env"}},
   new Kind{Flag=ModelFiles,Key="uninstall_models",Folders=Models,Files=new string[0]}};
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string path,uint access,uint share,IntPtr security,uint mode,uint flags,IntPtr template);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern uint GetFinalPathNameByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle handle,StringBuilder path,uint size,uint flags);
+ static string Final(string path){
+  using(var handle=CreateFile(path,0,7,IntPtr.Zero,3,0x02000000,IntPtr.Zero)){
+   if(handle.IsInvalid)return null;
+   var text=new StringBuilder(1024);uint length=GetFinalPathNameByHandle(handle,text,1024,0);
+   return length==0||length>=1024?null:text.ToString();
+  }
+ }
+ // Setup keeps projects, media and accounts in AppData and leaves a link in .tools. Only a link to exactly that folder is followed.
+ const string Media=".tools/ember-video",Before=".tools/ember-video-before-appdata";
+ static string DataHome(string root){
+  string link=Path.Combine(root,".tools","ember-video"),home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"EmberVideo","data");
+  if(Link(Path.Combine(root,".tools"))||!Link(link)||!Directory.Exists(home)||Link(home))return null;
+  string leads=Final(link);
+  return leads!=null&&String.Equals(leads,Final(home),StringComparison.OrdinalIgnoreCase)?home:null;
+ }
+ // Where a relative path really starts, and what is left of it.
+ static string Base(string root,ref string relative){
+  if(relative!=Media&&!relative.StartsWith(Media+"/",StringComparison.Ordinal))return root;
+  string home=DataHome(root);if(home==null)return root;
+  relative=relative.Substring(Media.Length).TrimStart('/');return home;
+ }
+ static string Full(string root,string relative){root=Base(root,ref relative);return relative.Length==0?root:Path.Combine(root,relative.Replace('/','\\'));}
  static bool Link(string path){try{return (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0;}catch{return false;}}
  static bool Valid(string root){
   return root.Length>3&&!root.StartsWith(@"\\")&&root.IndexOfAny(new[]{'%','"'})<0&&!String.Equals(Path.GetPathRoot(root).TrimEnd('\\'),root,StringComparison.OrdinalIgnoreCase)
@@ -266,6 +290,7 @@ static class EmberUninstall {
   }
  }
  static void DeleteFolder(string root,string relative){
+  root=Base(root,ref relative);if(relative.Length==0)return;
   string path=Path.Combine(root,relative.Replace('/','\\'));
   if(!Directory.Exists(path))return;
   // Never reach through a link into a folder outside this installation.
@@ -275,12 +300,13 @@ static class EmberUninstall {
  }
  // The first link on the way from the installation to a path, or null. Data behind it is never touched.
  static string LinkOn(string root,string relative){
+  root=Base(root,ref relative);if(relative.Length==0)return null;
   string path=root;
   foreach(string part in relative.Split('/')){path=Path.Combine(path,part);if(Link(path))return path;}
   return null;
  }
  static List<string> Matches(string root,string pattern){
-  int cut=pattern.LastIndexOf('/');string folder=cut<0?"":pattern.Substring(0,cut),dir=Path.Combine(root,folder.Replace('/','\\'));
+  int cut=pattern.LastIndexOf('/');string folder=cut<0?"":pattern.Substring(0,cut),dir=Full(root,folder);
   var found=new List<string>();
   if(Directory.Exists(dir)&&(cut<0||LinkOn(root,folder)==null))found.AddRange(Directory.GetFiles(dir,pattern.Substring(cut+1)));
   return found;
@@ -298,7 +324,7 @@ static class EmberUninstall {
  // Bytes in a category. Long paths work and links are not followed.
  static long Measure(string root,Kind kind,Func<bool> cancelled){
   long total=0;var pending=new Stack<string>();
-  foreach(string folder in kind.Folders)if(LinkOn(root,folder)==null)pending.Push("\\\\?\\"+Path.Combine(root,folder.Replace('/','\\')));
+  foreach(string folder in kind.Folders)if(LinkOn(root,folder)==null)pending.Push("\\\\?\\"+Full(root,folder));
   while(pending.Count>0&&!cancelled()){
    string dir=pending.Pop();Found f;IntPtr handle=FindFirstFile(dir+"\\*",out f);
    if(handle==new IntPtr(-1))continue;
@@ -312,7 +338,7 @@ static class EmberUninstall {
   return total;
  }
  static bool Present(string root,Kind kind){
-  foreach(string folder in kind.Folders)if(LinkOn(root,folder)==null&&Directory.Exists(Path.Combine(root,folder.Replace('/','\\'))))return true;
+  foreach(string folder in kind.Folders)if(LinkOn(root,folder)==null&&Directory.Exists(Full(root,folder)))return true;
   foreach(string pattern in kind.Files)if(Matches(root,pattern).Count>0)return true;
   return false;
  }
@@ -325,7 +351,7 @@ static class EmberUninstall {
  static string Places(string root,Kind kind){
   var parents=new List<string>();var names=new Dictionary<string,List<string>>();
   var all=new List<string>();
-  foreach(string folder in kind.Folders)if(LinkOn(root,folder)==null&&Directory.Exists(Path.Combine(root,folder.Replace('/','\\'))))all.Add(folder);
+  foreach(string folder in kind.Folders)if(LinkOn(root,folder)==null&&Directory.Exists(Full(root,folder)))all.Add(folder);
   foreach(string pattern in kind.Files)if(Matches(root,pattern).Count>0)all.Add(pattern);
   if(all.Count==0)all.Add(kind.Folders[0]);
   foreach(string item in all){
@@ -333,8 +359,8 @@ static class EmberUninstall {
    if(!names.ContainsKey(parent)){names[parent]=new List<string>();parents.Add(parent);}
    names[parent].Add(item.Substring(cut+1));
   }
-  var text=new List<string>();
-  foreach(string parent in parents)text.Add((parent.Length==0?"":parent+(names[parent].Count==1?"\\":": "))+String.Join(", ",names[parent].ToArray()));
+  var text=new List<string>();string home=DataHome(root),media=Media.Replace('/','\\');
+  foreach(string parent in parents)text.Add((parent.Length==0?"":(home!=null&&parent==media?home:parent)+(names[parent].Count==1?"\\":": "))+String.Join(", ",names[parent].ToArray()));
   return String.Join("; ",text.ToArray());
  }
  static bool Inside(string path,string folder){return (path+"\\").StartsWith(folder+"\\",StringComparison.OrdinalIgnoreCase);}
@@ -410,7 +436,12 @@ static class EmberUninstall {
   // The next setup then recognises the folder and offers the same choices.
   if(remembered!=null&&LinkOn(root,".tools/setup")==null){Directory.CreateDirectory(Path.GetDirectoryName(options));File.WriteAllBytes(options,remembered);}
   foreach(Kind kind in Kinds)if((data&kind.Flag)!=0){foreach(string folder in kind.Folders)DeleteFolder(root,folder);DeleteFiles(root,kind);}
-  if(data==All)DeleteFolder(root,".tools");
+  if(data==All){
+   // Removing .tools removes only the link, so the folder it leads to is deleted by its own path.
+   string home=DataHome(root);
+   if(home!=null){string parent=Path.GetDirectoryName(home);DeleteFolder(parent,Path.GetFileName(home));}
+   DeleteFolder(root,".tools");
+  }
   if(File.Exists(tray))File.Delete(tray);
   Shortcuts(root);
   using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RegistryPath)){

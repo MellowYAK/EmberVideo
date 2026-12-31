@@ -18,7 +18,7 @@ This page describes current ownership. Historical release notes and `docs/archiv
 | --- | --- | --- |
 | Core Python | `.venv` | `E:/EmberVideo/app/.venv` |
 | Voice engines/data | `.tools/voice` | Junction to `E:/EmberVideo/voice` |
-| Media/projects/accounts | `.tools/ember-video` | Junction to `E:/EmberVideo/data` |
+| Media/projects/accounts | `%LOCALAPPDATA%/EmberVideo/data`, linked from `.tools/ember-video` | The same |
 | Service state/private configuration | `.tools/services` | Same, beneath standalone checkout |
 
 Do not remove a junction's target during cleanup. Environments, model weights, personal media and credentials stay out of Git. Existing runtime settings/junctions are preserved by the installer.

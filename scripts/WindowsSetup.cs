@@ -719,7 +719,7 @@ partial class Setup:Form {
     if(focused){
      if(!ApplicationPresent(dir))throw new IOException(L("repair_existing_required"));
      report("REPAIR_CONFIRMED plan="+String.Join(",",Required()));
-     foreach(string helper in new[]{"Setup.ps1","scripts/windows_preflight.ps1","scripts/online_setup.py","scripts/component_state.py","scripts/package_reuse.py","scripts/setup_media_packs.py","requirements-windows/snapshot-models.json"}){
+     foreach(string helper in new[]{"Setup.ps1","scripts/windows_preflight.ps1","scripts/online_setup.py","scripts/component_state.py","scripts/package_reuse.py","scripts/data_home.py","scripts/setup_media_packs.py","requirements-windows/snapshot-models.json"}){
       string dst=Path.Combine(runDir,helper);Directory.CreateDirectory(Path.GetDirectoryName(dst));
       using(var src=zip.GetEntry(helper).Open())using(var output=File.Create(dst))src.CopyTo(output);
      }

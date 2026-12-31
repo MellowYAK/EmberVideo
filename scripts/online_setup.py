@@ -17,6 +17,7 @@ MODEL_OPTIONS=('chatterbox','espeech','qwen','cosyvoice','enhance','he-pronuncia
 PACK_OPTIONS=('music','sounds','voices-en','voices-he','voices-ru')
 STATE=TOOLS/'setup'
 import component_state as cs
+import data_home
 import package_reuse
 CURRENT_STAGE='initializing'
 CANCEL=STATE/'cancel.request'
@@ -655,6 +656,7 @@ def main():
         if 'video' not in selected:models.discard('ltx')
     if 'image' in selected and 'zimage' not in models:print('Local image weights not selected; existing weights preserved.',flush=True)
     if 'video' in selected and 'ltx' not in models:print('Local video weights not selected; existing weights preserved.',flush=True)
+    if not FOCUSED:data_home.attach(ROOT,event)
     for key,path in {'HF_HOME':MODELS,'TORCH_HOME':TOOLS/'cache/torch','XDG_CACHE_HOME':TOOLS/'cache','EMBER_VOICE_HOME':VOICE,'EMBER_VIDEO_HOME':TOOLS/'ember-video'}.items():
         if not FOCUSED:path.mkdir(parents=True,exist_ok=True)
         os.environ[key]=str(path)

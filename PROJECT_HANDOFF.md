@@ -1,3 +1,11 @@
+## 0.3.440-rc43 — projects live in AppData
+
+- Projects, their media and connected accounts are now kept in `%LOCALAPPDATA%/EmberVideo/data`, outside the program folder. Updating, moving, reinstalling or deleting the program folder no longer takes them along, and a new installation in another folder shows the same projects.
+- Setup copies existing data there, compares every copied file and keeps the original in `.tools/ember-video-before-appdata`. Files already in AppData are never replaced. If a file is open, space is short or the link cannot be made, nothing changes.
+- The uninstaller shows the AppData location and deletes projects or settings there only when that choice is made. A link to any other folder is still left alone.
+
+Checked with new tests for the copy and with the uninstaller code on throwaway installations for every choice.
+
 ## 0.3.440-rc42 — one language on every page
 
 - Speech enhancement, avoided words and chat recovery opened in Hebrew whatever language was chosen. Every page now follows the saved language, with a test for each server-rendered page.

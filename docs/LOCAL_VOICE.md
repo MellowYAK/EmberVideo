@@ -9,7 +9,7 @@ The core installer provisions the studio/API/control dependencies. Synthesis eng
 - Source: `ember_video/`; compatibility imports: `scripts/`.
 - Main environment: `.venv` (Windows `Scripts/python.exe`; Linux `bin/python`).
 - Voice runtime and data: `.tools/voice`, or `EMBER_VOICE_HOME` where supported. The maintained Windows junction points to `E:/EmberVideo/voice`.
-- Media/project/account data: `.tools/ember-video`, or `EMBER_VIDEO_HOME`. The maintained junction points to `E:/EmberVideo/data`.
+- Media/project/account data: `%LOCALAPPDATA%/EmberVideo/data`, linked from `.tools/ember-video`, or `EMBER_VIDEO_HOME`. A source checkout without setup keeps it in `.tools/ember-video`.
 - Engine environments, weights and installed-package receipts are inside the voice runtime. Preserve them during core upgrades.
 - Personal references and generated audio are private. `assets/local_voices/manifest.json` includes reference metadata; the repository does not bundle all corresponding recordings.
 
