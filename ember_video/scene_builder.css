@@ -1,7 +1,7 @@
 /* Video editor: the page never scrolls; panels and the timeline scroll inside their own area. */
 *{box-sizing:border-box}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.has-shell main.editor{padding:0;height:100dvh;display:grid;grid-template:52px minmax(0,1fr) 220px/240px minmax(0,1fr) 300px;grid-template-areas:"top top top" "materials view props" "time time time";overflow:hidden}
+.has-shell main.editor{padding:0;height:100dvh;display:grid;grid-template:52px minmax(0,1fr) 244px/240px minmax(0,1fr) 300px;grid-template-areas:"top top top" "materials view props" "time time time";overflow:hidden}
 .editor button,.editor select,.editor input,.editor textarea,#help button{font:inherit;font-size:13px;color:var(--ink)}
 .has-shell .editor button,.has-shell .editor a.button{border:1px solid var(--line);background:#fff;border-radius:8px;min-height:34px;padding:5px 11px;cursor:pointer;white-space:nowrap;font-weight:600;font-size:13px;text-decoration:none;color:var(--ink);display:inline-flex;align-items:center;justify-content:center}
 .has-shell .editor button:hover{background:#f1f0fd}.has-shell .editor button:disabled{opacity:.4;cursor:default}

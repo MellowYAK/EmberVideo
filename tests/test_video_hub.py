@@ -35,7 +35,8 @@ def test_hub_catalogs():
     for lang in ('he','ru'):
         labels=catalog(lang)
         for key in re.findall('data-t="([^"]+)"',(panel.ROOT/'ember_video/panel.html').read_text(encoding='utf-8')):
-            assert 'server.video.'+key in labels
+            # shell_* labels belong to the menu shared by every page.
+            assert ('ui.local_voice.' if key.startswith('shell_') else 'server.video.')+key in labels
 
 def test_stopping_hub_preserves_independent_services(monkeypatch):
     from scripts import local_services as manager

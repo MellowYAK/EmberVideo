@@ -8,3 +8,5 @@
 .studio .card-head{display:flex;gap:16px;align-items:end}.studio .card-head h2{flex:1}.studio .card-head label{min-width:240px}.studio .hint{font-size:13px;color:var(--muted);margin:-6px 0 12px}
 @media(max-width:900px){.has-shell .studio .layout{grid-template-columns:1fr}}
 .has-shell .studio #engine{background:#fdf0d9;color:#7a4a05;border:0;border-radius:20px;padding:3px 12px}.has-shell .studio #engine.on{background:#dff3e4;color:#14532d}.studio #image-fields:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.7fr);gap:16px;align-items:center}
+.has-shell .studio form>details,.has-shell .studio .card>details{margin-bottom:16px}.has-shell .studio details+button{margin-top:4px}
+.has-shell .studio .card{padding:16px 20px}.has-shell .studio label{margin-bottom:8px}.has-shell .studio .layout textarea{height:84px}.has-shell .studio details{margin:8px 0}.has-shell .studio form>details{margin-bottom:12px}

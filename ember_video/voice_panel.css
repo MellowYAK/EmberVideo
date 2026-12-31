@@ -138,3 +138,4 @@ nav a{display:flex;align-items:center;padding:13px 14px;border-radius:9px;color:
 /* Fields are moved into place by a script; the page appears once that is done (or after three seconds in any case). */
 @keyframes appear{to{opacity:1}}body:not(.laid-out) .workspace main{opacity:0;animation:appear .1s 3s forwards}
 .has-shell main .search-line>label{min-width:0;width:auto;flex:none;margin:0}.has-shell main .search-line>button{margin:0;white-space:nowrap}
+.has-shell .caption-seen .typography-preview{width:auto;max-width:100%;max-height:340px;margin:0 auto 12px}

@@ -1,3 +1,13 @@
+## Unreleased — interface redesign
+
+- One side menu in every page, in Hebrew (right to left) and Russian. The control center opens on a short first screen: turn the system on, MCP server state, what is running and quick links; details are in separate tabs.
+- The video editor fits one screen: media, preview, properties and timeline. "Show all / fill frame" decides whether a clip is cropped, and a new picture of another shape is shown whole.
+- Scenes, format, timing, captions and production are steps. The caption preview uses the project's shape and the exported text proportions.
+- Jobs are a paged table (10 per page) with state filters, name search and a details window. Filtering and counting happen on the server.
+- Dubbing, image, video-from-image, music, media, sound effects, downloads, publishing, comments, help and about use the same layout, with less common options folded.
+
+Checked in a separate copy: pages opened in Hebrew and Russian at 1366 px, a selection at 1920, 1024 and 390 px, and scene, format, caption, dubbing-source, publishing and job-table actions were clicked. The test suite has the same failures as RC39 and no new ones (`test_video_relay.py` cannot be collected in either). Not run: real synthesis, dubbing, image or video generation, publishing, and an installed build.
+
 ## 0.3.440-rc39 — voice repository, voice profiles, uninstall choices and faster setup
 
 ### Voices
