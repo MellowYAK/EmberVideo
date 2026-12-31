@@ -114,3 +114,4 @@ nav a{display:flex;align-items:center;padding:13px 14px;border-radius:9px;color:
 .has-shell .media-hero{padding:18px 28px}.has-shell .media-hero h1{font-size:26px}.has-shell .media-hero p{margin:4px 0 12px}.has-shell .hero-art{top:14px}
 .has-shell .media-cards>button{padding:18px}.has-shell .media-cards>button:hover{border-color:var(--accent);background:#fbfaff}
 @media(max-width:900px){.source-pair,.has-shell #voice-library .voice-filters,.more-filters[open]{grid-template-columns:1fr}}
+.has-shell #enroll{display:block}.has-shell #enroll>h2{margin:0 0 10px}.has-shell .plain-page main.card{margin-inline:24px auto}

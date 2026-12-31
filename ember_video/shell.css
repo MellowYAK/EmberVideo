@@ -79,3 +79,10 @@ html:not([dir=rtl]) .shell-group[open]>summary:after{transform:rotate(90deg)}
 .has-shell .studio .dropzone{min-height:160px;gap:8px}.has-shell>header:has(>.brand){display:none}.has-shell main:has(#enhance-form){margin-top:0}.has-shell #enhance-form .studio{min-height:0;border-radius:12px}.has-shell #enhance-form button{border-radius:8px}
 .has-shell #enhance-form .controls label{margin:14px 0}
 .plain-page .rule input{flex:1;min-width:160px}.plain-page main.card{background:#fff;border:1px solid var(--line);margin:20px 24px}.plain-page h2{margin-top:20px}
+/* The editor needs the width: the menu shrinks to icons and opens over the page on hover or focus. */
+@media(min-width:901px){
+ .shell-narrow{--side:64px}
+ .shell-narrow .shell-side{transition:width .12s}.shell-narrow .shell-side:is(:hover,:focus-within){width:224px;box-shadow:0 0 30px #0005}
+ .shell-narrow .shell-side:not(:hover,:focus-within){overflow:hidden}.shell-narrow .shell-side:not(:hover,:focus-within) :is(.shell-items,.shell-languages,.shell-top>span:not(.shell-icon),.shell-brand>span:not(.shell-mark)){display:none}
+ .shell-narrow .shell-side:not(:hover,:focus-within) .shell-group>summary:after{content:none}.shell-narrow .shell-side:not(:hover,:focus-within) .shell-group:has([aria-current])>summary{background:#3b3956}
+}
