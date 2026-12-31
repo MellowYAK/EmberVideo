@@ -72,10 +72,10 @@ def speech_plan(spec,chunker,reference_text,reference_seconds):
 def load_runtime(spec):
     import torch
     from ember_video.voice_engine import HOME
-    from ember_video.voice_models import ESPEECH_FOLDER
     from f5_tts.infer.utils_infer import load_model,load_vocoder
     from f5_tts.model import DiT
-    weights=HOME/'models'/ESPEECH_FOLDER
+    from ember_video.library_paths import folder as library_folder
+    weights=library_folder(HOME,'espeech')
     from ember_video.voice_training import voice_adapter
     adapter=voice_adapter(spec['voice'],'espeech_ru',spec['language']) if spec.get('voice') else None
     adapter_key=str(adapter) if adapter else ''
@@ -88,7 +88,7 @@ def load_runtime(spec):
             from ember_video.voice_training_lora import merge
             merge(RUNTIME['model'].transformer,adapter)
         RUNTIME['adapter_key']=adapter_key
-        RUNTIME['vocoder']=load_vocoder(is_local=True,local_path=str(HOME/'models/vocos-mel-24khz'),device=torch_device())
+        RUNTIME['vocoder']=load_vocoder(is_local=True,local_path=str(library_folder(HOME,'espeech','vocoder')),device=torch_device())
     model=RUNTIME['model'].to(torch_device());vocoder=RUNTIME['vocoder'].to(torch_device())
     return model,vocoder,model_reused
 
@@ -98,7 +98,7 @@ def run(folder):
     from ember_video.voice_engine import HOME,reference,resolve_voice,load_audio,chunks
     os.environ.setdefault('MPLCONFIGDIR',str(HOME/'tmp/matplotlib'))
     os.environ.setdefault('WANDB_MODE','disabled')
-    from ember_video.voice_models import ESPEECH_FOLDER
+    from ember_video.library_paths import whisper
     from ember_video.voice_russian import frontend
     from ember_video.voice_pronunciation import apply
     from ember_video.voice_processing import process_audio
@@ -121,7 +121,7 @@ def run(folder):
     audio=np.concatenate([audio,np.zeros(int(sr*.35),dtype=audio.dtype)])
     ref_path=folder/'espeech-reference.wav';sf.write(ref_path,audio,sr)
     from faster_whisper import WhisperModel
-    if 'asr' not in RUNTIME:RUNTIME['asr']=WhisperModel('small',device='cpu',compute_type='int8',download_root=str(HOME/'models/whisper'),local_files_only=True)
+    if 'asr' not in RUNTIME:RUNTIME['asr']=WhisperModel(whisper(HOME),device='cpu',compute_type='int8',download_root=str(HOME/'models/whisper'),local_files_only=True)
     asr=RUNTIME['asr']
     def transcribe():
         lines,_=asr.transcribe(str(ref_path),language='ru',beam_size=5)

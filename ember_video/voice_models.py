@@ -1,13 +1,14 @@
 """Shared model inventory and preflight; model IDs never select arbitrary paths."""
 from pathlib import Path
 import json
+from ember_video.library_paths import find,folder
 
 ROOT=Path(__file__).resolve().parents[1]
 
 def snapshot_status(home,name):
     home=Path(home)
     spec=json.loads((ROOT/'requirements-windows/snapshot-models.json').read_text(encoding='utf-8'))[name]
-    path=home/'models'/spec['cache']/('models--'+spec['repo'].replace('/','--'))/'snapshots'/spec['revision']
+    path=folder(home,name.removeprefix('model-'))
     present=all((path/f).is_file() for f in spec['required'])
     verified=False
     try:
@@ -23,20 +24,17 @@ def snapshot_path(home,name):
     if (Path(home).parent/'setup/online-install.json').exists():raise ValueError('model_unavailable')
     return None
 
-
 QWEN_FOLDER='Qwen3-TTS-12Hz-1.7B-Base'
 ESPEECH_FOLDER='ESpeech-TTS-1_RL-V2'
-COSY_FOLDER='Fun-CosyVoice3-0.5B-2512'
 
 def inventory(home):
     home=Path(home)
-    ready=(home/'qwen-venv/Scripts/python.exe').is_file() and all(
-        (home/'models'/QWEN_FOLDER/p).is_file() for p in ('model.safetensors','config.json','speech_tokenizer/model.safetensors'))
+    ready=(home/'qwen-venv/Scripts/python.exe').is_file() and find(home,'qwen') is not None
     _,revision,status=snapshot_status(home,'model-chatterbox')
     result=[dict(id='chatterbox',label_key='ui.local_voice.model_chatterbox',languages=['he','ru','en'],available=status!='missing',model_revision=revision,verification=status,runtime_verified=False),
             dict(id='qwen3_1_7b',label_key='ui.local_voice.model_qwen',languages=['ru','en'],available=ready),
-            dict(id='espeech_ru',label_key='ui.local_voice.model_espeech',languages=['ru'],available=(home/'espeech-venv/Scripts/python.exe').is_file() and all((home/'models'/p).is_file() for p in (ESPEECH_FOLDER+'/espeech_tts_rlv2.pt',ESPEECH_FOLDER+'/vocab.txt','vocos-mel-24khz/config.yaml','vocos-mel-24khz/pytorch_model.bin')))]
-    cosy=dict(id='cosyvoice3',label_key='ui.local_voice.model_cosy',languages=['ru','en'],available=(home/'cosyvoice-venv/Scripts/python.exe').is_file() and (home/'cosyvoice-source/cosyvoice/cli/cosyvoice.py').is_file() and all((home/'models'/COSY_FOLDER/p).is_file() for p in ('llm.pt','flow.pt','hift.pt','cosyvoice3.yaml','campplus.onnx','speech_tokenizer_v3.onnx','CosyVoice-BlankEN/model.safetensors')))
+            dict(id='espeech_ru',label_key='ui.local_voice.model_espeech',languages=['ru'],available=(home/'espeech-venv/Scripts/python.exe').is_file() and all(find(home,'espeech',p) for p in ('files','vocoder')))]
+    cosy=dict(id='cosyvoice3',label_key='ui.local_voice.model_cosy',languages=['ru','en'],available=(home/'cosyvoice-venv/Scripts/python.exe').is_file() and (home/'cosyvoice-source/cosyvoice/cli/cosyvoice.py').is_file() and find(home,'cosyvoice') is not None)
     from ember_video.voice_cosy_control import STYLES,EVENTS
     cosy.update(instruction_control=True,styles=list(STYLES),native_events=list(EVENTS),experimental=True)
     return result+[cosy]

@@ -12,6 +12,10 @@ MODELS=VOICE/'models'
 VIDEO=TOOLS/'i2v'
 IMAGE=TOOLS/'t2i'
 MUSIC=TOOLS/'ember-video/media/music'
+# Model files stay in folders the owner selects in Ember; setup installs programs only.
+OWN_FILES=False
+RU_STRESS_REVISION='b78ae5ea1e62beaf138bed1865cd8c3b0b5ca855'
+RU_STRESS_PROGRAM=VOICE/'venv/Lib/site-packages/ruaccent/koziev'
 SKIP={'.git','.cache','__pycache__','.locks'}
 def audio_manifest():
     return {k:v for k,v in json.loads((ROOT/'requirements-windows/sounds.json').read_text(encoding='utf-8')).items()
@@ -82,6 +86,11 @@ def snapshot_root(spec):
     return MODELS/spec['cache']/('models--'+spec['repo'].replace('/','--'))/'snapshots'/spec['revision']
 
 def resources(name,compute):
+    found=all_resources(name,compute)
+    if OWN_FILES:found=[path for path in found if not path.is_relative_to(MODELS)]
+    return found
+
+def all_resources(name,compute):
     spec=snapshot_spec(name)
     if spec:return [snapshot_root(spec)]
     if name=='pack-sounds':return [ROOT/k for k in audio_manifest()]
@@ -97,6 +106,7 @@ def resources(name,compute):
         'model-chatterbox':[MODELS/'hub/models--ResembleAI--chatterbox/snapshots'],
         'model-whisper':[MODELS/'whisper/models--Systran--faster-whisper-small/snapshots'],
         'model-he-pronunciation':[MODELS/'phonikud-1.0.int8.onnx',MODELS/'dicta-1.0.int8.onnx',MODELS/'dictabert-large-char-menaked/tokenizer.json'],
+        'model-ru-stress':[MODELS/'ruaccent/dictionary',MODELS/'ruaccent/nn',RU_STRESS_PROGRAM],
         'model-hebrew-turbo':[MODELS/'ivrit-large-v3-turbo'],
         'model-hebrew-full':[MODELS/'ivrit-large-v3'],
         'video':[VIDEO/'source',VIDEO/'models/ltx',VIDEO/'models/text',VIDEO/'model-revisions.json',VIDEO/'installed.json'],
@@ -134,6 +144,7 @@ def enhance_config():
     ).encode('utf-8')
 
 def enhance_issues(inventory):
+    if OWN_FILES:return []
     bad = []
     for key, path, expected in enhance_files():
         if not inventory.verify(path, expected, category='immutable_model',
@@ -217,6 +228,8 @@ RC28_RECIPE_INPUTS = {
 # These two import changes avoid loading the web app during standalone installs.
 # Only these exact source digests have equivalent RC30 provisioning behavior.
 RECIPE_EQUIVALENTS = {
+    # RC38 changes only which folder recognition reads; the pinned model revisions are unchanged.
+    'f1a2787adf0c018af8d56775fcb2627e80e036a45f2bc8aa144e79b2a776f66c': 'ffb23b919fb1e77f7798bf6e44754d2799807384f49845909ae1c34c80fb8804',
     # RC37 changes only how reference voices are written; starter music is unchanged.
     'ff762bbfb6bf62b183a43b35eddcef1b23df1cc3274721b846a690707e05bb26': 'bdf71e56c80d1ba032c791f41c7b328c024a199665fa53ba63eb16df249b7bb2',
     'b5ddded4cdfa74608e3d60041d644a99cd904b5e2867701dafd4a4839e8c6c5f': '2b8524a77c0cfae906ec7c6b2d74aa8d5a8706c8f5a4a71cc9bd02ed7af4aa84',
@@ -247,7 +260,7 @@ def recipe(name,compute,models,legacy=False):
             'pack-sounds': ('requirements-windows/sounds.json',),
         }.get(name, ())
         # Increment an individual recipe's revision when inline provisioning pins change.
-        revisions = {'voice-enhance': ENHANCE_REVISION, 'voice-cosyvoice': '074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc'}
+        revisions = {'voice-enhance': ENHANCE_REVISION, 'voice-cosyvoice': '074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc','model-ru-stress': RU_STRESS_REVISION}
         fingerprint = [name, revisions.get(name, '1'), [input_digest(ROOT/path) for path in inputs]]
         profile = ('cuda' if compute=='cuda' else 'cpu') if name=='shared-audio' else compute if name in {'image','video'} else 'system'
         return [profile, name=='shared-audio' and 'chatterbox' in models,
@@ -507,6 +520,9 @@ class Inventory:
             if name in ('voice-enhance', 'voice-cosyvoice'):
                 prefix = (VOICE/'espeech-venv').relative_to(ROOT).as_posix() + '/'
                 owned = {key: value for key, value in owned.items() if not key.startswith(prefix)}
+            if OWN_FILES:
+                models = MODELS.relative_to(ROOT).as_posix() + '/'
+                owned = {key: value for key, value in owned.items() if not key.startswith(models)}
             bad = [key for key, value in owned.items() if actual.get(key) != value]
             for key in bad:
                 self.verify(ROOT/key, owned[key], category='component_receipt',

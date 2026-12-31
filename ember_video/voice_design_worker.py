@@ -69,8 +69,9 @@ def main(p):
     v=enroll(p/'mixed.wav',spec.name,'adult_male' if spec.gender=='male' else 'adult_female' if spec.gender=='female' else 'general','extended',hidden=True)
     v.update(language=spec.language,gender=spec.gender,design_recipe=spec.model_dump(),source_names=[spec.name+'.wav'])
     from ember_video.voice_processing import Processing,save
+    from ember_video.library_paths import voices_dir
     save(HOME,v['id'],Processing(model='espeech_ru' if spec.language=='ru' else 'chatterbox',quality='quality').model_dump())
-    v.pop('hidden',None);write_json(HOME/'voices'/(v['id']+'.json'),v)
+    v.pop('hidden',None);write_json(voices_dir(HOME)/(v['id']+'.json'),v)
     write_json(p/'result.json',dict(voice_id=v['id'],duration=len(wave)/sr,weights=weights))
 
 if __name__=='__main__':main(Path(sys.argv[1]))

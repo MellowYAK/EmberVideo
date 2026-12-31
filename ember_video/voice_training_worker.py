@@ -5,6 +5,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path[:0]=[str(ROOT/'ember_video'),str(ROOT/'scripts')]
 from voice_engine import HOME
 from ember_video.voice_job_io import read_json,write_json
+from ember_video.library_paths import folder,training_dir,whisper
 
 def progress(p,stage,**data):write_json(p/'progress.json',dict(stage=stage,**data))
 
@@ -12,7 +13,7 @@ def prepare(p,row):
     import numpy as np,soundfile as sf
     from voice_engine import load_audio
     from faster_whisper import WhisperModel
-    model=WhisperModel('small',device='cpu',compute_type='int8',download_root=str(HOME/'models/whisper'),local_files_only=True)
+    model=WhisperModel(whisper(HOME),device='cpu',compute_type='int8',download_root=str(HOME/'models/whisper'),local_files_only=True)
     out=p/'clips';out.mkdir(exist_ok=True);clips=[];total=0
     for index,source in enumerate(row['sources']):
         progress(p,'transcribing',completed=index,total=len(row['sources']))
@@ -41,7 +42,7 @@ def prepare(p,row):
 def auto_review(p,row):
     import re
     from faster_whisper import WhisperModel
-    model=WhisperModel('small',device='cpu',compute_type='int8',download_root=str(HOME/'models/whisper'),local_files_only=True)
+    model=WhisperModel(whisper(HOME),device='cpu',compute_type='int8',download_root=str(HOME/'models/whisper'),local_files_only=True)
     clips=read_json(p/'dataset.json')
     def words(text):
         return re.findall(r"[^\W_]+",text.casefold().replace('ё','е'))
@@ -61,10 +62,9 @@ def f5_samples(p,row,clips):
     import torch,soundfile as sf
     from f5_tts.infer.utils_infer import load_model
     from f5_tts.model import DiT
-    from voice_models import ESPEECH_FOLDER
     from voice_russian import frontend
     from voice_espeech import model_text
-    weights=HOME/'models'/ESPEECH_FOLDER
+    weights=folder(HOME,'espeech')
     model=load_model(DiT,dict(dim=1024,depth=22,heads=16,ff_mult=2,text_dim=512,conv_layers=4),str(weights/'espeech_tts_rlv2.pt'),vocab_file=str(weights/'vocab.txt'),device='cpu')
     model.transformer.checkpoint_activations=True
     front=frontend(HOME);data=[]
@@ -158,7 +158,7 @@ def train(p,row):
 
 if __name__=='__main__':
     os.environ['HF_HUB_OFFLINE']='1';os.environ['HF_HOME']=str(HOME/'models')
-    ident,action=sys.argv[1:];p=HOME/'training'/ident
+    ident,action=sys.argv[1:];p=training_dir(HOME)/ident
     try:
         row=read_json(p/'session.json')
         {'prepare':prepare,'auto_review':auto_review,'train':train}[action](p,row)

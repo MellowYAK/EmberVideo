@@ -6,7 +6,8 @@ from . import dubbing as d
 from . import media
 from .dubbing import write_json
 from .voice_job_io import read_json
-MODELS=media.AUDIO_HOME/'models/dubbing'
+from .library_paths import folder as library_folder
+MODELS=library_folder(media.AUDIO_HOME,'dubbing')
 def ffmpeg(args):
  import imageio_ffmpeg
  subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-hide_banner','-loglevel','error','-y',*map(str,args)],check=True,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),timeout=3600)

@@ -11,7 +11,7 @@ partial class Setup:Form {
  System.Collections.Generic.HashSet<string> models=new System.Collections.Generic.HashSet<string>(new[]{"chatterbox","espeech","qwen","cosyvoice","enhance","he-pronunciation","whisper","hebrew-turbo","hebrew-full","zimage","ltx"});
  System.Collections.Generic.HashSet<string> packs=new System.Collections.Generic.HashSet<string>(new[]{"music","sounds","voices-en","voices-he","voices-ru"});
  bool optionalGit=true,verbosePip=false;
- string resourceMode="standard",attemptLog="";
+ string resourceMode="standard",attemptLog="";bool ownFiles;
  int itemDone=0,itemTotal=0,itemFailed=0;
  string itemPhase="",downloadProgress="",categoryProgress="",transferProgress="",installProgress="",scanProgress="",failedComponents="";
  const int LastPage=8;
@@ -250,11 +250,13 @@ partial class Setup:Form {
    }
   }
   optionalGit=OptionsValue(json,"tools")!="required";
+  ownFiles=OptionsValue(json,"model_files")=="own";
   // The first page owns the explicit mode.
  }
  void SavePage(){if(page==0&&path!=null)folder=path.Text.Trim();}
  string Models(){var list=new System.Collections.Generic.List<string>(models);list.Sort();return list.Count==0?"none":String.Join(",",list.ToArray());}
  string Packs(){var list=new System.Collections.Generic.List<string>(packs);list.Sort();return list.Count==0?"none":String.Join(",",list.ToArray());}
+ bool OwnFiles(){return ownFiles&&!focused;}
  bool HasFeature(string id){return Array.IndexOf(Components().Split(','),id)>=0;}
  bool GitRequired(){return HasFeature("audio")&&(models.Contains("cosyvoice")||models.Contains("enhance"))||HasFeature("video")&&models.Contains("ltx");}
  string CurrentDestination(){try{return Destination();}catch{return folder;}}
@@ -430,6 +432,13 @@ partial class Setup:Form {
    ModelRow(3,"cosyvoice","voice-cosyvoice",@".tools\voice\models\Fun-CosyVoice3-0.5B-2512",voice);
    ModelRow(4,"enhance","voice-enhance",@".tools\voice\models\resemble-enhance\enhancer_stage2",voice);
    ModelRow(5,"he-pronunciation","model-he-pronunciation",@".tools\voice\models\phonikud-1.0.int8.onnx",voice);
+   if(!focused){
+    foreach(Control c in content.Controls)c.Top+=92;
+    var own=new CheckBox{Top=0,Width=490,Height=24,Text=L("own_files"),Checked=ownFiles};
+    own.CheckedChanged+=delegate{ownFiles=own.Checked;};
+    content.Controls.Add(own);
+    content.Controls.Add(new Label{Left=22,Top=25,Width=465,Height=64,Text=L("own_files_body"),ForeColor=Color.FromArgb(90,100,118)});
+   }
   }
   if(page==5){
    ModelRow(0,"whisper","model-whisper",@".tools\voice\models\whisper",true,HasFeature("dubbing"));
@@ -453,7 +462,7 @@ partial class Setup:Form {
   }
   if(page==LastPage){
    string target=CurrentDestination();if(Existing(target))Picture("screens/repair");
-   content.Controls.Add(new TextBox{ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,Width=510,Height=176,Text=target+"\r\n"+compute.ToUpperInvariant()+(packageOnly?" — "+L("vm_package_test"):"")+"\r\n"+L("components")+": "+Components()+"\r\n"+L("engines")+": "+Models()+"\r\n"+L("media_packs")+": "+Packs()+"\r\n"+L(resourceMode=="low"?"resource_low":"resource_standard")+"\r\n"+L("driver_unchanged")});
+   content.Controls.Add(new TextBox{ReadOnly=true,Multiline=true,ScrollBars=ScrollBars.Vertical,Width=510,Height=176,Text=target+"\r\n"+compute.ToUpperInvariant()+(packageOnly?" — "+L("vm_package_test"):"")+"\r\n"+L("components")+": "+Components()+"\r\n"+L("engines")+": "+Models()+(OwnFiles()?" — "+L("own_files_summary"):"")+"\r\n"+L("media_packs")+": "+Packs()+"\r\n"+L(resourceMode=="low"?"resource_low":"resource_standard")+"\r\n"+L("driver_unchanged")});
    bool sidecar=File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"EmberVideo-PrivateBridge.json"));
    bool existingRelay=File.Exists(Path.Combine(target,".tools","services","host.json"));
    bool localConfig=File.Exists(Path.Combine(target,"EmberVideo-PrivateBridge.json"));
@@ -644,7 +653,7 @@ partial class Setup:Form {
     if(File.Exists(priorReceipt))previousVersion=OptionsValue(File.ReadAllText(priorReceipt),"version");
    }
    report("INSTALL_ATTEMPT_START version="+ReleaseVersion()+" previous_version="+previousVersion+" profile="+compute+" components="+Components()+" destination="+dir+" trigger=owner_confirmed");
-   report("INSTALL_SELECTION origin=user_wizard compute="+compute+" components="+Components()+" models="+Models()+" packs="+Packs()+" tools="+(optionalGit?"all":"required")+" package_only="+packageOnly);
+   report("INSTALL_SELECTION origin=user_wizard compute="+compute+" components="+Components()+" models="+Models()+" model_files="+(OwnFiles()?"own":"download")+" packs="+Packs()+" tools="+(optionalGit?"all":"required")+" package_only="+packageOnly);
    report("INSTALL_HISTORY selection_receipt="+File.Exists(Path.Combine(dir,".tools","setup","attempt-options.json"))+" action=explicit_user_selection_preferred");
    string backup=null;var changed=new System.Collections.Generic.List<string>();var created=new System.Collections.Generic.List<string>();bool extractionStarted=false;bool committed=false;
    try{
@@ -787,6 +796,7 @@ partial class Setup:Form {
    string args="-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \""+Path.Combine(focused?runDir:dir,"Setup.ps1")+"\" -Resume";
    report("INSTALL_OPTIONS_SOURCE user_wizard_previous_receipt_ignored=true");args+=" -Components "+Components()+" -Compute "+compute+" -Language "+lang+" -Models "+Models()+" -Packs "+Packs()+" -Tools "+(optionalGit?"all":"required");
    args+=" -ResourceMode "+(focused?"standard":resourceMode);
+   args+=" -ModelFiles "+(OwnFiles()?"own":"download");
    if(focused)args+=" -Focused -Scope "+String.Join(",",Required());
    if(verbosePip)args+=" -VerbosePip";
    if(packageOnly&&VirtualMachine())args+=" -PackageOnly";

@@ -10,12 +10,15 @@ import gc
 import json
 import os
 import re
+import sys
 import time
 import threading
 
 ROOT=Path(__file__).resolve().parents[1]
 HOME=Path(os.environ.get('EMBER_VOICE_HOME',ROOT/'.tools/voice'))
 os.environ.setdefault('HF_HOME',str(HOME/'models'))
+if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
+from ember_video.library_paths import voices_dir
 LOCK=threading.Lock()
 
 def load_chatterbox(cls):
@@ -42,7 +45,7 @@ def profiles(include_hidden=False):
     for entry in json.loads((LIBRARY/'manifest.json').read_text(encoding='utf-8')):
         if not (LIBRARY/entry['file']).is_file():continue
         values.append({**entry,**saved.get(entry['id'],{}),'reference_audio':True})
-    for p in sorted((HOME/'voices').glob('*.json')):
+    for p in sorted(voices_dir(HOME).glob('*.json')):
         value=json.loads(p.read_text(encoding='utf-8'));values.append(value)
     favorites=HOME/'favorites.json'
     pinned=json.loads(favorites.read_text(encoding='utf-8')) if favorites.exists() else {}
@@ -84,7 +87,7 @@ def reference(voice,_seen=None):
         if not entry:raise ValueError('voice_invalid')
         return str(LIBRARY/entry['file'])
     if not re.fullmatch(r'voice_[a-f0-9]{24}',voice):raise ValueError('voice_invalid')
-    path=HOME/'voices'/(voice+'.wav')
+    path=voices_dir(HOME)/(voice+'.wav')
     if not path.is_file():raise ValueError('voice_missing')
     return str(path)
 
@@ -139,7 +142,7 @@ def enroll(source,name,category,mode='quick',hidden=False):
         selected.extend(source_segments)
         segment_sources.extend([source_index]*len(source_segments))
     if best is None:raise ValueError('reference_duration')
-    vid='voice_'+secrets.token_hex(12);folder=HOME/'voices';folder.mkdir(parents=True,exist_ok=True)
+    vid='voice_'+secrets.token_hex(12);folder=voices_dir(HOME);folder.mkdir(parents=True,exist_ok=True)
     sf.write(folder/(vid+'.wav'),best,sr,subtype='PCM_16')
     if mode=='extended':sf.write(folder/(vid+'-extended.wav'),np.concatenate(selected),sr,subtype='PCM_16')
     archive=folder/'sources'/vid;archive.mkdir(parents=True)
@@ -339,13 +342,13 @@ class Engine:
                                 if len(self.condition_cache)>=4:self.condition_cache.pop(next(iter(self.condition_cache)))
                                 self.condition_cache[key]=copy.deepcopy(self.tts.conds).to('cpu')
                         source_voice=Path(ref).stem
-                        extended=HOME/'voices'/(source_voice+'-extended.wav')
+                        extended=voices_dir(HOME)/(source_voice+'-extended.wav')
                         if spec.get('quality')=='quality' and extended.exists():
                             import torch
                             samples,_=librosa.load(extended,sr=16000)
                             # Embedding averages preserve speaker identity across several utterances;
                             # the linguistic/decoder prompt remains a short continuous clean clip.
-                            metadata=json.loads((HOME/'voices'/(source_voice+'.json')).read_text(encoding='utf-8'))
+                            metadata=json.loads((voices_dir(HOME)/(source_voice+'.json')).read_text(encoding='utf-8'))
                             lengths=metadata.get('segment_seconds',[])
                             if lengths:
                                 boundaries=np.rint(np.cumsum([0]+lengths)*16000).astype(int)

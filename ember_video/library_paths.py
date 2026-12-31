@@ -1,0 +1,230 @@
+"""Where voices, trainings and engine files are kept.
+
+Defaults stay inside the installation. The control panel can point each kind of
+content, or a single engine, at a folder that already exists on this computer.
+Selecting a folder only reads it: nothing is moved, renamed or deleted there.
+New voices and new trainings are written to the selected folders.
+"""
+import json,os
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[1]
+PINS=json.loads((ROOT/'requirements-windows/snapshot-models.json').read_text(encoding='utf-8'))
+
+def _hub(name):
+    spec=PINS[name];folder='models--'+spec['repo'].replace('/','--');tail='snapshots/'+spec['revision']
+    return (spec['cache']+'/'+folder+'/'+tail,folder+'/'+tail,tail),tuple(spec['required'])
+
+def _part(names,required):return dict(names=tuple(names),required=tuple(required))
+
+# names: where the part may sit under a selected folder, the installed place first.
+# '' is the selected folder itself. required: files Ember opens.
+ENGINES={
+    'chatterbox':dict(files=_part(*_hub('model-chatterbox'))),
+    'espeech':dict(files=_part(['ESpeech-TTS-1_RL-V2'],['espeech_tts_rlv2.pt','vocab.txt']),
+                   vocoder=_part(['vocos-mel-24khz'],['config.yaml','pytorch_model.bin'])),
+    'qwen':dict(files=_part(['Qwen3-TTS-12Hz-1.7B-Base'],['model.safetensors','config.json','speech_tokenizer/model.safetensors'])),
+    'cosyvoice':dict(files=_part(['Fun-CosyVoice3-0.5B-2512'],['llm.pt','flow.pt','hift.pt','cosyvoice3.yaml','campplus.onnx','speech_tokenizer_v3.onnx','CosyVoice-BlankEN/model.safetensors'])),
+    'enhance':dict(files=_part(['resemble-enhance/enhancer_stage2','enhancer_stage2'],['hparams.yaml','ds/G/latest','ds/G/default/mp_rank_00_model_states.pt'])),
+    'he-pronunciation':dict(dicta=_part([''],['dicta-1.0.int8.onnx']),
+                            tokenizer=_part(['dictabert-large-char-menaked','hub/models--dicta-il--dictabert-large-char-menaked/snapshots/*'],['tokenizer.json']),
+                            phonikud=_part([''],['phonikud-1.0.int8.onnx'])),
+    'ru-stress':dict(files=_part(['ruaccent'],['dictionary/accents.json.gz','dictionary/omographs.json.gz','dictionary/yo_words.json.gz','dictionary/yo_homographs.json.gz','dictionary/rule_engine/accents.json','nn/nn_accent/model.onnx','nn/nn_stress_usage_predictor/model.onnx','nn/nn_yo_homograph_resolver/model.onnx','nn/nn_omograph/turbo3.1/model.onnx'])),
+    'whisper':dict(files=_part(*_hub('model-whisper'))),
+    'hebrew-turbo':dict(files=_part(['ivrit-large-v3-turbo'],['model.bin','config.json','tokenizer.json'])),
+    'hebrew-full':dict(files=_part(['ivrit-large-v3'],['model.bin','config.json','tokenizer.json'])),
+    'dubbing':dict(files=_part(['dubbing'],['sources.json','embedding.onnx','sherpa-onnx-pyannote-segmentation-3-0/model.onnx'])),
+}
+# Files of the engine program. They come from setup, never from a selected folder.
+PROGRAMS={
+    'chatterbox':['venv/Lib/site-packages/chatterbox/mtl_tts.py'],
+    'espeech':['espeech-venv/Scripts/python.exe'],
+    'qwen':['qwen-venv/Scripts/python.exe'],
+    'cosyvoice':['cosyvoice-venv/Scripts/python.exe','cosyvoice-source/cosyvoice/cli/cosyvoice.py'],
+    'enhance':['enhance-venv/Scripts/python.exe','resemble-runtime/resemble_enhance/enhancer/inference.py'],
+    'ru-stress':['venv/Lib/site-packages/ruaccent/koziev/rulemma/rulemma.py'],
+    'dubbing':['dubbing-venv/Scripts/python.exe'],
+}
+KINDS=('voices','training','engines')
+
+def settings_file(home):return Path(home)/'library-paths.json'
+
+def read(home):
+    path=settings_file(home)
+    if not path.is_file():return {}
+    data=json.loads(path.read_text(encoding='utf-8'))
+    return data if isinstance(data,dict) else {}
+
+def _chosen(home,kind):
+    value=(read(home).get('engine') or {}).get(kind) if kind in ENGINES else read(home).get(kind)
+    return Path(value) if value else None
+
+def voices_dir(home):return _chosen(home,'voices') or Path(home)/'voices'
+def training_dir(home):return _chosen(home,'training') or Path(home)/'training'
+
+def _match(base,part,itself=False):
+    """The folder under base that holds every required file, or None."""
+    names=part['names']+(('',) if itself else ())
+    for name in names:
+        places=sorted(base.glob(name)) if '*' in name else [base/name if name else base]
+        for place in places:
+            if all((place/file).is_file() for file in part['required']):return place
+    return None
+
+def _search(home,engine,part):
+    spec=ENGINES[engine][part];own=_chosen(home,engine);common=_chosen(home,'engines')
+    if own:
+        # A second part, such as a vocoder, often lies next to the selected folder.
+        for base,itself in ((own,True),(own/'models',False),(own.parent,False)):
+            found=_match(base,spec,itself)
+            if found:return found,'own'
+    if common:
+        found=_match(common,spec)
+        if found:return found,'common'
+    found=_match(Path(home)/'models',spec)
+    return (found,'installed') if found else (None,'missing')
+
+def find(home,engine,part='files'):return _search(home,engine,part)[0]
+
+def folder(home,engine,part='files'):
+    """Existing files if there are any, otherwise the place setup installs to."""
+    return find(home,engine,part) or Path(home)/'models'/ENGINES[engine][part]['names'][0]
+
+def whisper(home):
+    """Argument for WhisperModel: a folder, or the name it resolves in its own cache."""
+    found=find(home,'whisper')
+    return str(found) if found else 'small'
+
+def hebrew_asr(home):
+    """Engine ID and folder. The full model wins only when it was selected explicitly."""
+    order=('hebrew-full','hebrew-turbo') if _chosen(home,'hebrew-full') else ('hebrew-turbo','hebrew-full')
+    for engine in order:
+        found=find(home,engine)
+        if found:return engine,found
+    return 'hebrew-turbo',folder(home,'hebrew-turbo')
+
+def _missing(base,engine):
+    """Files not found when base is the folder of this one engine."""
+    result=[]
+    for spec in ENGINES[engine].values():
+        if any(_match(b,spec,own) for b,own in ((base,True),(base/'models',False),(base.parent,False))):continue
+        partial=[base/n if n else base for n in spec['names'] if '*' not in n]
+        place=next((p for p in partial if p.is_dir()),base)
+        result+=[file for file in spec['required'] if not (place/file).is_file()]
+    return result
+
+def _voice_count(path):return sum(1 for p in path.glob('voice_*.json'))
+def _training_count(path):return sum(1 for p in path.glob('*/session.json'))
+
+class FolderError(ValueError):
+    def __init__(self,key,detail=''):super().__init__(key);self.key=key;self.detail=detail
+
+def resolve_choice(kind,value):
+    """Turn what the person selected into the exact folder, or explain what is missing."""
+    value=value.strip().strip('"')
+    path=Path(value)
+    if not path.is_absolute() or value.startswith(('\\\\','//')):raise FolderError('library_path_invalid')
+    if not path.is_dir():raise FolderError('library_path_missing')
+    path=Path(os.path.abspath(path))
+    if kind in ('voices','training'):
+        count=_voice_count if kind=='voices' else _training_count
+        # The parent of a voices or training folder is a common selection.
+        if not count(path) and (path/kind).is_dir():path=path/kind
+        if not count(path) and any(path.iterdir()):raise FolderError('library_'+kind+'_none')
+        return path
+    if kind=='engines':
+        for base in (path,path/'models'):
+            if any(_match(base,part) for engine in ENGINES.values() for part in engine.values()):return base
+        raise FolderError('library_engines_none')
+    if kind not in ENGINES:raise FolderError('library_path_invalid')
+    missing=_missing(path,kind)
+    if missing:raise FolderError('library_engine_missing',', '.join(missing))
+    return path
+
+def training_busy(home):
+    for path in training_dir(home).glob('*/session.json'):
+        try:
+            if json.loads(path.read_text(encoding='utf-8')).get('status') in ('queued','preparing','training'):return True
+        except (OSError,ValueError):continue
+    return False
+
+def choose(home,kind,value):
+    """Save one selection. An empty value returns to the installed folder."""
+    if kind not in KINDS and kind not in ENGINES:raise FolderError('library_path_invalid')
+    path=resolve_choice(kind,value) if value.strip() else None
+    if kind=='training' and training_busy(home):raise FolderError('busy')
+    data=read(home);target=data.setdefault('engine',{}) if kind in ENGINES else data
+    if path:target[kind]=str(path)
+    else:target.pop(kind,None)
+    from ember_video.voice_job_io import write_json
+    Path(home).mkdir(parents=True,exist_ok=True)
+    write_json(settings_file(home),data)
+
+def detect(value):
+    """Which of the three kinds one parent folder contains. Saves nothing."""
+    result={}
+    for kind in KINDS:
+        try:path=resolve_choice(kind,value)
+        except FolderError as error:
+            if error.key in ('library_path_invalid','library_path_missing'):raise
+            continue
+        if kind=='voices' and not _voice_count(path) or kind=='training' and not _training_count(path):continue
+        result[kind]=str(path)
+    if not result:raise FolderError('library_nothing_found')
+    return result
+
+def _tree(rows):
+    """Indented listing from relative file paths."""
+    lines=[];seen=set()
+    for row in rows:
+        pieces=row.split('/')
+        for depth in range(len(pieces)):
+            key='/'.join(pieces[:depth+1])
+            if key in seen:continue
+            seen.add(key)
+            lines.append('    '*(depth+1)+pieces[depth]+('\\' if depth<len(pieces)-1 else ''))
+    return lines
+
+def _engine_rows(engine):
+    rows=[]
+    for spec in ENGINES[engine].values():
+        name=spec['names'][0]
+        rows+=[(name+'/' if name else '')+file for file in spec['required']]
+    return rows
+
+def layout(kind):
+    """Example of a correct folder, built from the same file lists that are checked."""
+    if kind=='voices':
+        return '\n'.join(['voices\\','    voice_<24 hex>.json','    voice_<24 hex>.wav','    voice_<24 hex>-extended.wav','    sources\\','        voice_<24 hex>\\','            0','            1'])
+    if kind=='training':
+        return '\n'.join(['training\\','    <24 hex>\\','        session.json','        adapter.pt','        reference.wav','        dataset.json','        clips\\'])
+    if kind=='engines':return '\n'.join(['models\\']+_tree([row for engine in ENGINES for row in _engine_rows(engine)]))
+    parts=ENGINES[kind]
+    if len(parts)==1:
+        # One part: the selected folder may be the engine folder itself.
+        spec=parts['files'];title='<folder>' if kind in ('chatterbox','whisper') else spec['names'][0].split('/')[-1]
+        return '\n'.join([title+'\\']+_tree(spec['required']))
+    return '\n'.join(['<folder>\\']+_tree(_engine_rows(kind)))
+
+def status(home):
+    home=Path(home);rows=[]
+    for kind,path,count in (('voices',voices_dir(home),_voice_count),('training',training_dir(home),_training_count)):
+        exists=path.is_dir();chosen=_chosen(home,kind)
+        rows.append(dict(kind=kind,selected=str(chosen or ''),path=str(path),default=str(home/kind),
+                         state='missing_folder' if chosen and not exists else 'ok',count=count(path) if exists else 0,layout=layout(kind)))
+    common=_chosen(home,'engines')
+    rows.append(dict(kind='engines',selected=str(common or ''),path=str(common or home/'models'),default=str(home/'models'),
+                     state='missing_folder' if common and not common.is_dir() else 'ok',
+                     count=sum(all(_search(home,engine,part)[0] for part in parts) for engine,parts in ENGINES.items()),
+                     total=len(ENGINES),layout=layout('engines')))
+    engines=[]
+    for engine,parts in ENGINES.items():
+        found={name:_search(home,engine,name) for name in parts}
+        complete=all(path for path,_ in found.values())
+        first=next(iter(found.values()))
+        missing=[file for name,(path,_) in found.items() if not path for file in parts[name]['required']]
+        engines.append(dict(kind=engine,selected=str(_chosen(home,engine) or ''),path=str(first[0] or ''),
+                            source=first[1],complete=complete,missing=missing,
+                            program=all((home/file).is_file() for file in PROGRAMS.get(engine,['venv/Scripts/python.exe'])),
+                            layout=layout(engine)))
+    return dict(folders=rows,engines=engines)

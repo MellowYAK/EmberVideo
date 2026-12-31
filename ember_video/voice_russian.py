@@ -30,8 +30,9 @@ class RussianFrontend:
 @lru_cache(maxsize=1)
 def frontend(home):
     from ruaccent import RUAccent
+    from ember_video.library_paths import folder
     model=RUAccent()
-    model.load(omograph_model_size='turbo3.1',use_dictionary=True,device='CPU',workdir=str(home/'models/ruaccent'))
+    model.load(omograph_model_size='turbo3.1',use_dictionary=True,device='CPU',workdir=str(folder(home,'ru-stress')))
     configure_accent_inputs(model.accent_model)
     return RussianFrontend(model)
 

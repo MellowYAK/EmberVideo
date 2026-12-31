@@ -14,8 +14,8 @@ def load(home):
     os.environ['HF_HUB_OFFLINE']='1'
     sys.path[:0]=[str(home/'cosyvoice-source'),str(home/'cosyvoice-source/third_party/Matcha-TTS')]
     from cosyvoice.cli.cosyvoice import AutoModel
-    from ember_video.voice_models import COSY_FOLDER
-    return AutoModel(model_dir=str(home/'models'/COSY_FOLDER),fp16=torch_device()=='cuda')
+    from ember_video.library_paths import folder as library_folder
+    return AutoModel(model_dir=str(library_folder(home,'cosyvoice')),fp16=torch_device()=='cuda')
 
 RUNTIME={}
 

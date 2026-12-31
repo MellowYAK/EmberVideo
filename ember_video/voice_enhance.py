@@ -5,7 +5,8 @@ ROOT=Path(__file__).resolve().parents[1]
 HOME=ROOT/'.tools/voice'
 
 def available():
-    return all(p.is_file() for p in [HOME/'enhance-venv/Scripts/python.exe',HOME/'models/resemble-enhance/enhancer_stage2/ds/G/default/mp_rank_00_model_states.pt',HOME/'resemble-runtime/resemble_enhance/enhancer/inference.py'])
+    from ember_video.library_paths import find
+    return find(HOME,'enhance') is not None and all(p.is_file() for p in [HOME/'enhance-venv/Scripts/python.exe',HOME/'resemble-runtime/resemble_enhance/enhancer/inference.py'])
 
 def finish(folder,result,progress,engine):
     from local_gpu_slot import acquire,release
@@ -60,15 +61,17 @@ def run(source,target,settings_path=None):
     from torchaudio.functional import resample
     sys.path.insert(0,str(ROOT))
     from ember_video.enhance_options import EnhanceOptions
+    from ember_video.library_paths import folder as library_folder
+    weights=library_folder(HOME,'enhance')
     settings=EnhanceOptions.model_validate_json(settings_path.read_text(encoding='utf-8')) if settings_path else EnhanceOptions()
     wav,sr=sf.read(source,dtype='float32',always_2d=True)
     audio=torch.from_numpy(wav.mean(axis=1))
     if settings.enhance_strength==0:
         sf.write(target,mix(audio.numpy(),audio.numpy(),0,settings.enhance_gain),sr,subtype='PCM_24');return
     if settings.enhance_method=='denoise':
-        out,rate=denoise(audio,sr,'cuda',run_dir=HOME/'models/resemble-enhance/enhancer_stage2')
+        out,rate=denoise(audio,sr,'cuda',run_dir=weights)
     else:
-        out,rate=enhance(audio,sr,'cuda',nfe=settings.enhance_steps,solver='midpoint',lambd=settings.enhance_denoise,tau=.5,run_dir=HOME/'models/resemble-enhance/enhancer_stage2')
+        out,rate=enhance(audio,sr,'cuda',nfe=settings.enhance_steps,solver='midpoint',lambd=settings.enhance_denoise,tau=.5,run_dir=weights)
     values=out.detach().cpu().numpy()
     if not np.isfinite(values).all() or abs(len(values)/rate-len(audio)/sr)>.1:raise ValueError('enhance_failed')
     original=resample(audio,sr,rate).numpy() if sr!=rate else audio.numpy()

@@ -9,6 +9,7 @@ param(
  [switch]$Focused,
  [string]$Scope='',
  [ValidateSet('standard','low')][string]$ResourceMode='standard',
+ [ValidateSet('download','own')][string]$ModelFiles='download',
  [switch]$VerbosePip,
  [switch]$PackageOnly,
  [string]$Repair='',
@@ -87,6 +88,7 @@ if($Resume){
   if(-not $PSBoundParameters.ContainsKey('Tools') -and $null -ne $saved.tools){$Tools=$saved.tools}
   if(-not $PSBoundParameters.ContainsKey('Compute')){$Compute=$saved.compute}
   if(-not $PSBoundParameters.ContainsKey('Language')){$Language=$saved.language}
+  if(-not $PSBoundParameters.ContainsKey('ModelFiles') -and $saved.model_files -in @('download','own')){$ModelFiles=$saved.model_files}
   if(-not $PSBoundParameters.ContainsKey('ResourceMode') -and $saved.resource_mode -in @('standard','low')){$ResourceMode=$saved.resource_mode}
   }
  }
@@ -103,9 +105,9 @@ function Save-AttemptOptions($Options){
 Assert-EmberComponents $Components
 Write-RunManifest 'running'
 $runStatus='failed'
-Save-AttemptOptions (@{components=$Components;models=$Models;packs=$Packs;tools=$Tools;compute=$Compute;language=$Language;resource_mode=$ResourceMode})
+Save-AttemptOptions (@{components=$Components;models=$Models;packs=$Packs;tools=$Tools;compute=$Compute;language=$Language;resource_mode=$ResourceMode;model_files=$ModelFiles})
 # The GUI writes sanitized stdout. Avoid a second raw transcript with credentials.
-Write-Output ('INSTALL_PLAN '+(@{components=$Components;models=$Models;packs=$Packs;tools=$Tools;compute=$Compute;repair=$Repair;reason='explicit_parameters_then_saved_defaults'}|ConvertTo-Json -Compress))
+Write-Output ('INSTALL_PLAN '+(@{components=$Components;models=$Models;model_files=$ModelFiles;packs=$Packs;tools=$Tools;compute=$Compute;repair=$Repair;reason='explicit_parameters_then_saved_defaults'}|ConvertTo-Json -Compress))
 $toolsRoot=Join-Path $targetRoot '.tools'
 $tempRoot=if($ResourceMode -eq 'low'){$script:runDir}else{[IO.Path]::GetTempPath()}
 $downloads=Join-Path $tempRoot ('setup-'+[guid]::NewGuid().ToString('N').Substring(0,8))
@@ -161,7 +163,7 @@ if(-not $PackageOnly -and ($Compute -eq 'auto' -or $Compute -notin $inventory.av
 $env:EMBER_SETUP_PROFILE=$Compute
 if($PackageOnly){Write-Output ('VM PACKAGE-ONLY TEST: '+$Compute+'; accelerator not validated; no driver installation or inference.')}
 $env:MAX_JOBS='2';$env:OMP_NUM_THREADS='2';$env:MKL_NUM_THREADS='2'
-Save-AttemptOptions (@{components=$Components;models=$Models;packs=$Packs;tools=$Tools;compute=$Compute;requested_compute=$requestedCompute;package_only=[bool]$PackageOnly;language=$Language;resource_mode=$ResourceMode})
+Save-AttemptOptions (@{components=$Components;models=$Models;packs=$Packs;tools=$Tools;compute=$Compute;requested_compute=$requestedCompute;package_only=[bool]$PackageOnly;language=$Language;resource_mode=$ResourceMode;model_files=$ModelFiles})
 $setupDir=Join-Path $toolsRoot 'setup'
 New-Item -ItemType Directory -Force -Path $setupDir|Out-Null
 $inventory|Add-Member -NotePropertyName selected_profile -NotePropertyValue $Compute -Force
@@ -288,7 +290,7 @@ if($Focused){
 }
 if($Focused -and $Components -eq 'core' -and $Models -eq 'none' -and $Packs -eq 'none' -and 'core' -notin $items -and 'media' -notin $items){exit 0}
 Stage 'stage_dependencies'
-$setupArgs=@('scripts/online_setup.py','--components',$Components,'--compute',$Compute,'--models',$Models,'--packs',$Packs,'--resource-mode',$ResourceMode,'--run-dir',$script:runDir)
+$setupArgs=@('scripts/online_setup.py','--components',$Components,'--compute',$Compute,'--models',$Models,'--packs',$Packs,'--resource-mode',$ResourceMode,'--model-files',$ModelFiles,'--run-dir',$script:runDir)
 if($VerbosePip){$setupArgs+='--verbose-pip'}
 if($Repair){$setupArgs+=@('--repair',$Repair)}
 if($PackageOnly){$setupArgs+='--package-only'}

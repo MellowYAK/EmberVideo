@@ -222,3 +222,7 @@ oauth_invalid	Code invalid or expired. Keep the browser page open and try again.
 oauth_done	Decision saved. The browser will continue automatically.	Решение сохранено. Браузер продолжит автоматически.
 repair_existing_required	Repair requires an existing Ember Video application. Select its actual installation folder (not a new RC folder).	Для восстановления выберите действующую папку Ember Video, а не новую папку версии.
 multiple_installations	Multiple Ember installations found. Select the exact existing application folder.	Найдено несколько установок Ember. Выберите точную папку нужной установки.
+own_files	I already have the model files: install the engine programs only	Файлы моделей уже есть: установить только программы движков
+own_files_body	Voice and speech model files are not downloaded. After setup, open the Ember control panel and select your folders for voices, trainings and engines.	Файлы голосовых и речевых моделей не загружаются. После установки откройте панель управления Ember и укажите папки голосов, обучений и движков.
+own_files_summary	programs only, own model folders	только программы, свои папки моделей
+stage_model_ru_stress	Installing Russian stress data	Установка данных русских ударений

@@ -126,7 +126,8 @@ def control(name,action):
                                     raise ValueError('service_busy')
                 for path in (ROOT/'.tools/ember-video/media/text-image').glob('*/status.json'):
                     if json.loads(path.read_text(encoding='utf-8')).get('status') in ('queued','running'):raise ValueError('service_busy')
-                for path in (ROOT/'.tools/voice/training').glob('*/session.json'):
+                from ember_video.library_paths import training_dir
+                for path in training_dir(ROOT/'.tools/voice').glob('*/session.json'):
                     if json.loads(path.read_text(encoding='utf-8')).get('status') in ('queued','preparing','training'):raise ValueError('service_busy')
                 for path in (ROOT/'.tools/voice/designs').glob('*/status.json'):
                     if json.loads(path.read_text(encoding='utf-8')).get('status') in ('queued','running'):raise ValueError('service_busy')

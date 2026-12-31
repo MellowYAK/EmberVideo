@@ -1,5 +1,5 @@
 """Local media supervisor. This port is never forwarded to the cloud."""
-import sys
+import os,subprocess,sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from ember_video.config import ROOT,PUBLIC,t,CATALOG
@@ -139,6 +139,53 @@ def update_stage():
 def update_install():
     from ember_video.release_updates import launch_update
     return launch_update()
+VOICE_HOME=Path(os.environ.get('EMBER_VOICE_HOME',ROOT/'.tools/voice'))
+browse_lock=threading.Lock()
+
+def folder_error(error):
+    message=t(error.key)
+    return HTTPException(409 if error.key=='busy' else 400,message+(' '+error.detail if error.detail else ''))
+
+class FolderChoice(BaseModel):
+    kind:str=Field(max_length=40)
+    path:str=Field(default='',max_length=1000)
+
+@app.get('/library-folders')
+def library_folders():
+    from ember_video.library_paths import status as folder_status
+    return folder_status(VOICE_HOME)
+
+@app.post('/library-folders')
+def choose_library_folder(body:FolderChoice):
+    from ember_video.library_paths import choose,FolderError,status as folder_status
+    try:choose(VOICE_HOME,body.kind,body.path)
+    except FolderError as error:raise folder_error(error)
+    return folder_status(VOICE_HOME)
+
+@app.post('/library-folders/detect')
+def detect_library_folders(body:FolderChoice):
+    from ember_video.library_paths import detect,FolderError
+    try:return detect(body.path)
+    except FolderError as error:raise folder_error(error)
+
+@app.post('/library-folders/browse')
+def browse_library_folder(body:FolderChoice):
+    """Native folder dialog on this computer; the browser cannot return a full path."""
+    from ember_video.windows_shell import powershell_executable
+    if not browse_lock.acquire(blocking=False):raise HTTPException(409,t('library_browse_open'))
+    try:
+        script=("[Console]::OutputEncoding=[Text.Encoding]::UTF8;Add-Type -AssemblyName System.Windows.Forms;"
+                "$d=New-Object System.Windows.Forms.FolderBrowserDialog;$d.ShowNewFolderButton=$true;"
+                "if($env:EMBER_BROWSE_PATH){$d.SelectedPath=$env:EMBER_BROWSE_PATH};"
+                "$o=New-Object System.Windows.Forms.Form;$o.TopMost=$true;$o.ShowInTaskbar=$false;$o.Opacity=0;$o.Show();$o.Activate();"
+                "if($d.ShowDialog($o) -eq 'OK'){[Console]::Write($d.SelectedPath)};$o.Close()")
+        run=subprocess.run([powershell_executable(),'-NoProfile','-STA','-Command',script],env={**os.environ,'EMBER_BROWSE_PATH':body.path},
+                           capture_output=True,timeout=900,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        if run.returncode:raise HTTPException(500,t('library_browse_failed'))
+        return {'path':run.stdout.decode('utf-8','replace').strip().lstrip('\ufeff')}
+    except (OSError,subprocess.TimeoutExpired):raise HTTPException(500,t('library_browse_failed'))
+    finally:browse_lock.release()
+
 @app.get('/diagnostics')
 def diagnostics():
     import httpx,concurrent.futures,time

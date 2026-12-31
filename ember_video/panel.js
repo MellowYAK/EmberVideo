@@ -44,7 +44,7 @@ el('copy-diagnostics').onclick=async()=>{if(!lastDiagnostics)return;const clean=
 el('check-updates').onclick=()=>updateAction('check');
 el('stage-update').onclick=()=>updateAction('stage');
 el('install-update').onclick=()=>{if(!window.confirm(l('update_confirm')))return;updateAction('install');};
-el('ui-language').onchange=async e=>{uiLanguage=e.target.value;document.cookie='ember_language='+uiLanguage+';path=/;max-age=31536000;SameSite=Strict';await refresh();await renderMcp();};
+el('ui-language').onchange=async e=>{uiLanguage=e.target.value;document.cookie='ember_language='+uiLanguage+';path=/;max-age=31536000;SameSite=Strict';await refresh();await renderMcp();await loadFolders();};
 async function renderMcp(){
  try{
   const data=await api('/mcp-configuration');
@@ -58,4 +58,67 @@ el('save-mcp-origin').onclick=async()=>{
  catch(error){el('mcp-config-state').textContent=error.message;}
 };
 
-refresh();renderInventory();renderMcp();setInterval(()=>{if(!busy){refresh();renderMcp();}},5000);
+let libraryBusy=false;
+function folderState(row){
+ if(row.state==='missing_folder')return [labels.library_state_gone,false];
+ if(row.total)return [labels.library_count_engines+' '+row.count+' / '+row.total,row.count>0];
+ if('count' in row)return [labels['library_count_'+row.kind]+' '+row.count,true];
+ if(!row.complete)return [labels.library_state_missing,false];
+ return [labels['library_source_'+row.source]+(row.program?'':' · '+labels.library_program_missing),row.program];
+}
+function folderRow(row){
+ const box=node('div');box.className='folder-row';
+ const title=node('h3',labels['library_kind_'+row.kind.replaceAll('-','_')]);
+ const [text,good]=folderState(row),state=node('p',text);state.className=good?'good':'bad';
+ const line=node('div');line.className='folder-line';
+ const input=node('input');input.type='text';input.dir='ltr';input.value=row.selected;input.placeholder=row.default||row.path||'';input.setAttribute('aria-label',title.textContent);input.autocomplete='off';input.spellcheck=false;
+ const message=node('p');message.setAttribute('role','status');
+ const save=async path=>{
+  if(libraryBusy)return;libraryBusy=true;message.className='';message.textContent=labels.hub_working;
+  try{renderFolders(await api('/library-folders',{kind:row.kind,path}));}
+  catch(error){message.className='bad';message.textContent=error.message;}
+  finally{libraryBusy=false;}
+ };
+ const browse=node('button',labels.library_browse),apply=node('button',labels.library_save),reset=node('button',labels.library_reset);
+ browse.onclick=async()=>{const path=await pickFolder(input.value,message);if(path){input.value=path;await save(path);}};
+ apply.onclick=()=>save(input.value);
+ input.onkeydown=e=>{if(e.key==='Enter')save(input.value);};
+ reset.onclick=()=>save('');reset.disabled=!row.selected;
+ line.append(input,browse,apply,reset);
+ box.append(title,state,line);
+ if(row.path){const where=node('p',labels.library_using+' '),code=node('code',row.path);where.append(code);box.append(where);}
+ if(row.missing&&row.missing.length){const lack=node('p',labels.library_missing_files+' '),code=node('code',row.missing.join(', '));lack.append(code);box.append(lack);}
+ const details=node('details'),tree=node('pre',row.layout);tree.dir='ltr';
+ details.append(node('summary',labels.library_layout),tree);
+ const note=labels['library_layout_'+row.kind.replaceAll('-','_')];if(note)details.append(node('p',note));
+ box.append(details,message);
+ return box;
+}
+async function pickFolder(path,message){
+ message.className='';message.textContent=labels.library_browse_wait;
+ try{const data=await api('/library-folders/browse',{kind:'',path});message.textContent='';return data.path;}
+ catch(error){message.className='bad';message.textContent=error.message;return '';}
+}
+function renderFolders(data){
+ el('library-main').replaceChildren(...data.folders.map(folderRow));
+ el('library-engines').replaceChildren(...data.engines.map(folderRow));
+}
+async function loadFolders(){try{renderFolders(await api('/library-folders'));}catch(error){el('library-main').textContent=error.message;}}
+el('library-parent-browse').onclick=async()=>{const path=await pickFolder(el('library-parent').value,el('library-found'));if(path)el('library-parent').value=path;};
+el('library-detect').onclick=async()=>{
+ const target=el('library-found');if(libraryBusy)return;libraryBusy=true;target.className='';target.textContent=labels.hub_working;
+ try{
+  const found=await api('/library-folders/detect',{kind:'',path:el('library-parent').value});
+  target.replaceChildren(node('p',labels.library_found));
+  for(const [kind,path] of Object.entries(found)){const p=node('p',labels['library_kind_'+kind]+': ');p.append(node('code',path));target.append(p);}
+  const use=node('button',labels.library_use_found);use.className='primary';target.append(use);
+  use.onclick=async()=>{
+   use.disabled=true;
+   try{let data;for(const [kind,path] of Object.entries(found))data=await api('/library-folders',{kind,path});renderFolders(data);target.className='good';target.textContent=labels.hub_done;}
+   catch(error){target.className='bad';target.textContent=error.message;await loadFolders();}
+  };
+ }catch(error){target.className='bad';target.textContent=error.message;}
+ finally{libraryBusy=false;}
+};
+
+refresh().then(loadFolders);renderInventory();renderMcp();setInterval(()=>{if(!busy){refresh();renderMcp();}},5000);

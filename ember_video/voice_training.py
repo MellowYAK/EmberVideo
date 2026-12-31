@@ -7,6 +7,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel,Field,ConfigDict
 from .config import ROOT,t
 from .voice_job_io import read_json,write_json
+from .library_paths import training_dir,voices_dir
 
 router=APIRouter(prefix='/voice-training');pool=ThreadPoolExecutor(max_workers=1);lock=threading.RLock()
 BUSY={'preparing','training','queued'}
@@ -15,7 +16,7 @@ def home():
     return voice_engine.HOME
 def folder(ident):
     if not re.fullmatch('[a-f0-9]{24}',ident):raise HTTPException(404,t('missing'))
-    return home()/'training'/ident
+    return training_dir(home())/ident
 def read(ident):
     p=folder(ident)/'session.json'
     if not p.is_file():raise HTTPException(404,t('missing'))
@@ -25,7 +26,7 @@ def release_child_lease(pid):
     lease=ROOT/'.tools/hunyuan3d/generation.lock'
     if lease.exists() and lease.read_text()==str(pid):lease.unlink(missing_ok=True)
 def recover():
-    for p in (home()/'training').glob('*/session.json'):
+    for p in training_dir(home()).glob('*/session.json'):
         row=read_json(p)
         if row['status'] in BUSY:
             if row.get('worker_pid'):
@@ -48,7 +49,7 @@ class Create(BaseModel):
 
 @router.get('/sessions')
 def sessions():
-    return sorted([read_json(p) for p in (home()/'training').glob('*/session.json')],key=lambda x:x['created_at'],reverse=True)
+    return sorted([read_json(p) for p in training_dir(home()).glob('*/session.json')],key=lambda x:x['created_at'],reverse=True)
 
 @router.post('/sessions')
 def create(body:Create):
@@ -71,7 +72,7 @@ def create(body:Create):
                 if path.is_file():sources.append((s['id'],path,s['name']))
         else:
             for i in range(v.get('source_count',0)):
-                path=home()/'voices'/'sources'/v['id']/str(i)
+                path=voices_dir(home())/'sources'/v['id']/str(i)
                 if path.is_file():sources.append((str(i),path,(v.get('source_names') or [])[i] if i<len(v.get('source_names',[])) else str(i)))
         if not sources:raise HTTPException(400,t('training_originals_required'))
     ident=secrets.token_hex(12);p=folder(ident);p.mkdir(parents=True)
@@ -240,7 +241,7 @@ def register(ident:str):
         v.update(language=row['language'],training_id=ident,training_engine=row['engine'],accent=row['accent'],training_review='needs_listening')
         from .voice_processing import Processing,save
         save(home(),v['id'],Processing(model=row['engine'],quality='quality').model_dump())
-        v.pop('hidden',None);write_json(home()/'voices'/(v['id']+'.json'),v)
+        v.pop('hidden',None);write_json(voices_dir(home())/(v['id']+'.json'),v)
         row['trained_voice_id']=v['id'];put(row);return row
 
 def voice_adapter(voice_id,engine,language):

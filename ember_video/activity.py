@@ -5,6 +5,7 @@ from fastapi import APIRouter,Query
 from fastapi.responses import FileResponse
 from .config import ROOT,HOME
 from .voice_job_io import read_json
+from .library_paths import training_dir
 
 router=APIRouter();lock=threading.RLock();cache={};last_snapshot=None;last_scan=0
 ACTIVE={'queued','running','cancelling','preparing','training'}
@@ -16,7 +17,7 @@ def voice_home():
 def sources():
     v=voice_home()
     return [('text_image',HOME/'media/text-image','status.json'),('image_video',HOME/'media/image-video','status.json'),('video',HOME/'media/jobs','status.json'),('audio',v/'jobs','status.json'),
-            ('dubbing',HOME/'media/dubbing','project.json'),('download',HOME/'media/downloads','meta.json'),('design',v/'designs','status.json'),('training',v/'training','session.json')]
+            ('dubbing',HOME/'media/dubbing','project.json'),('download',HOME/'media/downloads','meta.json'),('design',v/'designs','status.json'),('training',training_dir(v),'session.json')]
 
 def database():
     p=HOME/'activity';p.mkdir(parents=True,exist_ok=True)

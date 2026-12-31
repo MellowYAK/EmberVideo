@@ -82,7 +82,8 @@ class Action(Strict):
 
 @router.get('/capabilities')
 def capabilities():
- p=media.AUDIO_HOME/'models/dubbing'
+ from .library_paths import folder as library_folder
+ p=library_folder(media.AUDIO_HOME,'dubbing')
  installed=runtime().is_file() and all((p/f).is_file() for f in ('sources.json','embedding.onnx','sherpa-onnx-pyannote-segmentation-3-0/model.onnx')) and all(any((p/pair).rglob('model.bin')) for pair in ('ru-en','en-ru','he-en','en-he'))
  return dict(installed=installed,source_platforms=['upload','youtube','tiktok'],source_url_field='youtube_url',tiktok_short_links=True,min_speed_percent_default=105,source_languages=['auto',*LANGUAGES,'ar'],multilingual_source=True,language_hints=True,target_languages=list(LANGUAGES),max_seconds=1800,max_upload_bytes=512*1024*1024,automatic_speakers=True,background_separation=False,lip_sync=False)
 @router.get('')

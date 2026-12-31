@@ -43,8 +43,19 @@ def read(home):
     path=home/'processing.json'
     return json.loads(path.read_text(encoding='utf-8')) if path.exists() else {'global':{},'voices':{}}
 
+def with_training_models(home,saved):
+    """A trained voice speaks only through its own engine. Use it when nothing was saved."""
+    from ember_video.library_paths import voices_dir
+    known=set(Processing.model_fields['model'].annotation.__args__);rows=dict(saved.get('voices',{}))
+    for path in voices_dir(home).glob('voice_*.json'):
+        if path.stem in rows:continue
+        try:engine=json.loads(path.read_text(encoding='utf-8')).get('training_engine')
+        except (OSError,ValueError,AttributeError):continue
+        if engine in known:rows[path.stem]=Processing(**{**saved.get('global',{}),'model':engine,'quality':'quality'}).model_dump()
+    return {**saved,'voices':rows}
+
 def effective(home,voice):
-    saved=read(home)
+    saved=with_training_models(home,read(home))
     return Processing(**{**saved.get('global',{}),**saved.get('voices',{}).get(voice,{})}).model_dump()
 
 def save(home,scope,values):

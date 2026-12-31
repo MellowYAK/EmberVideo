@@ -1,5 +1,7 @@
 """Local acoustic ASR selection; Hebrew uses a pinned Hebrew-specialized model."""
 import json
+from pathlib import Path
+from .library_paths import hebrew_asr,whisper
 from .media import AUDIO_HOME
 
 HEBREW_REPO='ivrit-ai/whisper-large-v3-turbo-ct2'
@@ -12,9 +14,10 @@ def model_settings(language):
         config=AUDIO_HOME/'hebrew-asr.json'
         if config.exists():
             data=json.loads(config.read_text(encoding='utf-8'))
-            if data.get('repository') in (HEBREW_REPO,FULL_REPO):return data['path'],data['repository']
-        return str(AUDIO_HOME/'models/ivrit-large-v3-turbo'),HEBREW_REPO
-    return 'small','Systran/faster-whisper-small'
+            if data.get('repository') in (HEBREW_REPO,FULL_REPO) and Path(data['path']).is_dir():return data['path'],data['repository']
+        engine,path=hebrew_asr(AUDIO_HOME)
+        return str(path),FULL_REPO if engine=='hebrew-full' else HEBREW_REPO
+    return whisper(AUDIO_HOME),'Systran/faster-whisper-small'
 
 def recognize(path,language,progress):
     from faster_whisper import WhisperModel

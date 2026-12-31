@@ -440,6 +440,12 @@ def hebrew_pronunciation():
     fetch('https://github.com/thewh1teagle/dicta-onnx/releases/download/model-files-v1.0/dicta-1.0.int8.onnx',MODELS/'dicta-1.0.int8.onnx')
     # Dicta's tokenizer, CC-BY-4.0. The voice service is offline and cannot fetch it on first use.
     fetch('https://huggingface.co/dicta-il/dictabert-large-char-menaked/resolve/4dfc20b94565d7868e1c8c00bf039d38c071a062/tokenizer.json',MODELS/'dictabert-large-char-menaked/tokenizer.json','8e62e3b46c924e14fc32c749ef8944c311411ce9c4dc01c5b606953a169140ba')
+def russian_stress(py):
+    # RUAccent downloads these on first use, which the offline voice service cannot do.
+    patterns=['nn/nn_accent/*','nn/nn_stress_usage_predictor/*','nn/nn_yo_homograph_resolver/*','nn/nn_omograph/turbo3.1/*','dictionary/*']
+    if not cs.OWN_FILES:snapshot(py,'ruaccent/accentuator',cs.RU_STRESS_REVISION,MODELS/'ruaccent',patterns=patterns)
+    # The package loads this code and its dictionaries from its own folder.
+    snapshot(py,'ruaccent/accentuator',cs.RU_STRESS_REVISION,cs.RU_STRESS_PROGRAM.parent,patterns=['koziev/*'])
 prepared_voice=set()
 
 def voice_engine(py,name,inventory=None):
@@ -455,14 +461,14 @@ def voice_engine(py,name,inventory=None):
         prepared_voice.add(name)
         return
     if name!='cosyvoice':
-        run(py,ROOT/('ember_video/install_'+name+'.py'))
+        if not cs.OWN_FILES:run(py,ROOT/('ember_video/install_'+name+'.py'))
         prepared_voice.add(name)
         return
     folder=VOICE/'cosyvoice-source'
     if not folder.exists():run('git','clone','--no-checkout','https://github.com/QwenAudio/CosyVoice.git',folder)
     run('git','-C',folder,'checkout','--detach','074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc')
     run('git','-C',folder,'submodule','update','--init','--recursive')
-    snapshot(py,'FunAudioLLM/Fun-CosyVoice3-0.5B-2512','29e01c4e8d000f4bcd70751be16fa94bf3d85a18',MODELS/'Fun-CosyVoice3-0.5B-2512')
+    if not cs.OWN_FILES:snapshot(py,'FunAudioLLM/Fun-CosyVoice3-0.5B-2512','29e01c4e8d000f4bcd70751be16fa94bf3d85a18',MODELS/'Fun-CosyVoice3-0.5B-2512')
 def ensure_enhance_runtime(py,inventory):
     marker=cs.ENHANCE_RUNTIME/'source-revision'
     from ember_video.install_enhance import SOURCE
@@ -473,7 +479,7 @@ def ensure_enhance_runtime(py,inventory):
 
 def dubbing(py):
     exe=env(VOICE/'dubbing-venv');link(exe,[VOICE/'venv/Lib/site-packages']);locks(exe,'dubbing')
-    run(py,ROOT/'scripts/install_dubbing.py')
+    if not cs.OWN_FILES:run(py,ROOT/'scripts/install_dubbing.py')
 def vulkan_release():
     # Publisher digest obtained from GitHub expanded-assets for master-1025-8ee08e3.
     # No release API or mutable latest selection is needed during installation.
@@ -554,8 +560,11 @@ def main():
     p.add_argument('--resource-mode',choices=['standard','low'],default='standard')
     p.add_argument('--verbose-pip',action='store_true')
     p.add_argument('--run-dir',type=Path)
+    p.add_argument('--model-files',choices=['download','own'],default='download',help='own: install engine programs without voice and speech model files')
     a=p.parse_args()
     LOW_RESOURCE=a.resource_mode=='low'
+    cs.OWN_FILES=a.model_files=='own'
+    own=cs.OWN_FILES
     VERBOSE_PIP=a.verbose_pip
     VERSION=((ROOT/'VERSION').read_text(encoding='utf-8-sig').strip() if (ROOT/'VERSION').exists() else 'none')
     if FOCUSED and (VERSION=='none' or not (ROOT/'ember_video/manage.py').is_file()):
@@ -653,8 +662,9 @@ def main():
         add('media-tools',media_tools)
     if selected&{'audio','dubbing','video'} or 'whisper' in models:
         add('shared-audio',lambda:base_audio(a.compute=='cuda',models))
-    if 'chatterbox' in models:add('model-chatterbox',lambda:provision_pinned_snapshot(py,'model-chatterbox',inventory),True)
-    if 'he-pronunciation' in models:add('model-he-pronunciation',hebrew_pronunciation,True)
+    if 'chatterbox' in models and not own:add('model-chatterbox',lambda:provision_pinned_snapshot(py,'model-chatterbox',inventory),True)
+    if 'he-pronunciation' in models and not own:add('model-he-pronunciation',hebrew_pronunciation,True)
+    if models & {'chatterbox','espeech'}:add('model-ru-stress',lambda:russian_stress(py),True)
     if FOCUSED and models & {'cosyvoice','enhance'} and 'espeech' not in models:
         def overlay_runtime():
             exe=env(VOICE/'espeech-venv')
@@ -663,11 +673,11 @@ def main():
         add('espeech-runtime',overlay_runtime)
     for name in ('espeech','qwen','cosyvoice','enhance'):
         if name in models:add('voice-'+name,lambda name=name:voice_engine(py,name,inventory),True)
-    if 'whisper' in models:add('model-whisper',lambda:provision_pinned_snapshot(py,'model-whisper',inventory),True)
+    if 'whisper' in models and not own:add('model-whisper',lambda:provision_pinned_snapshot(py,'model-whisper',inventory),True)
     if 'dubbing' in selected:
         add('dubbing',lambda:dubbing(py),True)
-    if 'hebrew-turbo' in models:add('model-hebrew-turbo',lambda:run(py,ROOT/'scripts/install_hebrew_asr.py'),True)
-    if 'hebrew-full' in models:add('model-hebrew-full',lambda:run(py,ROOT/'scripts/install_hebrew_asr.py','--full'),True)
+    if 'hebrew-turbo' in models and not own:add('model-hebrew-turbo',lambda:run(py,ROOT/'scripts/install_hebrew_asr.py'),True)
+    if 'hebrew-full' in models and not own:add('model-hebrew-full',lambda:run(py,ROOT/'scripts/install_hebrew_asr.py','--full'),True)
     if 'zimage' in models:add('image',lambda:image(a.compute),True)
     if 'ltx' in models:add('video',lambda:run(py,ROOT/'ember_video/install_image_video.py'),True)
     if 'training' in selected:
@@ -767,7 +777,7 @@ def main():
         if name=='core':return 'system'
         if name=='shared-audio':return 'audio_dependencies'
         if name.startswith('voice-ref-'):return 'voices'
-        if name.startswith('voice-') or name in ('model-chatterbox','model-he-pronunciation'):return 'audio_models'
+        if name.startswith('voice-') or name in ('model-chatterbox','model-he-pronunciation','model-ru-stress'):return 'audio_models'
         if name.startswith('model-') or name=='dubbing':return 'speech_recognition'
         if name in ('image','video'):return 'image_video'
         if name.startswith('pack-'):return 'media'
@@ -809,6 +819,8 @@ def main():
         phase="dependency"
         try:
             reuse=inventory_rows[name]['status']=='installed'
+            # Its program part lives inside the shared environment, which may just have been rebuilt.
+            if name=='model-ru-stress' and outcomes.get('shared-audio')!='reused':reuse=False
             if name in ('voice-enhance','voice-cosyvoice') and outcomes.get('voice-espeech') in ('failed','blocked'):
                 raise RuntimeError('ESpeech dependency failed')
             if reuse:print('Reusing installed item: '+name,flush=True);event('stage_reused',reason='verified_compatible_files')
@@ -817,7 +829,7 @@ def main():
                 event('component_decision',component=name,decision='install_or_repair',initiator='user_selected_component',reason='previous_failure' if name in old.get('failed',[]) else 'compatibility_not_verified')
                 overlay=(VOICE/'espeech-venv',) if 'espeech' in prepared_voice and name in ('voice-cosyvoice','voice-enhance') else ()
                 phase='model'
-                if name=='voice-enhance':
+                if name=='voice-enhance' and not own:
                     # Finish the independent model repair before touching its environment.
                     repair_started=time.monotonic()
                     try:
@@ -825,7 +837,7 @@ def main():
                     finally:
                         event('model_repair_metrics',component=name,seconds=time.monotonic()-repair_started)
                 asset_only=False
-                if name=='voice-enhance' and overlay and name not in forced:
+                if name=='voice-enhance' and not own and overlay and name not in forced:
                     target=VOICE/'enhance-venv'
                     exe=target/'Scripts/python.exe'
                     cfg=target/'pyvenv.cfg'
@@ -929,7 +941,7 @@ def main():
     if completed and previous:atomic(ledger,previous)
     event('verification_totals',prior_hits=inventory.prior_hits,saved_bytes=inventory.saved_bytes,unique_files=len(inventory.unique_paths),bytes_hashed=inventory.checked_bytes,
           repeated_checks=inventory.repeated_checks,hash_seconds=inventory.scan_seconds)
-    if not FOCUSED and 'audio' in selected and models.intersection({'chatterbox','espeech','qwen','cosyvoice'}) and all('voice-'+n in completed for n in ('espeech','qwen','cosyvoice','enhance') if n in models) and ('chatterbox' not in models or 'model-chatterbox' in completed):completed.append('voice-engines')
+    if not FOCUSED and 'audio' in selected and models.intersection({'chatterbox','espeech','qwen','cosyvoice'}) and all('voice-'+n in completed for n in ('espeech','qwen','cosyvoice','enhance') if n in models) and ('chatterbox' not in models or own or 'model-chatterbox' in completed):completed.append('voice-engines')
     persist('installed_with_omissions' if omitted else 'installed')
     if not FOCUSED or a.include_core:
         atomic(STATE/'installed-release.json',dict(schema=1,

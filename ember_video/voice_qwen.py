@@ -30,7 +30,7 @@ def run(folder):
     import torch
     from qwen_tts import Qwen3TTSModel
     from ember_video.voice_engine import HOME,reference,resolve_voice,load_audio,chunks
-    from ember_video.voice_models import QWEN_FOLDER
+    from ember_video.library_paths import folder as library_folder,whisper
     from ember_video.voice_processing import process_audio
     from ember_video.voice_pronunciation import apply
     from scripts.speech_director import render_plan
@@ -41,7 +41,7 @@ def run(folder):
         temp.replace(folder/'qwen-progress.json')
     progress(stage='loading_model')
     if MODEL is None:
-        MODEL=Qwen3TTSModel.from_pretrained(str(HOME/'models'/QWEN_FOLDER),device_map=torch_device(),dtype=torch.bfloat16 if torch_device()=='cuda' else torch.float32,attn_implementation='sdpa',local_files_only=True)
+        MODEL=Qwen3TTSModel.from_pretrained(str(library_folder(HOME,'qwen')),device_map=torch_device(),dtype=torch.bfloat16 if torch_device()=='cuda' else torch.float32,attn_implementation='sdpa',local_files_only=True)
     else:
         move_model(MODEL,torch_device())
     model=MODEL
@@ -50,7 +50,7 @@ def run(folder):
     # A transcript enables in-context cloning rather than speaker-vector-only synthesis.
     from faster_whisper import WhisperModel
     progress(stage='conditioning')
-    asr=WhisperModel('small',device='cpu',compute_type='int8',download_root=str(HOME/'models/whisper'),local_files_only=True)
+    asr=WhisperModel(whisper(HOME),device='cpu',compute_type='int8',download_root=str(HOME/'models/whisper'),local_files_only=True)
     lines,_=asr.transcribe(ref,language=spec['language'],beam_size=5)
     transcript=' '.join(s.text.strip() for s in lines).strip()
     del asr

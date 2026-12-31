@@ -7,7 +7,8 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
 from voice_engine import Engine,HOME,profiles,enroll,resolve_voice
 from ember_video.voice_job_io import read_json,write_json
-from voice_processing import Processing,effective,read as read_processing,save as save_processing
+from ember_video.library_paths import voices_dir
+from voice_processing import Processing,effective,read as read_processing,save as save_processing,with_training_models
 from fastapi import FastAPI,Request,UploadFile,File,Form,HTTPException
 from fastapi.responses import FileResponse,JSONResponse
 from fastapi.exceptions import RequestValidationError
@@ -211,7 +212,7 @@ def voice_catalog():
     from ember_video.voice_training import voice_adapter
     from ember_video.voice_profiles import PROFILES
     installed=models()
-    settings=read_processing(HOME)
+    settings=with_training_models(HOME,read_processing(HOME))
     fields=('id','name','label_key','language','gender','category','source_voice_id','source_name','reference_revision','selection_aliases','training_engine','training_review','accent','favorite','mode','source_seconds','reference_seconds','source_count','analyzed_segments','license')
     rows=[]
     for voice in profiles():
@@ -278,7 +279,7 @@ async def add_voice(file:list[UploadFile]=File(...),name:str=Form(...),category:
             if total>512*1024*1024:raise HTTPException(413,text('ui.local_voice.too_large'))
         data=await asyncio.to_thread(enroll,paths,name.strip(),category,mode)
         data['language']=language;data['gender']=gender;data['source_names']=[Path(upload.filename or str(i)).name for i,upload in enumerate(file)]
-        (HOME/'voices'/(data['id']+'.json')).write_text(json.dumps(data,ensure_ascii=False),encoding='utf-8')
+        (voices_dir(HOME)/(data['id']+'.json')).write_text(json.dumps(data,ensure_ascii=False),encoding='utf-8')
         return data
     except HTTPException:raise
     except Exception:raise HTTPException(400,text('ui.local_voice.reference_error'))
@@ -304,7 +305,7 @@ def create_variant(vid:str,body:VoiceVariant):
     data.update(id=new_id,name=body.name,source_voice_id=source.get('source_voice_id',vid),source_name=source.get('source_name') or source.get('name') or text(source.get('label_key','ui.local_voice.base_he')),reference_audio=True)
     settings=body.settings.model_dump() if body.settings else effective(HOME,vid)
     save_processing(HOME,new_id,settings)
-    folder=HOME/'voices';folder.mkdir(parents=True,exist_ok=True)
+    folder=voices_dir(HOME);folder.mkdir(parents=True,exist_ok=True)
     (folder/(new_id+'.json')).write_text(json.dumps(data,ensure_ascii=False),encoding='utf-8')
     return data
 
@@ -320,7 +321,7 @@ def edit_voice(vid:str,body:EditVoice):
             saved.setdefault(vid,{}).update(body.model_dump());write_json(p,saved)
             return saved[vid]
         if not vid.startswith('voice_'):raise HTTPException(400)
-        p=HOME/'voices'/(vid+'.json');data=json.loads(p.read_text(encoding='utf-8'));data.update(body.model_dump());write_json(p,data);return data
+        p=voices_dir(HOME)/(vid+'.json');data=json.loads(p.read_text(encoding='utf-8'));data.update(body.model_dump());write_json(p,data);return data
 
 class ProcessingUpdate(BaseModel):
     scope:str=Field(max_length=100)
@@ -347,7 +348,7 @@ def source_profile(value):
 def voice_samples(value):
     from voice_engine import reference
     source=source_profile(value);vid=source['id']
-    folder=HOME/'voices'/'sources'/vid
+    folder=voices_dir(HOME)/'sources'/vid
     result=[]
     for index in range(source.get('source_count',0)):
         path=folder/str(index)
@@ -392,7 +393,7 @@ async def update_voice_samples(vid:str,keep:str=Form(...),file:list[UploadFile]=
                 if sum(p.stat().st_size for p in inputs)>512*1024*1024:raise ValueError()
                 data=enroll(inputs,value.get('name',vid),value.get('category','general'),'extended',hidden=True)
                 data['source_names']=names
-                write_json(HOME/'voices'/(data['id']+'.json'),data)
+                write_json(voices_dir(HOME)/(data['id']+'.json'),data)
                 patch={'reference_revision':data['id']}
                 for key in ('source_count','source_seconds','reference_seconds','analyzed_segments'):patch[key]=data[key]
                 if vid.startswith('library_'):
@@ -400,7 +401,7 @@ async def update_voice_samples(vid:str,keep:str=Form(...),file:list[UploadFile]=
                     saved=read_json(target) if target.exists() else {}
                     saved.setdefault(vid,{}).update(patch);write_json(target,saved)
                 else:
-                    value.update(patch);write_json(HOME/'voices'/(vid+'.json'),value)
+                    value.update(patch);write_json(voices_dir(HOME)/(vid+'.json'),value)
                 return {'id':vid,'reference_revision':data['id']}
         return await asyncio.to_thread(rebuild)
     except HTTPException:raise
@@ -417,11 +418,11 @@ def archive_voice(vid:str):
             saved=read_json(target) if target.exists() else {}
             saved.setdefault(vid,{})['hidden']=True;write_json(target,saved)
         else:
-            value['hidden']=True;write_json(HOME/'voices'/(vid+'.json'),value)
+            value['hidden']=True;write_json(voices_dir(HOME)/(vid+'.json'),value)
         return {'id':vid,'hidden':True}
 
 @app.get('/processing')
-def processing():return read_processing(HOME)
+def processing():return with_training_models(HOME,read_processing(HOME))
 
 @app.get('/voice-library.js')
 def voice_library_js():return FileResponse(ROOT/'ember_video/voice-library.js')

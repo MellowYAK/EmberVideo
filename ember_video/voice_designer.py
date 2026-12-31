@@ -6,6 +6,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, model_validator
+from .library_paths import voices_dir
 from .voice_job_io import read_json, write_json
 from .config import ROOT, t
 
@@ -119,7 +120,7 @@ def from_chat(body:ChatVoice):
         download(body.download_url,destination=path,limit=20*1024*1024)
         v=e.enroll(path,body.name,'general','extended')
     v.update(language=body.language,gender=body.gender,source_names=[body.name])
-    write_json(e.HOME/'voices'/(v['id']+'.json'),v)
+    write_json(voices_dir(e.HOME)/(v['id']+'.json'),v)
     return v
 
 @router.post('/downloads/{ident}')
@@ -129,5 +130,5 @@ def from_download(ident:str,body:DownloadVoice):
     if row['status']!='ready' or row['mode']!='audio':raise HTTPException(409,t('download_not_ready'))
     e=engine();v=e.enroll(d.folder(ident)/'audio.mp3',body.name,'general','extended')
     v.update(language=body.language,gender=body.gender,source_names=[body.name],download_id=ident,source_url=row.get('source_url',''))
-    write_json(e.HOME/'voices'/(v['id']+'.json'),v)
+    write_json(voices_dir(e.HOME)/(v['id']+'.json'),v)
     return v
