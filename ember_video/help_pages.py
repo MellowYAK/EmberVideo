@@ -25,7 +25,7 @@ def render(page,lang):
                 key=row[kind];fallback=key not in cat
                 body+=f'<h3>{t(kind)}</h3>'+(f'<small>{t("legacy")}</small>' if fallback else '')+f'<p lang="{"ru" if fallback else lang}" dir="{"ltr" if fallback else "auto"}">{tr(key)}</p>'
             body+='</details>'
-    return f'''<!doctype html><html lang="{lang}" dir="{'rtl' if lang=='he' else 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{t(page)}</title><link rel="stylesheet" href="/help/style.css"></head><body><main><nav><a href="/">{t('home')}</a>{nav}<a href="/{page}?lang={'ru' if lang=='he' else 'he'}">{t('switch')}</a></nav><header><span>{tr('ui.local_voice.brand')}</span><h1>{t(page)}</h1></header>{body}</main></body></html>'''
+    return f'''<!doctype html><html lang="{lang}" dir="{'rtl' if lang=='he' else 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{t(page)}</title><link rel="stylesheet" href="/help/style.css"><link rel="stylesheet" href="/shell.css"></head><body><script src="/shell.js"></script><main><nav><a href="/">{t('home')}</a>{nav}<a href="/{page}?lang={'ru' if lang=='he' else 'he'}">{t('switch')}</a></nav><header><span>{tr('ui.local_voice.brand')}</span><h1>{t(page)}</h1></header>{body}</main></body></html>'''
 
 @router.get('/help',response_class=HTMLResponse)
 def help_page(lang:str|None=Query(None,pattern='^(ru|he)$')):return render('help',lang)
