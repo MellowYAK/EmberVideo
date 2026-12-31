@@ -96,7 +96,7 @@ def resources(name,compute):
         'voice-cosyvoice':[MODELS/'Fun-CosyVoice3-0.5B-2512',VOICE/'cosyvoice-source'],
         'model-chatterbox':[MODELS/'hub/models--ResembleAI--chatterbox/snapshots'],
         'model-whisper':[MODELS/'whisper/models--Systran--faster-whisper-small/snapshots'],
-        'model-he-pronunciation':[MODELS/'phonikud-1.0.int8.onnx',MODELS/'dicta-1.0.int8.onnx'],
+        'model-he-pronunciation':[MODELS/'phonikud-1.0.int8.onnx',MODELS/'dicta-1.0.int8.onnx',MODELS/'dictabert-large-char-menaked/tokenizer.json'],
         'model-hebrew-turbo':[MODELS/'ivrit-large-v3-turbo'],
         'model-hebrew-full':[MODELS/'ivrit-large-v3'],
         'video':[VIDEO/'source',VIDEO/'models/ltx',VIDEO/'models/text',VIDEO/'model-revisions.json',VIDEO/'installed.json'],
@@ -217,6 +217,8 @@ RC28_RECIPE_INPUTS = {
 # These two import changes avoid loading the web app during standalone installs.
 # Only these exact source digests have equivalent RC30 provisioning behavior.
 RECIPE_EQUIVALENTS = {
+    # RC37 changes only how reference voices are written; starter music is unchanged.
+    'ff762bbfb6bf62b183a43b35eddcef1b23df1cc3274721b846a690707e05bb26': 'bdf71e56c80d1ba032c791f41c7b328c024a199665fa53ba63eb16df249b7bb2',
     'b5ddded4cdfa74608e3d60041d644a99cd904b5e2867701dafd4a4839e8c6c5f': '2b8524a77c0cfae906ec7c6b2d74aa8d5a8706c8f5a4a71cc9bd02ed7af4aa84',
     'ac47cfd8dcb4411914ed1669eb9d3ddf6553545897059d3c6c3634900ca1c474': 'a0706453cbb77ca161a700e028a4153811ee2859bafdfcf8de3997e3f0716a41',
 }

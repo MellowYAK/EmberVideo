@@ -19,9 +19,8 @@ os.environ.setdefault('HF_HOME',str(HOME/'models'))
 LOCK=threading.Lock()
 
 def load_chatterbox(cls):
-    from ember_video.voice_models import snapshot_path
-    path=snapshot_path(HOME,'model-chatterbox')
-    return cls.from_local(path,device='cpu',t3_model='v3') if path else cls.from_pretrained(device='cpu',t3_model='v3')
+    from ember_video.voice_chatterbox import load
+    return load(cls,HOME)
 
 def chatterbox_file(name):
     from ember_video.voice_models import snapshot_path
@@ -311,8 +310,10 @@ class Engine:
                         self.training_adapter_key=adapter_key
                     if not adapter and os.environ.get('EMBER_VOICE_DISABLE_ACCELERATION')!='1':
                         from voice_acceleration import install
-                        install(self.tts,graph=True,cache_tokens=768)
-                        if spec.get('quality','fast')!='quality':self.tts.t3.half()
+                        # CUDA graphs and half precision need a CUDA device.
+                        cuda=torch_device()=='cuda'
+                        install(self.tts,graph=cuda,cache_tokens=768)
+                        if cuda and spec.get('quality','fast')!='quality':self.tts.t3.half()
                         else:
                             import torch
                             if next(self.tts.t3.parameters()).dtype!=torch.float32:
@@ -369,8 +370,9 @@ class Engine:
                             text=pronounce(text,spec.get('pronunciations',{}),spec.get('letter_rules',{}))
                             if segment['pause_before']:stream.write(np.zeros(int(sr*segment['pause_before'])))
                             from voice_progress import observe_generation
+                            from ember_video.voice_chatterbox import REPETITION_PENALTY
                             with decoder_profile(self.tts,spec.get('quality','fast')),observe_generation(self.tts,progress,i,parts):
-                                wav=self.tts.generate(text,language_id=spec.get('language','he'),audio_prompt_path=None,exaggeration=segment['expression'],cfg_weight=PROFILES[spec.get('quality','fast')]['cfg'] if ref else 0,temperature=.65).detach().cpu().numpy().reshape(-1)
+                                wav=self.tts.generate(text,language_id=spec.get('language','he'),audio_prompt_path=None,exaggeration=segment['expression'],cfg_weight=PROFILES[spec.get('quality','fast')]['cfg'] if ref else 0,temperature=.65,repetition_penalty=REPETITION_PENALTY).detach().cpu().numpy().reshape(-1)
                             progress(stage='finishing',eta_seconds=None)
                             wav=process_audio(wav,sr,{**spec,'pitch':pitch,'speed':segment['speed']})
                             stream.write(wav)

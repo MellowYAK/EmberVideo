@@ -18,8 +18,27 @@ def voice_entries(root,packs):
         if not (src.lower().endswith(('.wav','.mp3')) or ('/datasets/google/fleurs/' in src and 'source_row' in entry)):continue
         yield entry
 
-def install_voice(root,entry,fetch,pip,run,env):
+def publish(staged,dest):
+    # Python creates TemporaryDirectory with a private Windows ACL that a move keeps.
+    # A file created in the destination folder inherits that folder's access instead.
     import shutil
+    pending=dest.with_name(dest.name+'.ember-new')
+    try:
+        shutil.copyfile(staged,pending)
+        os.replace(pending,dest)
+    finally:pending.unlink(missing_ok=True)
+
+def inherit_access(path):
+    """Restore inherited access on one installer-owned file. Never changes folders."""
+    if os.name!='nt':return True
+    icacls=Path(os.environ.get('WINDIR',r'C:\Windows'))/'System32/icacls.exe'
+    try:
+        return subprocess.run([str(icacls),str(path),'/reset','/Q'],stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60,
+            creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)).returncode==0
+    except (OSError,subprocess.SubprocessError):return False
+
+def install_voice(root,entry,fetch,pip,run,env):
     dest=root/'assets/local_voices'/entry['file']
     expected=entry['sha256']
     if dest.is_file() and digest(dest)==expected:
@@ -53,12 +72,10 @@ def install_voice(root,entry,fetch,pip,run,env):
             old_hash=digest(dest)
             backup=dest.with_name(dest.name+'.damaged-'+old_hash)
             if not backup.exists():
-                pending=Path(tmp)/'previous-reference'
-                shutil.copyfile(dest,pending)
-                os.replace(pending,backup)
+                publish(dest,backup)
             elif not backup.is_file() or digest(backup)!=old_hash:
                 raise ValueError('Existing reference backup does not match: '+entry['file'])
-        os.replace(staged,dest)
+        publish(staged,dest)
     print('Installed '+entry['file'],flush=True)
 
 def normalize(staged,expected):

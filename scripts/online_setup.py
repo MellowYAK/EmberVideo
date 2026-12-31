@@ -438,6 +438,8 @@ def base_audio(cuda,models):
 def hebrew_pronunciation():
     fetch('https://huggingface.co/thewh1teagle/phonikud-onnx/resolve/b806189fe1fc0085b1012b7560ffb5e8ecfd72a2/phonikud-1.0.int8.onnx',MODELS/'phonikud-1.0.int8.onnx','113afb58d3140502aa1e7691cdc6b240b56cf97e5852fc870e1a7fb5a400dd62')
     fetch('https://github.com/thewh1teagle/dicta-onnx/releases/download/model-files-v1.0/dicta-1.0.int8.onnx',MODELS/'dicta-1.0.int8.onnx')
+    # Dicta's tokenizer, CC-BY-4.0. The voice service is offline and cannot fetch it on first use.
+    fetch('https://huggingface.co/dicta-il/dictabert-large-char-menaked/resolve/4dfc20b94565d7868e1c8c00bf039d38c071a062/tokenizer.json',MODELS/'dictabert-large-char-menaked/tokenizer.json','8e62e3b46c924e14fc32c749ef8944c311411ce9c4dc01c5b606953a169140ba')
 prepared_voice=set()
 
 def voice_engine(py,name,inventory=None):
@@ -631,7 +633,7 @@ def main():
     if not FOCUSED:journal.save(STATE/'compute.json')
     if not FOCUSED:journal.save(metadata/'component-inventory.json')
     atomic(metadata/'compute.json',{'profile':actual_compute if a.package_only else a.compute,'package_profile':a.compute,'package_only':a.package_only,'requested_profile':requested_compute,'voice_backend':'cuda' if a.compute=='cuda' and not a.package_only else 'cpu','image_backend':'external' if a.package_only else ('cuda' if a.compute=='cuda' else ('vulkan' if a.compute in ('amd','intel','generic') else 'external')),'unsupported':omitted,'driver_action':'none','acceleration_verified':False})
-    from setup_media_packs import install_music,install_voice,voice_entries
+    from setup_media_packs import inherit_access,install_music,install_voice,voice_entries
     plan=[]
     def add(name,fn,optional=False):plan.append((name,fn,optional))
     py=VOICE/'venv/Scripts/python.exe'
@@ -863,6 +865,11 @@ def main():
                     snapshot_record=inventory.capture(name)
                     previous[name]=dict(snapshot_record,compute=a.compute,version=2,timestamp=utc())
                 else:previous[name]=dict(version=2,timestamp=utc())
+            if reuse and name.startswith('voice-ref-'):
+                # Earlier elevated installs left valid recordings closed to the normal user.
+                reference=next(x for x in references if 'voice-ref-'+x['id']==name)
+                path=ROOT/'assets/local_voices'/reference['file']
+                event('reference_access_reset',component=name,path=str(path),success=inherit_access(path))
             if reuse and (name not in previous or name in cs.PINNED_MODELS):
                 # Reference evidence is the exact manifest digest, not a directory scan.
                 if name.startswith('voice-ref-'):

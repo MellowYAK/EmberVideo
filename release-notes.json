@@ -1,6 +1,6 @@
 {
-  "version": "0.3.440-rc36",
-  "he": "תיקון זיהוי תיקיית ההתקנה הקיימת, כולל Repair ממוקד. תיקון Chatterbox ו-Whisper לפי תוכן מאומת בלי לגעת ביעדי קישורים חיצוניים; שמירת קולות תקינים ושחזור קולות פגומים עם גיבוי. הגרסה דורשת בנייה ובדיקת Windows.",
-  "ru": "Исправлен выбор существующей установки и выборочное восстановление. Chatterbox и Whisper восстанавливаются после проверки закреплённых файлов; внешние цели ссылок не изменяются. Исправные голоса сохраняются, повреждённые заменяются с возможностью отката. Требуется сборка и проверка Windows.",
-  "en": "Resolve existing install targets for update/Repair. Recover pinned Chatterbox/Whisper files with staged content verification and without changing external link targets. Reuse valid reference voices and preserve damaged files for rollback. Windows build and acceptance pending."
+  "version": "0.3.440-rc37",
+  "he": "תיקון הדיבור בעברית: קובץ חסר של מנוע הניקוד מותקן מראש, ו-Chatterbox v3 נטען כראוי. מחשבים בלי כרטיס NVIDIA עובדים במצב מתאים למעבד. קולות הייחוס נגישים למשתמש רגיל, ואין יותר הורדה לא צפויה בטעינה. הגרסה דורשת בנייה ובדיקת Windows.",
+  "ru": "Исправлена речь на иврите: недостающий файл огласовки устанавливается заранее, Chatterbox v3 загружается правильно. На компьютерах без NVIDIA используется режим для процессора. Эталонные голоса доступны обычному пользователю, неожиданная загрузка при запуске убрана. Требуется сборка и проверка Windows.",
+  "en": "Fix Hebrew speech: install the missing vowelizer file in advance and load Chatterbox v3 correctly. Computers without NVIDIA use CPU-safe settings. Reference voices are readable by the normal user, and the unexpected download during loading is gone. Windows build and acceptance pending."
 }

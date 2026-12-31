@@ -80,7 +80,8 @@ def f5_samples(p,row,clips):
 def chatter_samples(p,row,clips):
     import torch,torch.nn.functional as F,librosa
     from chatterbox.mtl_tts import ChatterboxMultilingualTTS,punc_norm
-    model=ChatterboxMultilingualTTS.from_pretrained(device='cpu',t3_model='v3')
+    from ember_video.voice_chatterbox import load
+    model=load(ChatterboxMultilingualTTS,HOME)
     with torch.no_grad():model.prepare_conditionals(str(p/'reference.wav'),exaggeration=.5)
     # Fixed independent reference, never the target utterance as its own prompt.
     cond=copy.deepcopy(model.conds.t3);data=[]

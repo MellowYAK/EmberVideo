@@ -49,4 +49,8 @@ def validate(spec,home,reference):
     row=next((m for m in inventory(home) if m['id']==spec.get('model','chatterbox')),None)
     if row is None or not row['available']:raise ValueError('model_unavailable')
     if spec.get('language','he') not in row['languages']:raise ValueError('model_language')
+    if row['id']=='chatterbox' and spec.get('language','he')=='he':
+        # Report missing vowelizer files before queueing instead of failing mid-job.
+        from ember_video.voice_hebrew import available
+        if not available(spec.get('hebrew_frontend') or 'dicta',home):raise ValueError('model_unavailable')
     if row['id'] in ('qwen3_1_7b','espeech_ru','cosyvoice3') and not reference:raise ValueError('model_reference')

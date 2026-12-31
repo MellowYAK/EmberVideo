@@ -37,9 +37,10 @@ def main(p):
         from chatterbox.mtl_tts import ChatterboxMultilingualTTS
         from chatterbox.models.tokenizers import tokenizer
         from ember_video.voice_russian import install
+        from ember_video.voice_chatterbox import load,REPETITION_PENALTY
         lease=acquire(timeout=300,check=lambda:None)
         try:
-            model=ChatterboxMultilingualTTS.from_pretrained(device='cpu',t3_model='v3');Engine().activate(model)
+            model=load(ChatterboxMultilingualTTS,HOME);Engine().activate(model)
             install(tokenizer,HOME,p);conditions=[]
             for i in range(len(weights)):
                 with torch.inference_mode():model.prepare_conditionals(str(p/f'source-{i}.wav'),exaggeration=.5)
@@ -61,7 +62,7 @@ def main(p):
             model.conds=result;torch.manual_seed(43129)
             catalog=json.loads((ROOT/'app/locales/ru.json').read_text(encoding='utf-8'))
             text=catalog['ui.local_voice.design_sample_'+spec.language]
-            with torch.inference_mode():wave=model.generate(text,language_id=spec.language,audio_prompt_path=None,exaggeration=.5,cfg_weight=.5,temperature=.65).cpu().numpy().reshape(-1)
+            with torch.inference_mode():wave=model.generate(text,language_id=spec.language,audio_prompt_path=None,exaggeration=.5,cfg_weight=.5,temperature=.65,repetition_penalty=REPETITION_PENALTY).cpu().numpy().reshape(-1)
             sr=model.sr
         finally:release(lease)
     wave=equalize(wave,sr,[spec.bass,spec.mid,spec.treble]);sf.write(p/'mixed.wav',wave,sr,subtype='PCM_16')

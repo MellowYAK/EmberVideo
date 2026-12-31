@@ -1,3 +1,16 @@
+## 0.3.440-rc37 — Hebrew speech on Windows and CPU installs
+
+Source evidence: owner-supplied report of 2026-12-23 from an AMD/CPU installation (RC35 in a folder named RC34), where Hebrew Chatterbox jobs failed and a local patch restored them. Each defect was confirmed in the RC36 source and in the published chatterbox-tts 0.1.7 and dicta-onnx 1.0.9 packages before the change.
+
+- Install Dicta's tokenizer (`dicta-il/dictabert-large-char-menaked`, CC-BY-4.0, pinned revision and SHA-256) with the Hebrew pronunciation component and load it from disk. The offline voice service previously requested it from the Hub on first use. The component receipt now covers it, so an update adds the missing file. Hebrew jobs with missing vowelizer files are rejected before queueing.
+- `ember_video/voice_chatterbox.py` loads the v3 checkpoint with chatterbox-tts 0.1.7, which has no `t3_model` option. It applies the behavior of upstream commit 3f35dfc: no alignment analyzer and repetition penalty 1.2. Speech, voice design and voice training all use this loader. A future package with native v3 support is used directly. The upstream trim of about 40 ms after the last speech token is not ported.
+- Use CUDA graphs and half precision only on CUDA. CPU, AMD and Intel installs run full precision without graphs.
+- Skip the Chinese segmenter, which downloaded its own model during loading despite offline mode. Only Hebrew, Russian and English are offered.
+- Reference voices are copied into place so they inherit the folder's access rules; the previous move kept a private temporary-folder ACL. For reused reference voices, setup resets access on that file only. Folder permissions are unchanged.
+- An unchanged music pack is not reinstalled because of the shared script edit.
+
+Source checkpoint on `rc12-copper`, base `cd0a5b3d920c0eaf4324fa996982c0f85d5d0f4b`. Python syntax, JSON and delivery-index hashes were checked. No tests, synthesis, compilation, Windows acceptance or Actions were run. The reported successful synthesis used the local patch on that machine, not this source. Next: the owner builds RC37 with YakCompiler and publishes it, then updates the existing installation in place with Hebrew pronunciation and the Hebrew voices selected. Check a Hebrew job with the base voice and with a FLEURS voice, in `quality` and `fast` modes, as the normal Windows user. CUDA, Russian/English Chatterbox and voice training also need checking.
+
 ## 0.3.440-rc35 — Windows installer recovery and MCP voice catalog
 
 - Owner incident: RC34 fresh install to `C:\Program Files\Ember video` failed at core pip provisioning with `No such file or directory: C:\Program`. The compute constraint is now passed as a percent-encoded file URI rather than a whitespace-split pip environment value.

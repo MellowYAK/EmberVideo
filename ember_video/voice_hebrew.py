@@ -43,13 +43,37 @@ class PhonikudAdapter:
         # Chatterbox accepts standard nikud, not Phonikud stress/IPA symbols.
         return re.sub('['+re.escape(self.unsupported)+']','',self.model.add_diacritics(text))
 
+DICTA_MODEL='dicta-1.0.int8.onnx'
+PHONIKUD_MODEL='phonikud-1.0.int8.onnx'
+# Provisioned by scripts/online_setup.py. dicta_onnx otherwise asks the Hub for it by name.
+DICTA_TOKENIZER='dictabert-large-char-menaked/tokenizer.json'
+DICTA_HUB_CACHE='hub/models--dicta-il--dictabert-large-char-menaked/snapshots'
+
+def available(name,home):
+    models=Path(home)/'models'
+    if name=='phonikud':return (models/PHONIKUD_MODEL).is_file()
+    return (models/DICTA_MODEL).is_file() and (
+        (models/DICTA_TOKENIZER).is_file() or any((models/DICTA_HUB_CACHE).glob('*/tokenizer.json')))
+
+def dicta(home):
+    from dicta_onnx import Dicta
+    models=Path(home)/'models';local=models/DICTA_TOKENIZER
+    if not local.is_file():return Dicta(str(models/DICTA_MODEL))
+    import importlib
+    from unittest.mock import patch
+    from tokenizers import Tokenizer
+    class LocalTokenizer:
+        @staticmethod
+        def from_pretrained(name):return Tokenizer.from_file(str(local))
+    # The package has no tokenizer path option; the voice service runs offline.
+    with patch.object(importlib.import_module('dicta_onnx.model'),'Tokenizer',LocalTokenizer):
+        return Dicta(str(models/DICTA_MODEL))
+
 def frontend(name,home):
     if name not in ('dicta','phonikud'):raise ValueError('hebrew_frontend_invalid')
     key=(name,str(home))
     if key not in _MODELS:
-        if name=='phonikud':model=PhonikudAdapter(home/'models/phonikud-1.0.int8.onnx')
-        else:
-            from dicta_onnx import Dicta
-            model=Dicta(str(home/'models/dicta-1.0.int8.onnx'))
+        if name=='phonikud':model=PhonikudAdapter(home/'models'/PHONIKUD_MODEL)
+        else:model=dicta(home)
         _MODELS[key]=PronunciationFrontend(model)
     return _MODELS[key]
