@@ -1,5 +1,5 @@
 """Read-only product documentation and shared release history."""
-import html,json
+import html,json,re
 from fastapi import APIRouter,Query
 from fastapi.responses import HTMLResponse,FileResponse
 from .i18n import ROOT,CATALOGS,language,selected
@@ -12,20 +12,24 @@ def render(page,lang):
     lang=selected(lang or language.get());cat=CATALOGS[lang]
     def tr(key):return html.escape(cat.get(key,CATALOGS['ru'].get(key,key)))
     def t(key):return tr('ui.local_voice.docs_'+key)
+    def short(key):
+        # Two sentences on the card; the rest opens on request.
+        parts=re.split(r'(?<=[.!?]) ',t(key+'_body'));lead,rest=' '.join(parts[:2]),' '.join(parts[2:])
+        return f'<p>{lead}</p>'+(f'<details class="more"><summary>{tr("ui.local_voice.shell_more")}</summary><p>{rest}</p></details>' if rest else '')
     releases=json.loads((ROOT/'app/guide_releases.json').read_text(encoding='utf-8'))
-    nav=''.join(f'<a href="{url}?lang={lang}"'+(' aria-current="page"' if name==page else '')+f'>{t(name)}</a>' for name,url in [('help','/help'),('about','/about')])
     body=f'<p class="lead">{t(page+"_intro")}</p>'
     if page=='help':
-        body+='<div class="grid">'+''.join(f'<article id="{key}"><h2>{t(key+"_title")}</h2><p>{t(key+"_body")}</p><a href="{url}">{t("open")}</a></article>' for key,url in zip(SECTIONS,LINKS))+'</div>'
+        body+='<div class="grid">'+''.join(f'<article id="{key}"><h2>{t(key+"_title")}</h2>{short(key)}<a href="{url}">{t("open")}</a></article>' for key,url in zip(SECTIONS,LINKS))+'</div>'
     else:
-        body+=f'<article><h2>{t("version")} <bdi>{html.escape((ROOT/"VERSION").read_text().strip())}</bdi></h2><p>{t("about_body")}</p><a href="/help/readme">{t("archive")}</a></article><h2>{t("history")}</h2><p>{t("history_note")}</p>'
-        for i,row in enumerate(releases):
-            body+=f'<details id="v{row["version"]}"'+(' open' if i==0 else '')+f'><summary><bdi>{row["version"]}</bdi> · <time>{row["date"]}</time></summary>'
+        body+=f'<article><h2>{t("version")} <bdi>{html.escape((ROOT/"VERSION").read_text().strip())}</bdi></h2><p>{t("about_body")}</p><a href="/help/readme">{t("archive")}</a></article><details class="history"><summary>{t("history")} ({len(releases)})</summary><p>{t("history_note")}</p>'
+        for row in releases:
+            body+=f'<details id="v{row["version"]}"'+f'><summary><bdi>{row["version"]}</bdi> · <time>{row["date"]}</time></summary>'
             for kind in ('added','changed','compatibility'):
                 key=row[kind];fallback=key not in cat
                 body+=f'<h3>{t(kind)}</h3>'+(f'<small>{t("legacy")}</small>' if fallback else '')+f'<p lang="{"ru" if fallback else lang}" dir="{"ltr" if fallback else "auto"}">{tr(key)}</p>'
             body+='</details>'
-    return f'''<!doctype html><html lang="{lang}" dir="{'rtl' if lang=='he' else 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{t(page)}</title><link rel="stylesheet" href="/help/style.css"><link rel="stylesheet" href="/shell.css"></head><body><script src="/shell.js"></script><main><nav><a href="/">{t('home')}</a>{nav}<a href="/{page}?lang={'ru' if lang=='he' else 'he'}">{t('switch')}</a></nav><header><span>{tr('ui.local_voice.brand')}</span><h1>{t(page)}</h1></header>{body}</main></body></html>'''
+        body+='</details>'
+    return f'''<!doctype html><html lang="{lang}" dir="{'rtl' if lang=='he' else 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{t(page)}</title><link rel="stylesheet" href="/help/style.css"><link rel="stylesheet" href="/shell.css"></head><body><script src="/shell.js"></script><main><header><h1>{t(page)}</h1></header>{body}</main></body></html>'''
 
 @router.get('/help',response_class=HTMLResponse)
 def help_page(lang:str|None=Query(None,pattern='^(ru|he)$')):return render('help',lang)

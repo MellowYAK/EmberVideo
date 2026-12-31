@@ -15,7 +15,7 @@ function details(r,parent){
  const add=(k,v)=>{const p=node('p');p.append(node('span',t(k)),node('strong',v));box.append(p);};
  add('shell_col_state',status(r)+' · '+stage(r));if(r.progress!==null)add('shell_progress',Math.round(r.progress*100)+'%');add('shell_project',parent?.title||t('live_none'));add('shell_time',stamp(r.updated_at));if(r.duration)add('shell_length',Math.floor(r.duration/60)+':'+String(Math.round(r.duration%60)).padStart(2,'0'));
  if(r.quiet)box.append(node('p',t('live_quiet'),'warning'));if(r.error_key)box.append(node('p',catalog[r.error_key]||catalog['server.video.'+r.error_key]||t('live_failed'),'error'));
- if(r.result){const link=node('a',t('live_download'),'action');link.href=r.result.url;link.target='_blank';link.rel='noopener';box.append(link);}
+ if(r.result){const link=node('a',t('live_download'),'action primary');link.href=r.result.url;link.target='_blank';link.rel='noopener';box.append(link);}
  const ids=node('details');ids.append(node('summary',t('live_ids')),node('pre',resume(r)));box.append(ids);
  $('#job-copy').textContent=t('live_resume');$('#job-copy').onclick=async()=>{try{await navigator.clipboard.writeText(resume(r));$('#job-copy').textContent=t('live_copied');}catch{ids.open=true;}};$('#job-details').showModal();
 }
@@ -26,7 +26,7 @@ function render(){if(!data)return;$('#summary').textContent=data.unreadable?t('l
  for(const r of data.jobs){
   const parent=data.projects.find(p=>p.job_keys.includes(r.key));
   if(channel){if(channel==='__none'?(parent&&parent.labels.length):!parent||!parent.labels.some(l=>JSON.stringify([l.platform,l.name,l.channel_id])===channel))continue;}
-  const row=node('div',undefined,'job-row'),name=node('button',undefined,'job-name'),pill=node('em',status(r),'state '+(active(r.status)?'busy':['ready','trained'].includes(r.status)?'on':'bad'));
+  const row=node('div',undefined,'job-row'),name=node('button',undefined,'job-name'),pill=node('em',status(r),'state '+(active(r.status)?'busy':['ready','trained'].includes(r.status)?'on':r.status==='failed'?'bad':'off'));
   name.type='button';name.append(node('strong',r.title||t('live_source_'+r.source)),node('small',active(r.status)?stage(r):t('live_source_'+r.source)));name.onclick=()=>details(r,parent);
   const state=node('span',undefined,'job-state');state.append(pill);if(active(r.status)){const bar=node('progress');bar.max=1;if(r.progress!==null)bar.value=r.progress;state.append(bar);if(r.progress!==null)state.append(node('small',Math.round(r.progress*100)+'%'));}
   if(r.quiet)state.append(node('small','⚠'));

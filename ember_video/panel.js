@@ -19,9 +19,9 @@ function serviceRow(name,state){
 // The first screen answers three questions: is it on, is ChatGPT connected, is it up to date.
 function dashboard(s){
  const core=['voice_service','video_gateway'],up=core.filter(k=>s.services[k]?.running),state=up.length===core.length?'on':up.length?'part':'off';
- el('power').dataset.state=state;el('power-title').textContent=labels['shell_power_'+state];el('power-note').textContent=labels['shell_power_'+state+'_note'];
+ el('power').dataset.state=state;el('power-title').textContent=labels['shell_power_'+state];el('power-note').textContent=state==='part'?labels.shell_power_missing+' '+core.filter(k=>!s.services[k]?.running).map(k=>labels[k]).join(', '):labels['shell_power_'+state+'_note'];
  el('start-all').hidden=state==='on';el('start-all').disabled=busy;el('open-studio').hidden=!s.services.voice_service?.running;el('open-studio').className='button'+(state==='on'?' primary':'');
- const chat=s.services.video_gateway||{};el('tile-chat').className='state '+(!chat.installed?'off':chat.running?'on':'stopped');el('tile-chat').textContent=labels[!chat.installed?'hub_not_installed':chat.running?'shell_chat_ready':'stopped'];
+ const chat=s.services.video_gateway||{};el('tile-chat').className='state '+(!chat.installed?'off':chat.running?'on':'stopped');el('tile-chat').textContent=labels[!chat.installed?'hub_not_installed':chat.running?'running':'stopped'];
  el('tile-chat-note').textContent=labels[chat.running?'shell_tile_chat_on':'shell_tile_chat_off'];
  el('tile-tools').replaceChildren(...['voice_service','text_image_service','image_video_service'].filter(k=>s.services[k]).map(k=>{const v=s.services[k],li=node('li'),pill=node('em',labels[!v.installed?'hub_not_installed':v.running?'running':'stopped']);pill.className='state '+(!v.installed?'off':v.running?'on':'stopped');li.append(node('span',labels['shell_tool_'+k]),pill);return li;}));
  el('tile-version').textContent=s.version;const u=s.update||{};el('tile-update').textContent=labels['hub_update_state_'+u.status]||'';el('tile-update').className=u.available?'bad':'';

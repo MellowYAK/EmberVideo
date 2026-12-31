@@ -265,7 +265,8 @@ def inbox_page():
 
 @router.get('/labels')
 def labels():
-    return {k:t('inbox_'+k) for k in ('brand','title','sync','all','unanswered','refresh','reply','send','next','previous','owner','others','pending','complete','running','queued','failed','interrupted','never','changed','sync_failed')}
+    from .i18n import catalog
+    return {'empty_list':catalog()['ui.local_voice.shell_inbox_empty'],**{k:t('inbox_'+k) for k in ('brand','title','sync','all','unanswered','refresh','reply','send','next','previous','owner','others','pending','complete','running','queued','failed','interrupted','never','changed','sync_failed')}}
 
 
 @router.get('/client.js')
