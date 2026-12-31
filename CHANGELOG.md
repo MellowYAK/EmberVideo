@@ -7,11 +7,17 @@
 
 ### Existing folders for voices, trainings and engines
 
-- The control panel has a new card for the voices folder, the trainings folder, one folder with all engines, and a separate folder for any single engine. A parent folder can be searched for all of them; the result is shown before it is saved. Each row shows the expected layout, generated from the same file lists that are checked, the folder in use and the files that are missing. The setting is `.tools/voice/library-paths.json`.
+- The control panel has a new card for the voices folder, the trainings folder, one folder with all engines, and a separate folder for any single engine. Selecting any folder, or searching the whole computer, finds voices, trainings and engines at any depth and starts using them; the person does not need to know the layout. The largest collection wins, and a second folder adds engines without replacing a fuller one. Each row shows the expected layout, generated from the same file lists that are checked, the folder in use and the files that are missing. The setting is `.tools/voice/library-paths.json`.
 - `ember_video/library_paths.py` resolves every voice, training and engine path: the engine's own folder, then the common engines folder, then the installation. Selecting a folder only reads it. New voices and trainings are saved in the selected folders. Editing or hiding a voice in Ember updates its JSON there.
 - The installer has "I already have the model files: install the engine programs only" on the voice models page (`-ModelFiles own`, `--model-files own`). It installs engine environments and source without voice, speech recognition or dubbing model files. Image and video models follow their own selection. The choice is kept for updates; repair always downloads.
 - Setup now installs RUAccent's Russian stress data and program files at a pinned revision. The package fetched them on first use, which the offline voice service cannot do, so Russian speech could not start on a new installation. With programs-only setup the data comes from the selected engines folder.
 - A trained voice without saved settings now uses the engine it was trained for. It previously defaulted to Chatterbox and was rejected.
+
+### Uninstalling
+
+- Ember is listed in Windows Settings > Installed apps, and the tray menu has "Uninstall Ember Video…". Both run `EmberTray.exe --uninstall`, which works from a temporary copy.
+- It removes the program files setup recorded in `.tools/setup/installed-files.txt`, the Python environments, caches, shortcuts and the Windows entry. Voices, trainings, projects, connection settings and downloaded models stay unless ticked. Links are removed without entering them, and folders selected elsewhere are not touched.
+- The installer accepts `--install-dir <folder> [--models <list|none>] [--own-files]` for an installation without questions.
 
 Checked read-only against an existing library: 71 voices, 20 trainings and 10 of 11 engines were found, every voice reference resolved, and incomplete or unrelated folders were refused. The panel card was opened in a browser with saved selections. The native folder dialog, setup in either mode, and synthesis from selected folders were not run. Next: install RC38 with programs only, select the folders, then check one Hebrew voice and one trained Russian voice.
 

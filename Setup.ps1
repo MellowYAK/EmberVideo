@@ -346,6 +346,20 @@ foreach($location in @($desktop,$programs)){
  $finishWarnings+=('Shortcut setup: '+$_.Exception.Message)
  Write-Warning $finishWarnings[-1]
 }
+try{
+ # Lists Ember in Windows Settings > Installed apps, for this user only.
+ $entry='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\EmberVideo'
+ $app=Join-Path $targetRoot 'EmberTray.exe'
+ New-Item -Path $entry -Force | Out-Null
+ $version=([IO.File]::ReadAllText((Join-Path $targetRoot 'VERSION'))).Trim()
+ foreach($pair in @(@('DisplayName','Ember Video'),@('DisplayVersion',$version),@('Publisher','Ember Video'),@('InstallLocation',[string]$targetRoot),@('DisplayIcon',"$app,0"),@('UninstallString','"'+$app+'" --uninstall'))){
+  New-ItemProperty -Path $entry -Name $pair[0] -Value $pair[1] -PropertyType String -Force | Out-Null
+ }
+ foreach($name in @('NoModify','NoRepair')){New-ItemProperty -Path $entry -Name $name -Value 1 -PropertyType DWord -Force | Out-Null}
+}catch{
+ $finishWarnings+=('Uninstall entry: '+$_.Exception.Message)
+ Write-Warning $finishWarnings[-1]
+}
 $finishStatus=if($finishWarnings.Count){'installed_with_warnings'}else{'installed'}
 @{status=$finishStatus;warnings=@($finishWarnings);timestamp=(Get-Date -Format o)}|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $setupDir 'setup-finish.json') -Encoding UTF8
 Write-Output ('INSTALL_SUMMARY status='+$finishStatus+' version='+(Get-Content -LiteralPath (Join-Path $targetRoot 'VERSION') -Raw).Trim())

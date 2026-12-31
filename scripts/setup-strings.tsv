@@ -226,3 +226,17 @@ own_files	I already have the model files: install the engine programs only	Фа�
 own_files_body	Voice and speech model files are not downloaded. After setup, open the Ember control panel and select your folders for voices, trainings and engines.	Файлы голосовых и речевых моделей не загружаются. После установки откройте панель управления Ember и укажите папки голосов, обучений и движков.
 own_files_summary	programs only, own model folders	только программы, свои папки моделей
 stage_model_ru_stress	Installing Russian stress data	Установка данных русских ударений
+uninstall_menu	Uninstall Ember Video…	Удалить Ember Video…
+uninstall_title	Uninstall Ember Video	Удаление Ember Video
+uninstall_note	Removes the program, its Python environments and shortcuts. Folders you selected elsewhere on the computer are never touched. Your voices, trainings, projects and models stay unless you tick them here.	Удаляет программу, её окружения Python и ярлыки. Выбранные вами папки в других местах не затрагиваются. Голоса, обучения, проекты и модели останутся, если не отметить их здесь.
+uninstall_models	Also delete the models downloaded into this folder	Удалить также модели, загруженные в эту папку
+uninstall_personal	Also delete my voices, trainings and projects in this folder	Удалить также мои голоса, обучения и проекты в этой папке
+uninstall_personal_confirm	Voices, trainings and projects in this folder will be deleted permanently. Continue?	Голоса, обучения и проекты в этой папке будут удалены безвозвратно. Продолжить?
+uninstall_go	Uninstall	Удалить
+uninstall_cancel	Cancel	Отмена
+uninstall_close	Close	Закрыть
+uninstall_stopping	Stopping Ember…	Остановка Ember…
+uninstall_removing	Removing files. This can take a few minutes…	Удаление файлов. Это может занять несколько минут…
+uninstall_done	Ember Video has been uninstalled.	Ember Video удалена.
+uninstall_left	Kept in:	Сохранено в:
+uninstall_invalid	No Ember Video installation was found here:	Здесь не найдена установка Ember Video:

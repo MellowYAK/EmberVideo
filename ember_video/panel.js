@@ -104,21 +104,27 @@ function renderFolders(data){
  el('library-engines').replaceChildren(...data.engines.map(folderRow));
 }
 async function loadFolders(){try{renderFolders(await api('/library-folders'));}catch(error){el('library-main').textContent=error.message;}}
-el('library-parent-browse').onclick=async()=>{const path=await pickFolder(el('library-parent').value,el('library-found'));if(path)el('library-parent').value=path;};
-el('library-detect').onclick=async()=>{
- const target=el('library-found');if(libraryBusy)return;libraryBusy=true;target.className='';target.textContent=labels.hub_working;
+async function findFolders(path){
+ // Selecting a folder is enough: everything found in it is saved right away.
+ const target=el('library-found');if(libraryBusy)return;libraryBusy=true;target.className='';target.textContent=labels.library_searching;
+ const buttons=[el('library-parent-browse'),el('library-detect'),el('library-computer')];buttons.forEach(b=>b.disabled=true);
  try{
-  const found=await api('/library-folders/detect',{kind:'',path:el('library-parent').value});
-  target.replaceChildren(node('p',labels.library_found));
-  for(const [kind,path] of Object.entries(found)){const p=node('p',labels['library_kind_'+kind]+': ');p.append(node('code',path));target.append(p);}
-  const use=node('button',labels.library_use_found);use.className='primary';target.append(use);
-  use.onclick=async()=>{
-   use.disabled=true;
-   try{let data;for(const [kind,path] of Object.entries(found))data=await api('/library-folders',{kind,path});renderFolders(data);target.className='good';target.textContent=labels.hub_done;}
-   catch(error){target.className='bad';target.textContent=error.message;await loadFolders();}
-  };
- }catch(error){target.className='bad';target.textContent=error.message;}
- finally{libraryBusy=false;}
-};
+  const found=await api('/library-folders/detect',{kind:'',path});let data;
+  for(const [kind,place] of Object.entries(found))data=await api('/library-folders',{kind,path:place});
+  renderFolders(data);target.replaceChildren();
+  const title=node('p',labels.library_found);title.className='good';target.append(title);
+  for(const [kind,place] of Object.entries(found)){
+   const row=[...data.folders,...data.engines].find(r=>r.kind===kind),p=node('p',labels['library_kind_'+kind.replaceAll('-','_')]+': ');
+   p.append(node('code',place),node('span',' · '+folderState(row)[0]));target.append(p);
+  }
+  const lack=data.engines.filter(r=>!r.complete);
+  if(lack.length)target.append(node('p',labels.library_not_found+' '+lack.map(r=>labels['library_kind_'+r.kind.replaceAll('-','_')]).join(', ')));
+ }catch(error){target.className='bad';target.textContent=error.message;await loadFolders();}
+ finally{libraryBusy=false;buttons.forEach(b=>b.disabled=false);}
+}
+el('library-parent-browse').onclick=async()=>{const path=await pickFolder(el('library-parent').value,el('library-found'));if(path){el('library-parent').value=path;await findFolders(path);}};
+el('library-detect').onclick=()=>{const path=el('library-parent').value.trim();if(path)findFolders(path);else el('library-parent').focus();};
+el('library-parent').onkeydown=e=>{if(e.key==='Enter')el('library-detect').click();};
+el('library-computer').onclick=()=>findFolders('');
 
 refresh().then(loadFolders);renderInventory();renderMcp();setInterval(()=>{if(!busy){refresh();renderMcp();}},5000);

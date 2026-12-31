@@ -75,8 +75,15 @@ partial class Setup:Form {
    Application.EnableVisualStyles();
    Application.SetCompatibleTextRenderingDefault(false);
    StartupTrace("CREATE_WINDOW version="+ReleaseVersion());
-   string updateDir=null;for(int i=0;i<args.Length;i++)if(args[i]=="--update-dir"&&i+1<args.Length)updateDir=args[++i];
+   string updateDir=null,installDir=null,withModels=null;bool own=false;
+   for(int i=0;i<args.Length;i++){
+    if(args[i]=="--update-dir"&&i+1<args.Length)updateDir=args[++i];
+    else if(args[i]=="--install-dir"&&i+1<args.Length)installDir=args[++i];
+    else if(args[i]=="--models"&&i+1<args.Length)withModels=args[++i];
+    else if(args[i]=="--own-files")own=true;
+   }
    using(var f=new Setup(updateDir)){
+    if(installDir!=null)f.Unattended(installDir,withModels,own);
     Application.Run(f);
     StartupTrace("SETUP_EXIT result="+f.result);
     return startupFailureShown==0?f.result:1;
@@ -84,6 +91,28 @@ partial class Setup:Form {
   }catch(Exception e){StartupFailure(e);return 1;}
  }
 
+ bool unattended=false;
+ // Command line: --install-dir <folder> [--models <list|none>] [--own-files]. Shows progress, asks nothing and closes at the end.
+ void Unattended(string target,string only,bool own){
+  if(!LocalDestination(target))throw new IOException(L("local_destination_required"));
+  unattended=true;folder=Path.GetFullPath(target);if(path!=null)path.Text=folder;
+  Shown+=delegate{
+   LoadExistingChoices();DetectHardware();
+   var wait=new System.Windows.Forms.Timer{Interval=500};int ticks=0;
+   wait.Tick+=delegate{
+    if(!detected&&++ticks<240)return;
+    wait.Stop();wait.Dispose();
+    if(!detected){result=1;Close();return;}
+    if(only!=null){
+     models.Clear();foreach(string id in only.Split(','))if(Array.IndexOf(catalog[1].Split(','),id)>=0)models.Add(id);
+     if(!models.Contains("zimage"))chosen.Remove("image");
+     if(!models.Contains("ltx"))chosen.Remove("video");
+    }
+    ownFiles=own;Install();
+   };
+   wait.Start();
+  };
+ }
  Setup(string updateDir){
   if(!String.IsNullOrWhiteSpace(updateDir)){
     if(!Path.IsPathRooted(updateDir))throw new IOException("Existing installation directory is required");
@@ -574,7 +603,7 @@ partial class Setup:Form {
   if(packageOnly&&!VirtualMachine())packageOnly=false;
   string dir;try{dir=Destination();
    if(focused&&(chosen.Count+models.Count)>0)try{string saved=OptionsValue(File.ReadAllText(Path.Combine(dir,".tools","setup","attempt-options.json")),"compute");if(Array.IndexOf(new[]{"cuda","amd","intel","generic","cpu"},saved)>=0)compute=saved;}catch(IOException){}
-   if(!Existing(dir)&&Directory.Exists(dir)&&Directory.GetFileSystemEntries(dir).Length!=0){MessageBox.Show(L("exists"));return;}if(Existing(dir)&&MessageBox.Show(L("confirm_repair")+"\n"+dir,"Ember Video",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;}catch(Exception e){MessageBox.Show(e.Message);return;}
+   if(!Existing(dir)&&Directory.Exists(dir)&&Directory.GetFileSystemEntries(dir).Length!=0){if(unattended){StartupTrace("FATAL destination is not empty: "+dir);result=1;Close();}else MessageBox.Show(L("exists"));return;}if(Existing(dir)&&!unattended&&MessageBox.Show(L("confirm_repair")+"\n"+dir,"Ember Video",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;}catch(Exception e){if(unattended){StartupTrace("FATAL "+e);result=1;Close();}else MessageBox.Show(e.Message);return;}
   traceEnabled=true;StartupTrace("INSTALL_CONFIRMED");
   installDir=dir;stopRequested=false;busy=true;ShowProgress();
   try{result=await Task.Run(()=>ExtractAndInstall(dir));}
@@ -601,6 +630,7 @@ partial class Setup:Form {
    var logs=new Button{Left=30,Top=535,Width=210,Height=42,Text=L("open_log"),FlatStyle=FlatStyle.Flat};
    logs.Click+=delegate{string log=attemptLog;if(File.Exists(log))Process.Start(new ProcessStartInfo("notepad.exe","\""+log+"\""){UseShellExecute=true});else MessageBox.Show(L("log_missing"));};
    cancel.Parent.Controls.Add(logs);Picture("screens/"+(result==0?"ready":"repair"));
+   if(unattended)BeginInvoke(new Action(Close));
   }
  }
  void WriteManifest(string runDir,string status,int code,string result="running"){
@@ -789,6 +819,14 @@ partial class Setup:Form {
     if(File.Exists(trayTarget))File.Replace(trayTemp,trayTarget,null);else File.Move(trayTemp,trayTarget);
    }finally{if(File.Exists(trayTemp))File.Delete(trayTemp);}
    report("FILE_DECISION action=replace_verified_release_tray path=EmberTray.exe");
+   // The uninstaller deletes only files named here, so files the user added stay.
+   string fileList=Path.Combine(logDir,"installed-files.txt");
+   var written=new System.Collections.Generic.SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+   if(File.Exists(fileList))written.UnionWith(File.ReadAllLines(fileList));
+   using(Stream input=Assembly.GetExecutingAssembly().GetManifestResourceStream("EmberPayload"))
+   using(var zip=new ZipArchive(input,ZipArchiveMode.Read))
+    foreach(var entry in zip.Entries)if(!String.IsNullOrEmpty(entry.Name))written.Add(entry.FullName.Replace('\\','/'));
+   File.WriteAllLines(fileList,written);
    }
    OnUI(delegate{progress.Style=ProgressBarStyle.Marquee;progress.MarqueeAnimationSpeed=25;});
    if(stopRequested)throw new OperationCanceledException("Stop requested before dependency installation");

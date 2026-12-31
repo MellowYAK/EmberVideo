@@ -5,7 +5,7 @@ content, or a single engine, at a folder that already exists on this computer.
 Selecting a folder only reads it: nothing is moved, renamed or deleted there.
 New voices and new trainings are written to the selected folders.
 """
-import json,os
+import json,os,re,time
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -120,7 +120,17 @@ class FolderError(ValueError):
     def __init__(self,key,detail=''):super().__init__(key);self.key=key;self.detail=detail
 
 def resolve_choice(kind,value):
-    """Turn what the person selected into the exact folder, or explain what is missing."""
+    """The exact folder for a selection. Any folder that contains it is enough."""
+    try:return _exact_choice(kind,value)
+    except FolderError as error:
+        if error.key in ('library_path_invalid','library_path_missing'):raise
+        found=scan([os.path.abspath(value.strip().strip('"'))])
+        if kind in found:return Path(found[kind])
+        if kind in ENGINES and found.get('engines') and all(_match(Path(found['engines']),part) for part in ENGINES[kind].values()):
+            return _exact_choice(kind,found['engines'])
+        raise
+
+def _exact_choice(kind,value):
     value=value.strip().strip('"')
     path=Path(value)
     if not path.is_absolute() or value.startswith(('\\\\','//')):raise FolderError('library_path_invalid')
@@ -160,16 +170,96 @@ def choose(home,kind,value):
     Path(home).mkdir(parents=True,exist_ok=True)
     write_json(settings_file(home),data)
 
+SKIP={'windows','$recycle.bin','system volume information','programdata','node_modules','site-packages','__pycache__','.git','winsxs','recovery'}
+# Engines whose own folder is recognised by its files even under another name.
+# Other engines share generic file names, so a renamed folder is not guessed.
+RENAMED=('espeech','cosyvoice','enhance','ru-stress','dubbing')
+VOICE_FILE=re.compile(r'voice_[0-9a-f]{24}\.json',re.I)
+TRAINING_FOLDER=re.compile(r'[0-9a-f]{24}',re.I)
+
+def _walk(roots,depth,seconds):
+    """Folders level by level, so a limited search covers the likely places first."""
+    until=time.monotonic()+seconds;level=[Path(r) for r in roots];own=os.path.normcase(str(ROOT/'.tools'))
+    for step in range(depth+1):
+        following=[]
+        for path in level:
+            if time.monotonic()>until:return
+            folders=[];files=[]
+            try:
+                with os.scandir(path) as entries:
+                    for entry in entries:
+                        try:is_folder=entry.is_dir(follow_symlinks=False) and not entry.is_junction()
+                        except OSError:continue
+                        (folders if is_folder else files).append(entry.name)
+            except OSError:continue
+            yield path,folders,files
+            following+=[path/name for name in folders if name.lower() not in SKIP and os.path.normcase(str(path/name))!=own]
+        level=following
+
+def scan(roots,depth=6,seconds=60):
+    """Find voices, trainings and engines at any depth. Reads names only and saves nothing.
+
+    The largest collection wins, so an old partial backup is not preferred.
+    """
+    voices={};training={};sets={};single={}
+    for path,folders,files in _walk(roots,depth,seconds):
+        count=sum(1 for name in files if VOICE_FILE.fullmatch(name))
+        if count:voices[path]=count
+        count=sum(1 for name in folders if TRAINING_FOLDER.fullmatch(name) and (path/name/'session.json').is_file())
+        if count:training[path]=count
+        entries={name.lower() for name in folders+files};complete=set()
+        for engine,parts in ENGINES.items():
+            near=any(name=='' and spec['required'][0].split('/')[0].lower() in entries or name.split('/')[0].lower() in entries
+                     for spec in parts.values() for name in spec['names'])
+            if near and all(_match(path,spec) for spec in parts.values()):complete.add(engine)
+            elif engine in RENAMED and ENGINES[engine]['files']['required'][0].split('/')[0].lower() in entries and not _missing(path,engine):
+                single.setdefault(engine,path)
+        if complete:sets[path]=complete
+    best=lambda found:str(max(found,key=lambda p:(found[p],-len(p.parts)))) if found else ''
+    result={kind:best(found) for kind,found in (('voices',voices),('training',training)) if found}
+    covered=set()
+    if sets:
+        common=max(sets,key=lambda p:(len(sets[p]),-len(p.parts)))
+        result['engines']=str(common);covered=set(sets[common])
+    for engine in ENGINES:
+        if engine in covered:continue
+        place=next((p for p in sets if engine in sets[p]),None) or single.get(engine)
+        if place:
+            # Point at the engine itself where it has one folder of its own.
+            parts=ENGINES[engine];inside=_match(place,parts['files']) if len(parts)==1 else None
+            result[engine]=str(inside or place)
+    return result
+
+def drives():
+    """Fixed drives of this computer."""
+    if os.name!='nt':return ['/']
+    import ctypes
+    kernel=ctypes.windll.kernel32;mask=kernel.GetLogicalDrives()
+    names=[chr(65+n)+':\\' for n in range(26) if mask>>n&1]
+    return [name for name in names if kernel.GetDriveTypeW(ctypes.c_wchar_p(name))==3]
+
+def discover(home,value):
+    """detect() for the panel: a second folder adds engines instead of replacing a fuller one."""
+    result=detect(value);common=_chosen(home,'engines')
+    if 'engines' in result and common and common.is_dir():
+        complete=lambda base:{e for e,parts in ENGINES.items() if all(_match(base,part) for part in parts.values())}
+        new=Path(result['engines'])
+        if new!=common and len(complete(common))>=len(complete(new)):
+            del result['engines']
+            for engine in complete(new)-complete(common):
+                parts=ENGINES[engine];inside=_match(new,parts['files']) if len(parts)==1 else None
+                result.setdefault(engine,str(inside or new))
+            if not result:result['engines']=str(common)
+    return result
+
 def detect(value):
-    """Which of the three kinds one parent folder contains. Saves nothing."""
-    result={}
-    for kind in KINDS:
-        try:path=resolve_choice(kind,value)
-        except FolderError as error:
-            if error.key in ('library_path_invalid','library_path_missing'):raise
-            continue
-        if kind=='voices' and not _voice_count(path) or kind=='training' and not _training_count(path):continue
-        result[kind]=str(path)
+    """What a folder contains, or the whole computer for an empty value. Saves nothing."""
+    if value.strip():
+        value=value.strip().strip('"');path=Path(value)
+        if not path.is_absolute() or value.startswith(('\\\\','//')):raise FolderError('library_path_invalid')
+        if not path.is_dir():raise FolderError('library_path_missing')
+        result=scan([os.path.abspath(path)])
+    else:result=scan(drives(),depth=5,seconds=120)
     if not result:raise FolderError('library_nothing_found')
     return result
 

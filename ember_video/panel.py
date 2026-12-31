@@ -164,8 +164,8 @@ def choose_library_folder(body:FolderChoice):
 
 @app.post('/library-folders/detect')
 def detect_library_folders(body:FolderChoice):
-    from ember_video.library_paths import detect,FolderError
-    try:return detect(body.path)
+    from ember_video.library_paths import discover,FolderError
+    try:return discover(VOICE_HOME,body.path)
     except FolderError as error:raise folder_error(error)
 
 @app.post('/library-folders/browse')
