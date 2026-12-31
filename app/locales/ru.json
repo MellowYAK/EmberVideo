@@ -5760,7 +5760,7 @@
   "ui.local_voice.profile_name": "Название профиля",
   "ui.local_voice.profile_note": "Заметка (необязательно)",
   "ui.local_voice.profile_save": "Сохранить профиль",
-  "ui.local_voice.profile_choose_voice": "Выберите голос в списке ниже, чтобы видеть и сохранять профили.",
+  "ui.local_voice.profile_choose_voice": "Выберите голос в списке, чтобы видеть и сохранять профили.",
   "ui.local_voice.profile_none": "У этого голоса пока нет профилей.",
   "ui.local_voice.profile_active": "используется",
   "ui.local_voice.profile_shared": "публикуется с голосом",
