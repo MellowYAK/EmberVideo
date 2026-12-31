@@ -50,3 +50,4 @@ nav a{display:flex;align-items:center;padding:13px 14px;border-radius:9px;color:
 #media-assets figure>a{display:block;margin-block:8px}
 #local-progress{width:100%;margin-block:12px}
 #local-results{overflow-wrap:anywhere;max-height:17rem;overflow:auto}
+.voice-facts p{margin:4px 0;font-size:13px}.voice-kind{display:inline-block;padding:3px 10px;border-radius:999px;background:#ececf2;color:#24252b;font-size:13px}.voice-kind.fine_tuned{background:#dff3e4;color:#14532d}.voice-warning{color:#9a3412;font-weight:600}#voice-pack-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}#voice-pack-list article{border:1px solid var(--line);border-radius:14px;padding:14px}

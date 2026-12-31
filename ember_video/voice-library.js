@@ -8,10 +8,50 @@ $('#voice-editor-form').append($('#edit'));oldDetails.remove();$('#edit-voice').
 $('#voice-editor-close').onclick=()=>voiceEditor.close();
 voiceEditor.addEventListener('close',()=>voiceEditor.querySelectorAll('audio').forEach(a=>a.pause()));
 const filters=document.createElement('div');filters.className='row voice-filters';
-filters.innerHTML='<label><span data-t="voice_search"></span><input id="voice-search" type="search"></label><label><span data-t="category"></span><select id="voice-category-filter"></select></label>';
+filters.innerHTML='<label><span data-t="voice_search"></span><input id="voice-search" type="search"></label><label><span data-t="category"></span><select id="voice-category-filter"></select></label><label><span data-t="voice_kind"></span><select id="voice-kind-filter"></select></label>';
 $('#voice-library').prepend(filters);
 $('#voice-search').oninput=renderLibrary;
-$('#voice-category-filter').onchange=renderLibrary;
+$('#voice-category-filter').onchange=renderLibrary;$('#voice-kind-filter').onchange=renderLibrary;
+let voiceDetails={},engineNames={};
+// What each voice is and which engine it belongs to, so nobody has to guess from its name.
+async function loadVoiceDetails(){
+ const data=await api('/voice-catalog');voiceDetails=Object.fromEntries(data.voices.map(v=>[v.id,v]));
+ engineNames=Object.fromEntries(data.models.map(m=>[m.id,m.label_key]));renderLibrary();
+}
+const engineName=id=>catalog[engineNames[id]]||id;
+function voiceFacts(v){
+ const facts=document.createElement('div');facts.className='voice-facts';
+ const kind=document.createElement('strong');kind.className='voice-kind '+v.kind;kind.textContent=t('kind_'+v.kind);kind.title=t('kind_'+v.kind+'_help');
+ const help=document.createElement('p');help.textContent=t('kind_'+v.kind+'_help');
+ const engine=document.createElement('p');
+ if(v.kind==='fine_tuned')engine.textContent=t('engine_only')+' '+engineName(v.best_engine||v.engines?.[0]||v.training_engine);
+ else if(v.best_engine)engine.textContent=t('engine_chosen')+' '+engineName(v.best_engine);
+ else engine.textContent=t('engine_fits')+' '+(v.compatible_models||v.engines||[]).map(engineName).join(', ');
+ facts.append(kind,help,engine);
+ if(v.kind==='sample'&&v.engine_chosen===false){const warn=document.createElement('p');warn.className='voice-warning';warn.textContent=t('engine_not_chosen')+' '+engineName(v.saved_model);facts.append(warn);}
+ if(v.kind==='fine_tuned'&&v.fine_tuning?.status==='adapter_unavailable'){const warn=document.createElement('p');warn.className='voice-warning';warn.textContent=t('adapter_missing');facts.append(warn);}
+ return facts;
+}
+async function loadPacks(){
+ const state=$('#voice-packs-state'),list=$('#voice-pack-list');
+ try{
+  const data=await api('/voice-packs');state.textContent=!data.voices.length?t('packs_empty'):data.online?'':t('packs_offline');list.replaceChildren();let running=false;
+  for(const v of data.voices){
+   const card=document.createElement('article'),title=document.createElement('h3'),meta=document.createElement('p'),get=document.createElement('button');
+   title.textContent=v.name;meta.textContent=[t(v.language),t('gender_'+v.gender),Math.max(1,Math.round(v.size/1048576))+' MB'].join(' \u00b7 ');
+   const note=document.createElement('p');note.textContent=v.description?.[uiLanguage]||'';
+   const busy=v.job?.status==='running';running=running||busy;
+   get.type='button';get.disabled=v.installed||busy;get.textContent=v.installed?t('pack_installed'):busy?t('pack_downloading')+' '+v.job.progress+'%':t('pack_download');
+   get.onclick=async()=>{get.disabled=true;try{await api('/voice-packs/'+v.id,{});}catch(e){notice(e.message);}await loadPacks();};
+   card.append(title,meta,voiceFacts(v),note,get);
+   if(v.job?.status==='failed'){const bad=document.createElement('p');bad.className='voice-warning';bad.textContent=v.job.error;card.append(bad);}
+   list.append(card);
+  }
+  if(running)setTimeout(loadPacks,1500);else if(loadPacks.running){await loadVoices();await loadVoiceDetails();}
+  loadPacks.running=running;
+ }catch(e){state.textContent=e.message;}
+}
+$('#voice-packs').addEventListener('toggle',()=>{if($('#voice-packs').open)loadPacks();});
 let editingVoice=null,sampleRows=[],sampleBusy=false;
 
 async function openVoiceEditor(v){
@@ -43,12 +83,15 @@ renderLibrary=function(){
  const category=$('#voice-category-filter'),previous=category.value;
  category.replaceChildren(option('',t('all')),...[...new Set(voices.map(v=>v.category))].filter(Boolean).map(c=>option(c,catalog['ui.voice.'+c]||c)));
  if([...category.options].some(o=>o.value===previous))category.value=previous;
+ const kinds=$('#voice-kind-filter'),kindBefore=kinds.value;
+ kinds.replaceChildren(option('',t('all')),...['fine_tuned','sample','engine'].map(k=>option(k,t('kind_'+k))));kinds.value=kindBefore||'';
  originalRenderLibrary();
  const rows=voices.filter(v=>($('#library-language').value==='all'||v.language===$('#library-language').value)&&($('#library-gender').value==='all'||voiceGender(v)===$('#library-gender').value));
  let count=0;
  rows.forEach((v,i)=>{
   const card=$('#voice-cards').children[i];if(!card)return;
-  card.hidden=!!((category.value&&v.category!==category.value)||!voiceLabel(v).toLocaleLowerCase().includes($('#voice-search').value.trim().toLocaleLowerCase()));
+  const facts=voiceDetails[v.id];if(facts)card.querySelector('p').after(voiceFacts(facts));
+  card.hidden=!!((kinds.value&&facts?.kind!==kinds.value)||(category.value&&v.category!==category.value)||!voiceLabel(v).toLocaleLowerCase().includes($('#voice-search').value.trim().toLocaleLowerCase()));
   if(!card.hidden)count++;
   const star=document.createElement('button');star.type='button';star.textContent=v.favorite?'★':'☆';star.title=t('favorite');star.setAttribute('aria-label',t('favorite'));star.setAttribute('aria-pressed',String(!!v.favorite));star.onclick=async()=>{try{await api('/voice-designer/favorites/'+v.id,{favorite:!v.favorite});await loadVoices();}catch(e){notice(e.message);}};card.prepend(star);
   if(v.id==='general')return;
@@ -94,3 +137,6 @@ $('#voice-preview-generate').onclick=async()=>{
   }
  }catch(e){$('#voice-preview-state').textContent=e.message;}finally{button.disabled=false;}
 };
+const plainLoadVoices=loadVoices;
+loadVoices=async function(){await plainLoadVoices();loadVoiceDetails().catch(()=>{});};
+if(voices.length)loadVoiceDetails().catch(()=>{});

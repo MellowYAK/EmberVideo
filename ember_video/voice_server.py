@@ -24,6 +24,8 @@ def text(key):return translate(key)
 app=FastAPI(docs_url=None,redoc_url=None)
 from ember_video.help_pages import router as help_router
 app.include_router(help_router)
+from ember_video.voice_packs import router as voice_packs_router
+app.include_router(voice_packs_router)
 from ember_video.enhance_studio import router as enhance_router
 app.include_router(enhance_router)
 from ember_video.dubbing import router as dubbing_router,recover as recover_dubbing
@@ -212,6 +214,7 @@ def voice_catalog():
     from ember_video.voice_training import voice_adapter
     from ember_video.voice_profiles import PROFILES
     installed=models()
+    chosen=read_processing(HOME).get('voices',{})
     settings=with_training_models(HOME,read_processing(HOME))
     fields=('id','name','label_key','language','gender','category','source_voice_id','source_name','reference_revision','selection_aliases','training_engine','training_review','accent','favorite','mode','source_seconds','reference_seconds','source_count','analyzed_segments','license')
     rows=[]
@@ -233,7 +236,11 @@ def voice_catalog():
             compatible.append(mid)
             if model['available'] and (not voice.get('training_id') or adapter_ready):available.append(mid)
         saved={**settings.get('global',{}),**settings.get('voices',{}).get(row['id'],{})}
-        row.update(reference_audio=has_reference,compatible_models=compatible,available_models=available,
+        # What the voice is: trained for one engine, a recording any engine imitates, or an engine's own voice.
+        kind='fine_tuned' if voice.get('training_id') else 'sample' if has_reference else 'engine'
+        best=voice.get('training_engine') if kind=='fine_tuned' else chosen.get(row['id'],{}).get('model') if kind=='sample' else 'chatterbox'
+        row.update(kind=kind,best_engine=best if best in compatible else None,engine_chosen=bool(best),downloaded=bool(voice.get('downloaded')),
+                   reference_audio=has_reference,compatible_models=compatible,available_models=available,
                    saved_quality=saved.get('quality','quality'),saved_model=saved.get('model','chatterbox'),
                    quality_score=None,quality_assessment='not_measured',
                    fine_tuning=dict(status=('adapter_ready' if adapter_ready else 'adapter_unavailable') if voice.get('training_id') else 'reference_only' if has_reference else 'base',engine=voice.get('training_engine'),review=voice.get('training_review')))
