@@ -113,6 +113,40 @@ def _missing(base,engine):
         result+=[file for file in spec['required'] if not (place/file).is_file()]
     return result
 
+# Personal voice settings. They are copied into the installation, so the source stays as a backup.
+SETTINGS=('processing.json','library-overrides.json','favorites.json','engine-control.json')
+
+def _settings_count(path):
+    """Voices with their own saved settings, or None when this is not an Ember settings folder."""
+    try:data=json.loads((path/'processing.json').read_text(encoding='utf-8'))
+    except (OSError,ValueError):return None
+    if not isinstance(data,dict) or not isinstance(data.get('global'),dict) or not isinstance(data.get('voices'),dict):return None
+    return len(data['voices'])
+
+def import_settings(home,source):
+    """Copy personal settings, keeping the replaced ones in settings-backup-<time>."""
+    from ember_video.voice_job_io import write_json
+    from ember_video.voice_processing import Processing
+    home=Path(home);source=Path(source);values={}
+    if source==home:return
+    for name in SETTINGS:
+        path=source/name
+        if not path.is_file():continue
+        try:data=json.loads(path.read_text(encoding='utf-8'))
+        except (OSError,ValueError):data=None
+        if isinstance(data,dict):values[name]=data
+    def valid(row):
+        try:Processing(**row);return True
+        except (TypeError,ValueError):return False
+    saved=values['processing.json'];common=saved['global'] if valid(saved['global']) else {}
+    values['processing.json']={'global':common,'voices':{k:v for k,v in saved['voices'].items() if valid(v)}}
+    old=[name for name in SETTINGS if (home/name).is_file()]
+    if old:
+        backup=home/('settings-backup-'+time.strftime('%Y%m%d-%H%M%S'));backup.mkdir(parents=True,exist_ok=True)
+        for name in old:(backup/name).write_bytes((home/name).read_bytes())
+    home.mkdir(parents=True,exist_ok=True)
+    for name,data in values.items():write_json(home/name,data)
+
 def _voice_count(path):return sum(1 for p in path.glob('voice_*.json'))
 def _training_count(path):return sum(1 for p in path.glob('*/session.json'))
 
@@ -142,6 +176,9 @@ def _exact_choice(kind,value):
         if not count(path) and (path/kind).is_dir():path=path/kind
         if not count(path) and any(path.iterdir()):raise FolderError('library_'+kind+'_none')
         return path
+    if kind=='settings':
+        if _settings_count(path) is None:raise FolderError('library_settings_none')
+        return path
     if kind=='engines':
         for base in (path,path/'models'):
             if any(_match(base,part) for engine in ENGINES.values() for part in engine.values()):return base
@@ -160,6 +197,9 @@ def training_busy(home):
 
 def choose(home,kind,value):
     """Save one selection. An empty value returns to the installed folder."""
+    if kind=='settings':
+        if not value.strip():raise FolderError('library_path_invalid')
+        return import_settings(home,resolve_choice(kind,value))
     if kind not in KINDS and kind not in ENGINES:raise FolderError('library_path_invalid')
     path=resolve_choice(kind,value) if value.strip() else None
     if kind=='training' and training_busy(home):raise FolderError('busy')
@@ -201,12 +241,15 @@ def scan(roots,depth=6,seconds=60):
 
     The largest collection wins, so an old partial backup is not preferred.
     """
-    voices={};training={};sets={};single={}
+    voices={};training={};settings={};sets={};single={}
     for path,folders,files in _walk(roots,depth,seconds):
         count=sum(1 for name in files if VOICE_FILE.fullmatch(name))
         if count:voices[path]=count
         count=sum(1 for name in folders if TRAINING_FOLDER.fullmatch(name) and (path/name/'session.json').is_file())
         if count:training[path]=count
+        if 'processing.json' in files:
+            count=_settings_count(path)
+            if count is not None:settings[path]=count
         entries={name.lower() for name in folders+files};complete=set()
         for engine,parts in ENGINES.items():
             near=any(name=='' and spec['required'][0].split('/')[0].lower() in entries or name.split('/')[0].lower() in entries
@@ -216,7 +259,7 @@ def scan(roots,depth=6,seconds=60):
                 single.setdefault(engine,path)
         if complete:sets[path]=complete
     best=lambda found:str(max(found,key=lambda p:(found[p],-len(p.parts)))) if found else ''
-    result={kind:best(found) for kind,found in (('voices',voices),('training',training)) if found}
+    result={kind:best(found) for kind,found in (('voices',voices),('training',training),('settings',settings)) if found}
     covered=set()
     if sets:
         common=max(sets,key=lambda p:(len(sets[p]),-len(p.parts)))
@@ -241,6 +284,9 @@ def drives():
 def discover(home,value):
     """detect() for the panel: a second folder adds engines instead of replacing a fuller one."""
     result=detect(value);common=_chosen(home,'engines')
+    # Settings made in this installation are replaced only by an explicit selection.
+    if 'settings' in result and _settings_count(Path(home)):del result['settings']
+    if not result:raise FolderError('library_settings_kept')
     if 'engines' in result and common and common.is_dir():
         complete=lambda base:{e for e,parts in ENGINES.items() if all(_match(base,part) for part in parts.values())}
         new=Path(result['engines'])
@@ -288,6 +334,7 @@ def layout(kind):
         return '\n'.join(['voices\\','    voice_<24 hex>.json','    voice_<24 hex>.wav','    voice_<24 hex>-extended.wav','    sources\\','        voice_<24 hex>\\','            0','            1'])
     if kind=='training':
         return '\n'.join(['training\\','    <24 hex>\\','        session.json','        adapter.pt','        reference.wav','        dataset.json','        clips\\'])
+    if kind=='settings':return '\n'.join(['<folder>\\']+['    '+name for name in SETTINGS])
     if kind=='engines':return '\n'.join(['models\\']+_tree([row for engine in ENGINES for row in _engine_rows(engine)]))
     parts=ENGINES[kind]
     if len(parts)==1:
@@ -302,6 +349,7 @@ def status(home):
         exists=path.is_dir();chosen=_chosen(home,kind)
         rows.append(dict(kind=kind,selected=str(chosen or ''),path=str(path),default=str(home/kind),
                          state='missing_folder' if chosen and not exists else 'ok',count=count(path) if exists else 0,layout=layout(kind)))
+    rows.append(dict(kind='settings',selected='',path=str(home),default=str(home),state='ok',count=_settings_count(home) or 0,layout=layout('settings')))
     common=_chosen(home,'engines')
     rows.append(dict(kind='engines',selected=str(common or ''),path=str(common or home/'models'),default=str(home/'models'),
                      state='missing_folder' if common and not common.is_dir() else 'ok',

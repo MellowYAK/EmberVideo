@@ -84,6 +84,8 @@ function folderRow(row){
  apply.onclick=()=>save(input.value);
  input.onkeydown=e=>{if(e.key==='Enter')save(input.value);};
  reset.onclick=()=>save('');reset.disabled=!row.selected;
+ // Settings are copied once; there is no folder to go back to.
+ if(row.kind==='settings'){apply.textContent=labels.library_settings_import;reset.hidden=true;}
  line.append(input,browse,apply,reset);
  box.append(title,state,line);
  if(row.path){const where=node('p',labels.library_using+' '),code=node('code',row.path);where.append(code);box.append(where);}
