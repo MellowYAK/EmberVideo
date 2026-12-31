@@ -1,5 +1,5 @@
 (()=>{'use strict';
-const $=s=>document.querySelector(s),query=new URLSearchParams(location.search);const PAGE=10;let language=query.get('language')||(document.cookie.includes('ember_language=ru')?'ru':'he'),catalog={},data=null,offset=0,timer,busy=false,lastView='';
+const $=s=>document.querySelector(s),query=new URLSearchParams(location.search);const PAGE=10;let language=query.get('language')||(document.cookie.includes('ember_language=he')?'he':'ru'),catalog={},data=null,offset=0,timer,busy=false,lastView='';
 const t=k=>catalog['ui.local_voice.'+k]||catalog[k]||tFallback();const tFallback=()=>catalog['ui.local_voice.live_unknown']||'—';
 const active=s=>['queued','running','cancelling','preparing','training'].includes(s);
 function url(path){const u=new URL(path,location.origin);for(const k of ['expires','signature'])if(query.has(k))u.searchParams.set(k,query.get(k));return u;}
