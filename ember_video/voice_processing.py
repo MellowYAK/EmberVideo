@@ -43,9 +43,9 @@ class Processing(BaseModel):
 
 def seed_take(spec,index=0):
     """Fix the random choices of one speech part when the voice has a take number."""
-    if spec.get('seed'):
-        import torch
-        torch.manual_seed(int(spec['seed'])*1000+index)
+    import torch
+    if spec.get('seed'):torch.manual_seed(int(spec['seed'])*1000+index)
+    elif index==0:torch.seed()  # A warm engine must not continue the previous fixed take.
 
 def read(home):
     path=home/'processing.json'
