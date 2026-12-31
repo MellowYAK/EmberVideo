@@ -7,6 +7,7 @@ repository, so a voice can be offered without a new program version.
 import hashlib,json,re,shutil,threading,time,zipfile
 from pathlib import Path
 from fastapi import APIRouter,HTTPException
+from pydantic import BaseModel,ConfigDict
 from .config import ROOT,t
 from .library_paths import training_dir,voices_dir
 from .voice_job_io import read_json,write_json
@@ -23,6 +24,34 @@ router=APIRouter(prefix='/voice-packs');lock=threading.RLock();jobs={};cache={'a
 def home():
     import voice_engine
     return voice_engine.HOME
+
+NAMES={'chatterbox':'Chatterbox','espeech_ru':'ESpeech','cosyvoice3':'CosyVoice 3','qwen3_1_7b':'Qwen3-TTS'}
+# Words people use for the same detail, in the languages of the interface.
+WORDS={'he':'hebrew עברית иврит','ru':'russian רוסית русский','en':'english אנגלית английский','female':'female woman נשי נשית אישה женский','male':'male man גברי גבר мужской',
+       'unknown':'','fine_tuned':'fine-tuned finetuned fine-tuning trained פיינטיונינג פיינטיון מאומן אומן дообученный','sample':'sample cloned דוגמית מדוגמית образец','engine':'engine default מנוע движок'}
+
+def describe(row):
+    """One line that says what a voice is, for people and for chat clients."""
+    kind=row.get('kind');engines=row.get('compatible_models') or row.get('engines') or []
+    if kind=='fine_tuned':engine='works only on '+NAMES.get(row.get('best_engine') or row.get('training_engine'),'its own engine')
+    elif row.get('best_engine'):engine='engine '+NAMES[row['best_engine']]
+    else:engine='no engine chosen; supported: '+', '.join(NAMES.get(e,e) for e in engines)
+    label={'fine_tuned':'fine-tuned voice','sample':'plain voice imitated from a recording, not fine-tuned','engine':"the engine's default voice"}.get(kind,'')
+    language={'he':'Hebrew','ru':'Russian','en':'English'}.get(row.get('language'),'language not set')
+    return ' | '.join([row.get('name') or row['id'],language,row.get('gender') or 'unknown',label,engine])
+
+def search(rows,query='',language='all',gender='all',kind='all',model=None):
+    """Exact filters plus free words in any order, in Hebrew, Russian or English."""
+    result=[];words=[w for w in re.split(r'[\s,]+',query.casefold()) if w]
+    for row in rows:
+        engines=row.get('compatible_models') or row.get('engines') or []
+        if language!='all' and row.get('language')!=language or gender!='all' and (row.get('gender') or 'unknown')!=gender:continue
+        if kind!='all' and row.get('kind')!=kind or model and model not in engines:continue
+        details=[row.get(k) or '' for k in ('name','id','category','accent')]+list(row.get('selection_aliases') or [])+list((row.get('description') or {}).values())
+        exact=set(' '.join(WORDS.get(row.get(k) or 'unknown','') for k in ('language','gender','kind')).split())
+        text=' '.join(details+[NAMES.get(e,'')+' '+e for e in engines]).casefold()
+        if all(w in exact or w in text or w[:1] in 'בהול' and w[1:] in exact for w in words):result.append({'summary':describe(row),**row})
+    return result
 
 def valid(row):
     """A catalog row that is safe to show and to download."""
@@ -98,6 +127,21 @@ def download(row):
         job.update(status='ready',progress=100)
     except Exception as exc:job.update(status='failed',error=t('voice_pack_failed'),detail=type(exc).__name__)
     finally:temporary.unlink(missing_ok=True)
+
+class Share(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    permission:bool=False
+
+@router.post('/share/{ident}')
+def share(ident:str,body:Share):
+    """Prepare files for the voice repository on this computer. Nothing is sent anywhere."""
+    if not re.fullmatch(r'voice_[a-f0-9]{24}',ident) or not (voices_dir(home())/(ident+'.json')).is_file():raise HTTPException(404,t('missing'))
+    if not body.permission:raise HTTPException(400,t('voice_share_permission'))
+    folder=home()/'shared-voices'
+    try:row=export(home(),ident,folder)
+    except (OSError,KeyError,ValueError):raise HTTPException(400,t('voice_share_failed'))
+    write_json(folder/(ident+'.json'),row)
+    return dict(folder=str(folder),files=[ident+'.zip',ident+'.json'],entry=row)
 
 @router.post('/{ident}')
 def install(ident:str):

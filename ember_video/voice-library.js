@@ -100,7 +100,12 @@ renderLibrary=function(){
   const remove=document.createElement('button');remove.type='button';remove.textContent=t('voice_delete');remove.onclick=async()=>{
    if(!confirm(t('voice_delete_confirm').replace('{name}',voiceLabel(v))))return;
    try{await api('/voices/'+v.id+'/archive',{});await loadVoices();notice(t('saved'));}catch(e){notice(e.message);}
-  };actions.append(edit,remove);card.append(actions);
+  };actions.append(edit,remove);
+  if(v.id.startsWith('voice_')){const share=document.createElement('button');share.type='button';share.textContent=t('share_prepare');share.onclick=async()=>{
+   if(!confirm(t('share_confirm').replace('{name}',voiceLabel(v))))return;
+   try{const made=await api('/voice-packs/share/'+v.id,{permission:true});notice(t('share_ready')+' '+made.folder);}catch(e){notice(e.message);}
+  };actions.append(share);}
+  card.append(actions);
  });
  $('#library-count').textContent=t('library_count').replace('{count}',count);
 };

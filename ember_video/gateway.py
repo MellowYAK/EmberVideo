@@ -58,10 +58,30 @@ def selection_id(value,language=None,model=None):
     except ValueError as error:
         raise ValueError(t('missing')) from error
 
-@mcp.tool(description=t('voices')+' List exact voice IDs, model availability, reference and fine-tuning status, saved synthesis quality; quality_score is null when not measured. Use voice_id/model with create_audio.',annotations=READ)
-def list_voices(language:Literal['all','he','ru','en']='all',gender:Literal['all','male','female','unknown']='all',model:Literal['chatterbox','qwen3_1_7b','espeech_ru','cosyvoice3']|None=None)->dict:
-    catalog=audio_client.request('/voice-catalog')
-    return {**catalog,'voices':[row for row in catalog['voices'] if (language=='all' or row.get('language')==language) and (gender=='all' or row.get('gender','unknown')==gender) and (model is None or model in row['compatible_models'])]}
+@mcp.tool(description=t('voices')+'\n'+t('voices_kind_tool'),annotations=READ)
+def list_voices(language:Literal['all','he','ru','en']='all',gender:Literal['all','male','female','unknown']='all',model:Literal['chatterbox','qwen3_1_7b','espeech_ru','cosyvoice3']|None=None,kind:Literal['all','fine_tuned','sample','engine']='all',query:str='')->dict:
+    from ember_video.voice_packs import search
+    catalog=audio_client.request('/voice-catalog');rows=search(catalog['voices'],query[:200],language,gender,kind,model)
+    counts={k:sum(row['kind']==k for row in rows) for k in ('fine_tuned','sample','engine')}
+    return {**catalog,'counts':counts,'voices':rows}
+
+@mcp.tool(description=t('voice_repository_tool'),annotations=READ)
+def find_downloadable_voices(query:str='',language:Literal['all','he','ru','en']='all',gender:Literal['all','male','female','unknown']='all',kind:Literal['all','fine_tuned','sample']='all',model:Literal['chatterbox','qwen3_1_7b','espeech_ru','cosyvoice3']|None=None)->dict:
+    from ember_video.voice_packs import search
+    data=audio_client.request('/voice-packs')
+    return dict(online=data['online'],total=len(data['voices']),voices=search(data['voices'],query[:200],language,gender,kind,model))
+
+@mcp.tool(description=t('voice_repository_download_tool'),annotations=EXTERNAL_WRITE)
+def download_voice(voice_id:str)->dict:
+    row=next((v for v in audio_client.request('/voice-packs')['voices'] if v['id']==voice_id),None)
+    if not row:raise ValueError(t('missing'))
+    if row['installed']:return dict(voice_id=voice_id,status='installed')
+    return dict(audio_client.request('/voice-packs/'+voice_id,{}),voice_id=voice_id)
+
+@mcp.tool(description=t('voice_share_tool'),annotations=WRITE)
+def prepare_voice_for_sharing(voice_id:str,owner_permission_confirmed:bool)->dict:
+    if voice_id not in {v['id'] for v in audio_client.request('/voices')}:raise ValueError(t('missing'))
+    return audio_client.request('/voice-packs/share/'+voice_id,dict(permission=owner_permission_confirmed))
 
 @mcp.tool(description=t('create'),annotations=WRITE)
 def create_audio(request_id:str,text:str,voice_id:str,language:Literal['he','ru','en'],use_saved:bool=True,quality:Literal['quality','fast','super_fast','ultra_fast']='quality',speed:float|None=None,expression:float=.5,pronunciations:dict[str,str]|None=None,delivery_settings:dict|None=None,model:Literal['chatterbox','qwen3_1_7b','espeech_ru','cosyvoice3']|None=None,letter_rules:dict[str,str]|None=None,voice_script:str|None=None,cleanup:Literal['off','resemble']|None=None,project_id:str='')->dict:
