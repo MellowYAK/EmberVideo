@@ -1,3 +1,25 @@
+## 0.3.440-rc39 — voice repository, voice profiles, uninstall choices and faster setup
+
+### Voices
+
+- The voice library and `list_voices` show for each voice whether it is fine-tuned, made from a sample or built into the engine, the engine it belongs to, its language and gender. A voice with no engine chosen is marked, because it is then heard through the default engine.
+- Voices can be downloaded from the repository on GitHub: `assets/voice-catalog.json` lists them and the packs are release files with size and SHA-256. The library has a download card, and MCP has `find_downloadable_voices` (free text) and `download_voice`. The catalog is empty until its first voice is added. `docs/VOICE_REPOSITORY.md` describes adding one.
+- "Prepare for sharing" and `prepare_voice_for_sharing` create the ZIP and catalog row on the computer after the person confirms permission. Nothing is uploaded.
+- Voice profiles (`voice_settings_profiles.py`, `manage_voice_profiles`) keep every setting that shapes a voice, including values inherited from the general settings, and fingerprints of the voice files. Applying one saves the previous settings as a profile. Profiles are private unless marked to travel with the voice.
+- "Save voice to a file" writes the voice, training, settings and all profiles to one ZIP for another computer. If the voice exists there, only missing profiles are added.
+- `seed` ("Fixed take number"): 0 keeps a new take every time; another number repeats the random choices for the same text.
+- Personal voice settings can be selected in the control center like voices and engines. Settings already made in the installation are never replaced by automatic search; a deliberate selection backs up what it replaces.
+
+### Setup and uninstall
+
+- Uninstalling asks what to remove: only the program (default), everything, or a choice of voices, trainings, projects, settings and models with sizes. One confirmation defaults to No.
+- RC38 wrote a truncated `UninstallString`, so uninstalling from Windows Settings could not start. Installing RC39 rewrites it.
+- An installation without questions closed its window at the end, so a finished installation looked like a crash. The result now stays on screen; `--close` restores the old behaviour.
+- Setup copies exact pinned packages from other Python 3.12 environments on the computer (`scripts/package_reuse.py`). Name and version must match and every file is checked against the wheel RECORD while it is copied; pip installs the rest. Other environments are only read. When setup runs as administrator, only Ember's own environments are used. RECORD shows that a package is intact, not where it came from.
+- Verification hashes several files at once and reads package metadata once. pip's cache is the user's own, so it survives reinstallation. Core, shared audio, Russian stress, ESpeech, Qwen and enhancement setup took 475 s instead of 1074 s on one computer, on different drives and with warm file caches.
+
+RC38 was installed on Windows 11 with CUDA: 22 minutes, exit code 0, programs only for voice. With folders selected elsewhere, six recordings (Hebrew, Russian and English; Chatterbox, CosyVoice 3, ESpeech and Qwen; five fine-tuned voices) completed and speech recognition returned every word. For RC39 the voice library, profiles and settings were operated in a browser against a separate copy. A fixed take number returned byte-identical recordings in Chatterbox, ESpeech and CosyVoice 3, and 0 returned a different one. The faster setup was run from the command line for those six stages; CosyVoice, dubbing, image, video and media-pack setup, focused repair and updates were not run with it. Not run: voice conversion, new training, dubbing, a real download from the repository, a real uninstall and AMD/Intel/CPU setup.
+
 ## 0.3.440-rc38 — own folders, smaller Chatterbox download and offline voice conversion
 
 - `requirements-windows/snapshot-models.json` listed every weight in the Chatterbox repository, so setup downloaded and required about 9.6 GB of v2, English-only and alternative-decoder files that Ember never loads. The manifest now names only the files in use: the v3 multilingual checkpoint, voice encoder, both decoder formats, tokenizer, default conditionals and Cangjie table, plus the upstream README. Revision and SHA-256 pins are unchanged.
