@@ -2,7 +2,7 @@
 import html,json,re
 from fastapi import APIRouter,Query
 from fastapi.responses import HTMLResponse,FileResponse
-from .i18n import ROOT,CATALOGS,language,selected
+from .i18n import ROOT,CATALOGS,ENGLISH,language,selected
 
 router=APIRouter()
 SECTIONS=('start','projects','voice','training','editing','captions','images','motion','assets','music','sounds','publishing','tracking','chat','troubleshooting','dubbing','recovery','avoid','enhance')
@@ -22,20 +22,24 @@ def render(page,lang):
         body+='<div class="grid">'+''.join(f'<article id="{key}"><h2>{t(key+"_title")}</h2>{short(key)}<a href="{url}">{t("open")}</a></article>' for key,url in zip(SECTIONS,LINKS))+'</div>'
     else:
         body+=f'<article><h2>{t("version")} <bdi>{html.escape((ROOT/"VERSION").read_text().strip())}</bdi></h2><p>{t("about_body")}</p><a href="/help/readme">{t("archive")}</a></article><details class="history"><summary>{t("history")} ({len(releases)})</summary><p>{t("history_note")}</p>'
-        for row in releases:
+        def written(row):return all(row[k] in (ENGLISH if lang=='en' else cat) for k in ('added','changed','compatibility'))
+        # Notes that exist only in Russian stay available, in one group after the translated ones.
+        older=[row for row in releases if not written(row)]
+        for row in [r for r in releases if written(r)]+older:
+            if older and row is older[0]:body+=f'<details class="history"><summary>{t("older")} ({len(older)})</summary>'
             body+=f'<details id="v{row["version"]}"'+f'><summary><bdi>{row["version"]}</bdi> · <time>{row["date"]}</time></summary>'
             for kind in ('added','changed','compatibility'):
-                key=row[kind];fallback=key not in cat
+                key=row[kind];fallback=key not in cat or lang=='en' and key not in ENGLISH
                 body+=f'<h3>{t(kind)}</h3>'+(f'<small>{t("legacy")}</small>' if fallback else '')+f'<p lang="{"ru" if fallback else lang}" dir="{"ltr" if fallback else "auto"}">{tr(key)}</p>'
             body+='</details>'
-        body+='</details>'
+        body+='</details>'*(2 if older else 1)
     return f'''<!doctype html><html lang="{lang}" dir="{'rtl' if lang=='he' else 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{t(page)}</title><link rel="stylesheet" href="/help/style.css"><link rel="stylesheet" href="/shell.css"></head><body><script src="/shell.js"></script><main><header><h1>{t(page)}</h1></header>{body}</main></body></html>'''
 
 @router.get('/help',response_class=HTMLResponse)
-def help_page(lang:str|None=Query(None,pattern='^(ru|he)$')):return render('help',lang)
+def help_page(lang:str|None=Query(None,pattern='^(en|ru|he)$')):return render('help',lang)
 
 @router.get('/about',response_class=HTMLResponse)
-def about_page(lang:str|None=Query(None,pattern='^(ru|he)$')):return render('about',lang)
+def about_page(lang:str|None=Query(None,pattern='^(en|ru|he)$')):return render('about',lang)
 
 @router.get('/help/style.css')
 def stylesheet():return FileResponse(ROOT/'ember_video/help_pages.css')

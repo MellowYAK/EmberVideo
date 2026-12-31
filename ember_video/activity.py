@@ -129,7 +129,6 @@ def script():return FileResponse(ROOT/'ember_video/activity.js')
 @router.get('/activity.css')
 def style():return FileResponse(ROOT/'ember_video/activity.css')
 @router.get('/activity/catalog')
-def labels(language:str='he'):
-    language=language if language in ('he','ru') else 'he'
-    values=read_json(ROOT/'app/locales'/(language+'.json'))
-    return {k:v for k,v in values.items() if k.startswith(('ui.local_voice.','server.video.'))}
+def labels(language:str='en'):
+    from .i18n import CATALOGS,selected
+    return {k:v for k,v in CATALOGS[selected(language)].items() if k.startswith(('ui.local_voice.','server.video.'))}

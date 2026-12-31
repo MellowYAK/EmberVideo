@@ -1,4 +1,4 @@
-let uiLanguage=document.cookie.split('; ').find(x=>x.startsWith('ember_language='))?.split('=')[1]==='he'?'he':'ru';
+let uiLanguage=(document.cookie.match(/(?:^|; )ember_language=(en|ru|he)/)||[])[1]||'en';
 let catalog={},voices=[],recording=null,recorded=null,stream=null,jobId=null;
 
 const $=s=>document.querySelector(s),t=k=>catalog['ui.local_voice.'+k]||catalog['server.video.'+k]||k;
@@ -88,7 +88,7 @@ function renderProgress(){
 setInterval(()=>{if(activeStatus&&['queued','running','cancelling'].includes(activeStatus.status))renderProgress();},500);
 async function poll(){const requestedId=jobId;try{const result=await api('/jobs/'+requestedId);if(requestedId!==jobId)return;$('#retry-status').hidden=true;activeStatus=result;renderProgress();$('#download-original').hidden=!result.original_audio;if(result.original_audio)$('#download-original').href='/jobs/'+requestedId+'/original';if(result.status==='ready'){$('#empty-result').hidden=true;loadHistory();if(result.audio){$('#result').src='/jobs/'+requestedId+'/audio';$('#result').hidden=false;$('#download').href=$('#result').src;$('#download').hidden=false;}else{$('#transcript').value=result.text;$('#transcript').hidden=false;}return;}if(['failed','cancelled'].includes(result.status))return;setTimeout(poll,500);}catch(err){if(requestedId!==jobId)return;$('#result-status').textContent=t('status_unavailable');$('#result-status').classList.add('result-error');$('#retry-status').hidden=false;}}
 
-async function services(){const state=await api('/services');$('#services').replaceChildren();for(const [name,value] of Object.entries(state)){const row=document.createElement('div'),label=document.createElement('span');label.textContent=t(name)+': '+t(value.running?'running_service':'stopped_service');row.append(label);for(const action of (name==='voice_service'?[]:['start','stop'])){const b=document.createElement('button');b.textContent=t(action);b.onclick=async()=>{try{await api('/services/'+name+'/'+action,{});await services();}catch(err){notice(err.message);}};row.append(b);}$('#services').append(row);}}
+async function services(){const state=await api('/services');$('#services').replaceChildren();for(const [name,value] of Object.entries(state)){const row=document.createElement('div'),label=document.createElement('span');label.textContent=t(name)+': '+t(value.running?'running_service':'stopped_service');row.append(label);for(const action of (name==='voice_service'?[]:[value.running?'stop':'start'])){const b=document.createElement('button');b.textContent=t(action);b.onclick=async()=>{try{await api('/services/'+name+'/'+action,{});await services();}catch(err){notice(err.message);}};row.append(b);}$('#services').append(row);}}
 
 $('#refresh').onclick=()=>services().catch(e=>notice(e.message));
 

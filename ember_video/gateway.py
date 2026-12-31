@@ -947,7 +947,7 @@ def activity_static(request:Request):
     return FileResponse(ROOT/'ember_video'/request.url.path.removeprefix('/'))
 
 @app.get('/activity/catalog')
-def activity_catalog(language:str='he'):
+def activity_catalog(language:str='en'):
     from ember_video.activity import labels
     return labels(language)
 

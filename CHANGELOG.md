@@ -1,3 +1,15 @@
+## Next — English interface and a second design round
+
+- The interface is now in English, Russian and Hebrew. English is the first language when none was chosen; a saved choice is kept.
+- "Continue in a new chat" was an unstyled page without the menu. It is now a normal page with two steps, and it is in the menu.
+- Adding a sound effect to a project was refused, without a message, when its length was not a round tenth of a second. Any length is accepted now.
+- The window for managing and deleting projects opened with empty buttons, and the window for editing an effect had no design. All windows share one style.
+- On a phone, tabs are one sliding row with the chosen tab in view, scene cards slide sideways, and fields that cut their values take a full row.
+- Scene subtitles, layer settings, publishing settings, voice filters and conversation tags are arranged in clear groups. Clip settings appear only when a clip is chosen, and a service shows only the action that applies.
+- Clearer texts: no progress bar when progress is unknown, the ChatGPT page says at the top that an HTTPS address is needed, release notes are normal text, and a missing file no longer shows an internal ID.
+
+Checked on a test copy by opening every page, tab and fold-out from the menu in the three languages at 390 and 1366 pixels, every window at 390, 820 and 1366, and by using the changed forms. Not checked: a real phone, and real speech, dubbing, image and video generation and publishing.
+
 ## 0.3.440-rc43 — projects live in AppData
 
 - Projects, their media and connected accounts are now kept in `%LOCALAPPDATA%/EmberVideo/data`, outside the program folder. Updating, moving, reinstalling or deleting the program folder no longer takes them along, and a new installation in another folder shows the same projects.

@@ -16,11 +16,11 @@ function renderProject(){
  if(s){$('#scene-title').value=s.title;$('#scene-script').value=s.script;$('#scene-duration').value=s.duration;$('#scene-image').value=s.image_prompt;$('#scene-video').value=s.video_prompt;}
  $('#scene-up').disabled=sceneIndex===0;$('#scene-down').disabled=!project||sceneIndex>=project.scenes.length-1;
  const recent=$('#recent-projects');recent.replaceChildren();if(!projects.length){const p=document.createElement('p');p.textContent=t('media_no_projects');recent.append(p);}
- projects.slice(0,6).forEach(p=>{const b=document.createElement('button'),h=document.createElement('h3'),sub=document.createElement('p');h.textContent=p.title;sub.textContent=p.scenes.length+' · '+t('media_scenes');b.append(h,sub);b.onclick=()=>{openProject(p.id);showView('scenes');};recent.append(b);});
+ projects.slice(0,6).forEach(p=>{const b=document.createElement('button'),h=document.createElement('h3'),sub=document.createElement('p');h.textContent=p.title;sub.textContent=t('scene_count').replace('{count}',p.scenes.length);b.append(h,sub);b.onclick=()=>{openProject(p.id);showView('scenes');};recent.append(b);});
  renderTimeline();
  if(typeof renderMediaFields==='function')renderMediaFields();
 }
-function renderTimeline(){const el=$('#video-timeline');el.replaceChildren();for(const [i,s] of (project?.scenes||[]).entries()){const b=document.createElement('button');b.textContent=(i+1)+' · '+s.title+' / '+(s.duration_mode==='audio'?t('mv_auto'):s.duration+' '+t('media_seconds'));b.onclick=()=>{sceneIndex=i;renderProject();showView('scenes');};el.append(b);}}
+function renderTimeline(){const el=$('#video-timeline');el.replaceChildren();for(const [i,s] of (project?.scenes||[]).entries()){const b=document.createElement('button');const name=document.createElement('bdi'),time=document.createElement('small');name.textContent=(i+1)+'. '+s.title;time.textContent=s.duration_mode==='audio'?t('mv_auto'):s.duration+' '+t('media_seconds');b.append(name,time);b.onclick=()=>{sceneIndex=i;renderProject();showView('scenes');};el.append(b);}}
 async function initWorkspace(){projects=await api('/projects');const wanted=new URL(location.href).searchParams.get('project');project=structuredClone(projects.find(p=>p.id===wanted)||projects[0]||{title:t('media_default_project'),revision:0,scenes:[]});projectDirty=false;renderProject();await initMedia();await refreshProjectOutputs();}
 $('#project-new').onclick=newProject;
 $('#project-select').onchange=e=>{if(e.target.value)openProject(e.target.value);else newProject();e.target.value=project?.id||'';};
@@ -104,6 +104,8 @@ document.querySelectorAll('[data-manage-projects]').forEach(button => {
      notice(t('project_archived_count').replace('{count}',result.archived.length));
     } catch (error) { status.textContent = error.message; submit.disabled = false; }
    };
+   // This dialog comes after the scripts in the page, so its labels are written when it opens.
+   for(const e of dialog.querySelectorAll('[data-t]'))e.textContent=t(e.dataset.t);
    dialog.showModal();
   } catch (error) { notice(error.message); }
  };

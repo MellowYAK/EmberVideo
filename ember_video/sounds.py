@@ -87,7 +87,7 @@ def search(query:str='',folder:str='',tags:str='',lang:SoundLanguage|None=None,f
                 row['display_name']=fields['name']
                 row['display_description']=fields['description']
         row['display_language']=lang or language.get()
-        for code in ('ru','he'):
+        for code in ('en','ru','he'):
             terms+=' '+CATALOGS[code].get('ui.local_voice.sfx_category_'+row['category'],'')
         if not all(q in terms.casefold() for q in query.casefold().split()):continue
         result.append(row)

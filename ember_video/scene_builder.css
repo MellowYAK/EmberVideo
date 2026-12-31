@@ -57,10 +57,11 @@
  .has-shell .editor .ed-top>*{width:100%;max-width:none;min-width:0;margin:0;box-sizing:border-box}
  .has-shell .editor .ed-top>a{grid-column:1/-1;width:auto;justify-self:end;text-align:center}
  .has-shell .editor .ed-top>#projects,.has-shell .editor .ed-top>#title,.has-shell .editor .ed-top>#new,.has-shell .editor .ed-top>#orientation,.has-shell .editor .ed-top>#save,.has-shell .editor .ed-top>#export{grid-column:span 3;width:100%}
+ .has-shell .editor .ed-top>:is(#projects,#title){grid-column:span 4}.has-shell .editor .ed-top>:is(#new,#orientation){grid-column:span 2}.has-shell .editor .ed-top>#projects{order:1}.has-shell .editor .ed-top>#new{order:2}.has-shell .editor .ed-top>#title{order:3}.has-shell .editor .ed-top>#orientation{order:4}.has-shell .editor .ed-top>:is(#undo,#redo,#help-open){order:5}.has-shell .editor .ed-top>#status{order:6}.has-shell .editor .ed-top>:is(#save,#export){order:7}
  .has-shell .editor .ed-top>#status{grid-column:span 3;text-align:center;font-size:12px;padding-inline:4px;white-space:normal}
  .has-shell .editor .ed-top button,.has-shell .editor .ed-top select,.has-shell .editor .ed-top input{min-height:40px}
  .has-shell .editor .ed-view{height:auto}.has-shell .editor .ed-view-bar{height:auto;flex-wrap:wrap;padding:8px;gap:6px}.ed-view-bar .grow,.ed-view-bar #fit-for{display:none}
  .has-shell .editor .ed-view-bar button{flex:1 1 auto;min-height:38px}.has-shell .editor .ed-transport button{min-height:38px;min-width:44px}
  .has-shell .editor .ed-timeline{height:auto}.has-shell .editor .ed-timeline-bar{height:auto;flex-wrap:wrap;overflow:visible;padding:8px}.has-shell .editor .ed-timeline-bar button{min-height:38px}#timeline-scroll{height:210px;flex:none}
 }
-@media(max-width:700px){.ed-stage{flex:none;height:44vh}.ed-stage:has(#stage[data-shape=landscape]){height:56vw}.ed-stage:has(#stage[data-shape=square]){height:80vw}}
+@media(max-width:700px){.ed-stage{flex:none;height:36vh}.ed-stage:has(#stage[data-shape=landscape]){height:56vw}.ed-stage:has(#stage[data-shape=square]){height:80vw}}
