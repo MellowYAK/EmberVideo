@@ -352,7 +352,7 @@ try{
  $app=Join-Path $targetRoot 'EmberTray.exe'
  New-Item -Path $entry -Force | Out-Null
  $version=([IO.File]::ReadAllText((Join-Path $targetRoot 'VERSION'))).Trim()
- foreach($pair in @(@('DisplayName','Ember Video'),@('DisplayVersion',$version),@('Publisher','Ember Video'),@('InstallLocation',[string]$targetRoot),@('DisplayIcon',"$app,0"),@('UninstallString','"'+$app+'" --uninstall'))){
+ foreach($pair in @(@('DisplayName','Ember Video'),@('DisplayVersion',$version),@('Publisher','Ember Video'),@('InstallLocation',[string]$targetRoot),@('DisplayIcon',"$app,0"),@('UninstallString',('"'+$app+'" --uninstall')))){
   New-ItemProperty -Path $entry -Name $pair[0] -Value $pair[1] -PropertyType String -Force | Out-Null
  }
  foreach($name in @('NoModify','NoRepair')){New-ItemProperty -Path $entry -Name $name -Value 1 -PropertyType DWord -Force | Out-Null}
