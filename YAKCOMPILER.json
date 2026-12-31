@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc40",
+  "version": "0.3.440-rc41",
   "channel": "rc",
   "ready": true,
-  "notes": "Redesigned interface: one menu, a short first screen and a one-screen video editor."
+  "notes": "Redesigned interface, now fitted to phones."
 }

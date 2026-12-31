@@ -1,3 +1,12 @@
+## 0.3.440-rc41 — phone layout
+
+- Every page fits a phone (390 and 360 px) without sideways scrolling, in Hebrew and Russian. The menu button sits in a solid top bar and no longer covers the page.
+- The editor on a phone wraps its tool rows, keeps the preview small enough to reach the timeline and opens at the top of the page.
+- The power card, headings, video steps, caption styles, format cards, job rows and shortcuts were rearranged for narrow screens; fold-out rows are tall enough for a finger.
+- Fixed on every screen size: a slow answer could leave menu, tab and file-button labels in the other language, and a failed one showed raw text keys. The newest answer wins and a failed request is retried.
+
+Checked in a separate copy with browser width emulation, not on a physical phone.
+
 ## 0.3.440-rc40 — interface redesign
 
 - One side menu in every page, in Hebrew (right to left) and Russian. The control center opens on a short first screen: turn the system on, MCP server state, what is running and quick links; details are in separate tabs.
