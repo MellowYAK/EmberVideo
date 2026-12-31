@@ -20,7 +20,7 @@ def render(page,lang):
     else:
         body+=f'<article><h2>{t("version")} <bdi>{html.escape((ROOT/"VERSION").read_text().strip())}</bdi></h2><p>{t("about_body")}</p><a href="/help/readme">{t("archive")}</a></article><h2>{t("history")}</h2><p>{t("history_note")}</p>'
         for i,row in enumerate(releases):
-            body+=f'<details id="v{row["version"]}"'+(' open' if i==0 else '')+f'><summary><bdi>{row["version"]}</bdi> Â· <time>{row["date"]}</time></summary>'
+            body+=f'<details id="v{row["version"]}"'+(' open' if i==0 else '')+f'><summary><bdi>{row["version"]}</bdi> · <time>{row["date"]}</time></summary>'
             for kind in ('added','changed','compatibility'):
                 key=row[kind];fallback=key not in cat
                 body+=f'<h3>{t(kind)}</h3>'+(f'<small>{t("legacy")}</small>' if fallback else '')+f'<p lang="{"ru" if fallback else lang}" dir="{"ltr" if fallback else "auto"}">{tr(key)}</p>'

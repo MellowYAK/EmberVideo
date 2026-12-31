@@ -94,7 +94,7 @@ def collect(force=False):
         return last_snapshot
 
 @router.get('/activity/data')
-def snapshot(offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=100),project_id:str=''):
+def snapshot(offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=100),project_id:str='',state:str='',query:str=''):
     data=collect();rows=data['jobs'];now=time.time()
     from .project_tracking import summaries
     project_rows=summaries(rows)
@@ -102,12 +102,19 @@ def snapshot(offset:int=Query(0,ge=0),limit:int=Query(50,ge=1,le=100),project_id
         selected=next((p for p in project_rows if p['id']==project_id),None)
         keys=set(selected['job_keys']) if selected else set()
         rows=[r for r in rows if r['key'] in keys]
+    # Counts cover every page, so the state buttons can show real totals.
+    groups=dict(active=ACTIVE,ready={'ready','trained'},failed={'failed','cancelled','interrupted'})
+    wanted=query.strip().casefold()
+    if wanted:rows=[r for r in rows if wanted in ' '.join(str(r.get(k) or '') for k in ('title','project_id','id')).casefold()]
+    counts={'all':len(rows),**{name:sum(r['status'] in states for r in rows) for name,states in groups.items()}}
+    if state in groups:rows=[r for r in rows if r['status'] in groups[state]]
+    if state!='active':rows=sorted(rows,key=lambda r:r['status'] not in ACTIVE)
     with database() as db:
         events=[dict(json.loads(raw),observed_at=at) for at,raw in db.execute('SELECT observed_at,data FROM events ORDER BY seq DESC LIMIT 100')]
     if project_id:events=[e for e in events if e['key'] in keys]
     from .youtube import channels
     choices=[dict(platform='youtube',channel_id=c['id'],name=c.get('title') or c['id']) for c in channels()]
-    return {**data,'channels':choices,'projects':project_rows,'jobs':[{**r,'quiet':r['status'] in ACTIVE and now-r['updated_at']>180} for r in rows[offset:offset+limit]],'total':len(rows),'events':events,'server_time':now}
+    return {**data,'channels':choices,'projects':project_rows,'jobs':[{**r,'quiet':r['status'] in ACTIVE and now-r['updated_at']>180} for r in rows[offset:offset+limit]],'total':len(rows),'counts':counts,'events':events,'server_time':now}
 
 def watch():
     while True:

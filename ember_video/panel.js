@@ -16,9 +16,20 @@ function serviceRow(name,state){
  let help=row.querySelector('p');if(!state.installed){if(!help){help=node('p');row.append(help);}help.textContent=labels.shell_install_note;}else help?.remove();
  pick.hidden=!state.installed;pick.lastChild.textContent=labels[name];
 }
-async function refresh(){try{const s=await api('/status');labels=s.labels;document.title=labels.hub_title;document.documentElement.lang=uiLanguage;document.documentElement.dir=uiLanguage==='he'?'rtl':'ltr';el('ui-language').value=uiLanguage;document.querySelectorAll('[data-t]').forEach(e=>e.textContent=labels[e.dataset.t]);el('url').textContent=s.url;el('install-root').textContent=s.install_root+' | '+s.version;renderUpdates(s.update);
+// The first screen answers three questions: is it on, is ChatGPT connected, is it up to date.
+function dashboard(s){
+ const core=['voice_service','video_gateway'],up=core.filter(k=>s.services[k]?.running),state=up.length===core.length?'on':up.length?'part':'off';
+ el('power').dataset.state=state;el('power-title').textContent=labels['shell_power_'+state];el('power-note').textContent=labels['shell_power_'+state+'_note'];
+ el('start-all').hidden=state==='on';el('start-all').disabled=busy;el('open-studio').hidden=!s.services.voice_service?.running;el('open-studio').className='button'+(state==='on'?' primary':'');
+ const chat=s.services.video_gateway||{};el('tile-chat').className='state '+(!chat.installed?'off':chat.running?'on':'stopped');el('tile-chat').textContent=labels[!chat.installed?'hub_not_installed':chat.running?'shell_chat_ready':'stopped'];
+ el('tile-chat-note').textContent=labels[chat.running?'shell_tile_chat_on':'shell_tile_chat_off'];
+ el('tile-tools').replaceChildren(...['voice_service','text_image_service','image_video_service'].filter(k=>s.services[k]).map(k=>{const v=s.services[k],li=node('li'),pill=node('em',labels[!v.installed?'hub_not_installed':v.running?'running':'stopped']);pill.className='state '+(!v.installed?'off':v.running?'on':'stopped');li.append(node('span',labels['shell_tool_'+k]),pill);return li;}));
+ el('tile-version').textContent=s.version;const u=s.update||{};el('tile-update').textContent=labels['hub_update_state_'+u.status]||'';el('tile-update').className=u.available?'bad':'';
+}
+async function refresh(){try{const s=await api('/status');labels=s.labels;document.title=labels.hub_title;document.documentElement.lang=uiLanguage;document.documentElement.dir=uiLanguage==='he'?'rtl':'ltr';el('ui-language').value=uiLanguage;document.querySelectorAll('[data-t]').forEach(e=>e.textContent=labels[e.dataset.t]??window.emberShell?.text(e.dataset.t)??'');el('url').textContent=s.url;el('install-root').textContent=s.install_root+' | '+s.version;renderUpdates(s.update);
 for(const [name,state] of Object.entries(s.services))serviceRow(name,state);
-el('pending').replaceChildren();for(const request of s.pending){const row=node('p',(request.client_name||labels.client)+' · '+(request.redirect_uri||'')+' ');for(const allow of [true,false]){const b=node('button',labels[allow?'approve':'deny']);b.onclick=()=>{const code=allow?window.prompt(labels.pairing_prompt):'';if(allow&&!code)return;act('/approve/'+request.id,{allow,code});};row.append(b);}el('pending').append(row);}}catch(e){el('message').textContent=e.message;}}
+dashboard(s);
+el('pending').replaceChildren();el('pending').hidden=!s.pending.length;if(s.pending.length)el('pending').append(node('h2',labels.shell_ask_title));for(const request of s.pending){const row=node('p',(request.client_name||labels.client)+' · '+(request.redirect_uri||'')+' ');for(const allow of [true,false]){const b=node('button',labels[allow?'approve':'deny']);b.onclick=()=>{const code=allow?window.prompt(labels.pairing_prompt):'';if(allow&&!code)return;act('/approve/'+request.id,{allow,code});};row.append(b);}el('pending').append(row);}}catch(e){el('message').textContent=e.message;}}
 el('start-all').onclick=()=>act('/start-selected',{services:[...el('services').children].filter(r=>!r.querySelector('button').hidden).map(r=>r.id.slice(4))});
 el('start-selected').onclick=()=>{if(!selection.size){el('message').textContent=labels.hub_choose;return;}act('/start-selected',{services:[...selection]});};
 let lastDiagnostics=null,updateBusy=false;
@@ -153,5 +164,6 @@ el('library-detect').onclick=()=>{const path=el('library-parent').value.trim();i
 el('library-parent').onkeydown=e=>{if(e.key==='Enter')el('library-detect').click();};
 el('library-computer').onclick=()=>findFolders('');
 
-window.emberShell?.tabs(document.querySelector('main'),'hub',[['shell_hub_state',[el('hub-state')]],['shell_hub_connect',[el('hub-connect')]],['shell_hub_folders',[el('hub-folders')]],['shell_hub_updates',[el('hub-updates')]]],el('hub-state'));
+const hubTabs=window.emberShell?.tabs(document.querySelector('main'),'hub',[['shell_hub_home',[el('hub-state')]],['shell_hub_connect',[el('hub-connect')]],['shell_hub_folders',[el('hub-folders')]],['shell_hub_updates',[el('hub-updates')]]],el('hub-state'));
+for(const b of document.querySelectorAll('[data-open]'))b.onclick=()=>hubTabs?.show(b.dataset.open);
 refresh().then(()=>Promise.all([loadFolders(),renderInventory(),renderMcp()]));setInterval(()=>{if(!busy){refresh();renderMcp();}},5000);
