@@ -75,15 +75,16 @@ partial class Setup:Form {
    Application.EnableVisualStyles();
    Application.SetCompatibleTextRenderingDefault(false);
    StartupTrace("CREATE_WINDOW version="+ReleaseVersion());
-   string updateDir=null,installDir=null,withModels=null;bool own=false;
+   string updateDir=null,installDir=null,withModels=null;bool own=false,closeAtEnd=false;
    for(int i=0;i<args.Length;i++){
     if(args[i]=="--update-dir"&&i+1<args.Length)updateDir=args[++i];
     else if(args[i]=="--install-dir"&&i+1<args.Length)installDir=args[++i];
     else if(args[i]=="--models"&&i+1<args.Length)withModels=args[++i];
     else if(args[i]=="--own-files")own=true;
+    else if(args[i]=="--close")closeAtEnd=true;
    }
    using(var f=new Setup(updateDir)){
-    if(installDir!=null)f.Unattended(installDir,withModels,own);
+    if(installDir!=null){f.closeAtEnd=closeAtEnd;f.Unattended(installDir,withModels,own);}
     Application.Run(f);
     StartupTrace("SETUP_EXIT result="+f.result);
     return startupFailureShown==0?f.result:1;
@@ -91,8 +92,11 @@ partial class Setup:Form {
   }catch(Exception e){StartupFailure(e);return 1;}
  }
 
- bool unattended=false;
- // Command line: --install-dir <folder> [--models <list|none>] [--own-files]. Shows progress, asks nothing and closes at the end.
+ bool unattended=false,closeAtEnd=false;
+ // Command line: --install-dir <folder> [--models <list|none>] [--own-files] [--close]. Asks nothing. The last window stays open with the result unless --close is given.
+ void EndUnattended(string message){
+  result=1;if(!closeAtEnd)MessageBox.Show(message,"Ember Video",MessageBoxButtons.OK,MessageBoxIcon.Warning);Close();
+ }
  void Unattended(string target,string only,bool own){
   if(!LocalDestination(target))throw new IOException(L("local_destination_required"));
   unattended=true;folder=Path.GetFullPath(target);if(path!=null)path.Text=folder;
@@ -102,7 +106,7 @@ partial class Setup:Form {
    wait.Tick+=delegate{
     if(!detected&&++ticks<240)return;
     wait.Stop();wait.Dispose();
-    if(!detected){result=1;Close();return;}
+    if(!detected){EndUnattended(L("failed"));return;}
     if(only!=null){
      models.Clear();foreach(string id in only.Split(','))if(Array.IndexOf(catalog[1].Split(','),id)>=0)models.Add(id);
      if(!models.Contains("zimage"))chosen.Remove("image");
@@ -603,7 +607,7 @@ partial class Setup:Form {
   if(packageOnly&&!VirtualMachine())packageOnly=false;
   string dir;try{dir=Destination();
    if(focused&&(chosen.Count+models.Count)>0)try{string saved=OptionsValue(File.ReadAllText(Path.Combine(dir,".tools","setup","attempt-options.json")),"compute");if(Array.IndexOf(new[]{"cuda","amd","intel","generic","cpu"},saved)>=0)compute=saved;}catch(IOException){}
-   if(!Existing(dir)&&Directory.Exists(dir)&&Directory.GetFileSystemEntries(dir).Length!=0){if(unattended){StartupTrace("FATAL destination is not empty: "+dir);result=1;Close();}else MessageBox.Show(L("exists"));return;}if(Existing(dir)&&!unattended&&MessageBox.Show(L("confirm_repair")+"\n"+dir,"Ember Video",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;}catch(Exception e){if(unattended){StartupTrace("FATAL "+e);result=1;Close();}else MessageBox.Show(e.Message);return;}
+   if(!Existing(dir)&&Directory.Exists(dir)&&Directory.GetFileSystemEntries(dir).Length!=0){if(unattended){StartupTrace("FATAL destination is not empty: "+dir);EndUnattended(L("exists")+"\n"+dir);}else MessageBox.Show(L("exists"));return;}if(Existing(dir)&&!unattended&&MessageBox.Show(L("confirm_repair")+"\n"+dir,"Ember Video",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;}catch(Exception e){if(unattended){StartupTrace("FATAL "+e);EndUnattended(e.Message);}else MessageBox.Show(e.Message);return;}
   traceEnabled=true;StartupTrace("INSTALL_CONFIRMED");
   installDir=dir;stopRequested=false;busy=true;ShowProgress();
   try{result=await Task.Run(()=>ExtractAndInstall(dir));}
@@ -630,7 +634,7 @@ partial class Setup:Form {
    var logs=new Button{Left=30,Top=535,Width=210,Height=42,Text=L("open_log"),FlatStyle=FlatStyle.Flat};
    logs.Click+=delegate{string log=attemptLog;if(File.Exists(log))Process.Start(new ProcessStartInfo("notepad.exe","\""+log+"\""){UseShellExecute=true});else MessageBox.Show(L("log_missing"));};
    cancel.Parent.Controls.Add(logs);Picture("screens/"+(result==0?"ready":"repair"));
-   if(unattended)BeginInvoke(new Action(Close));
+   if(unattended){if(closeAtEnd)BeginInvoke(new Action(Close));else Activate();}
   }
  }
  void WriteManifest(string runDir,string status,int code,string result="running"){
