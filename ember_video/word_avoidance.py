@@ -125,9 +125,10 @@ def preview(body: Preview):
 
 
 @router.get('', response_class=HTMLResponse)
-def page(lang: str = Query('he', pattern='^(he|ru)$')):
+def page(lang: str | None = Query(None, pattern='^(he|ru)$')):
     import html
-    from .i18n import CATALOGS
+    from .i18n import CATALOGS, language, selected
+    lang = selected(lang or language.get())
     labels = {k: v for k,v in CATALOGS[lang].items() if k.startswith('ui.local_voice.avoid_')}
     def label(key): return html.escape(labels['ui.local_voice.avoid_'+key])
     payload = json.dumps({k.split('avoid_',1)[1]:v for k,v in labels.items()}, ensure_ascii=False).replace('<', '\\u003c')

@@ -112,3 +112,9 @@ html:not([dir=rtl]) .shell-group[open]>summary:after{transform:rotate(90deg)}
 }
 @media(max-width:380px){.has-shell.has-shell main #caption-previews{grid-template-columns:repeat(2,minmax(0,1fr))}.has-shell.has-shell main .flow button{font-size:11px;padding-inline:2px}}
 @media(max-width:420px){.has-shell.has-shell main .shape-cards{grid-template-columns:minmax(0,1fr)}.has-shell.has-shell main .shape-cards button{display:flex;align-items:center;gap:12px;padding:8px 14px;font-size:14px}}
+/* One starting edge for every fold-out and text link of the audio form. */
+.has-shell #create #pronunciation-tools{margin-inline:0}.has-shell #create .voice-settings>details{padding-inline:0}.has-shell #create .voice-settings>.text-button{padding-inline:0}
+@media(max-width:700px){
+ .has-shell .form-save{position:static}
+ .has-shell .file-face{flex-wrap:wrap}
+}

@@ -1,3 +1,12 @@
+## Unreleased — one language on every page
+
+- Speech enhancement, avoided words and chat recovery opened in Hebrew whatever language was chosen. Every page now follows the saved language, with a test for each server-rendered page.
+- Tasks and dubbing use the same fallback language as the rest when none was chosen.
+- The first screen says when the MCP server is local only and that ChatGPT needs a public address.
+- The fold-outs and links of the audio form start at one edge; on a phone the draft button no longer floats over the fields and the chosen file name is not clipped.
+
+Checked by choosing the language once and clicking every menu link, in both languages, at desktop and phone width, in a separate copy.
+
 ## 0.3.440-rc41 — phone layout
 
 - Every page fits a phone (390 and 360 px) without sideways scrolling, in Hebrew and Russian. The menu button sits in a solid top bar and no longer covers the page.

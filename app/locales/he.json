@@ -1029,6 +1029,7 @@
   "ui.local_voice.shell_tile_chat_open": "כתובת והוראות חיבור",
   "ui.local_voice.shell_chat_ready": "מוכן לחיבור",
   "ui.local_voice.shell_tile_chat_on": "השרת מוכן לחיבור. החיבור עצמו נעשה פעם אחת מתוך ChatGPT.",
+  "ui.local_voice.shell_tile_chat_local": "השרת פועל רק במחשב הזה. כדי לחבר את ChatGPT צריך להגדיר כתובת ציבורית בלשונית \"חיבור ל־ChatGPT\".",
   "ui.local_voice.shell_tile_chat_off": "שרת ה-MCP כבוי. הפעלת המערכת מדליקה גם אותו.",
   "ui.local_voice.shell_tile_tools": "מה פועל עכשיו",
   "ui.local_voice.shell_tile_version": "גרסה",

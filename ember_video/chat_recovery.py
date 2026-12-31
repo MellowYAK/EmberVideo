@@ -133,9 +133,10 @@ def context(channel:str=Query('',max_length=120),series:str=Query('',max_length=
 
 
 @router.get('',response_class=HTMLResponse)
-def page(lang:str=Query('he',pattern='^(he|ru)$')):
+def page(lang:str|None=Query(None,pattern='^(he|ru)$')):
     import html
-    from .i18n import CATALOGS
+    from .i18n import CATALOGS,language,selected
+    lang=selected(lang or language.get())
     cat=CATALOGS[lang]
     def label(key):return html.escape(cat['ui.local_voice.recovery_'+key])
     fields=''.join(f'<label>{label(key)}<input id="{key}" maxlength="120"></label>' for key in ('channel','series'))

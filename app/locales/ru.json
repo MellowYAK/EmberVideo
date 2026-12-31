@@ -3386,6 +3386,7 @@
   "ui.local_voice.shell_tile_chat_open": "Адрес и инструкция",
   "ui.local_voice.shell_chat_ready": "Готов к подключению",
   "ui.local_voice.shell_tile_chat_on": "Сервер готов. Само подключение делается один раз из ChatGPT.",
+  "ui.local_voice.shell_tile_chat_local": "Сервер работает только на этом компьютере. Чтобы подключить ChatGPT, задайте публичный адрес на вкладке «Подключение к ChatGPT».",
   "ui.local_voice.shell_tile_chat_off": "Сервер MCP выключен. Он включается вместе с системой.",
   "ui.local_voice.shell_tile_tools": "Что работает сейчас",
   "ui.local_voice.shell_tile_version": "Версия",

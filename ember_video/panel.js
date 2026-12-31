@@ -22,7 +22,7 @@ function dashboard(s){
  el('power').dataset.state=state;el('power-title').textContent=labels['shell_power_'+state];el('power-note').textContent=state==='part'?labels.shell_power_missing+' '+core.filter(k=>!s.services[k]?.running).map(k=>labels[k]).join(', '):labels['shell_power_'+state+'_note'];
  el('start-all').hidden=state==='on';el('start-all').disabled=busy;el('open-studio').hidden=!s.services.voice_service?.running;el('open-studio').className='button'+(state==='on'?' primary':'');
  const chat=s.services.video_gateway||{};el('tile-chat').className='state '+(!chat.installed?'off':chat.running?'on':'stopped');el('tile-chat').textContent=labels[!chat.installed?'hub_not_installed':chat.running?'running':'stopped'];
- el('tile-chat-note').textContent=labels[chat.running?'shell_tile_chat_on':'shell_tile_chat_off'];
+ chatRunning=chat.running;chatNote();
  el('tile-tools').replaceChildren(...['voice_service','text_image_service','image_video_service'].filter(k=>s.services[k]).map(k=>{const v=s.services[k],li=node('li'),pill=node('em',labels[!v.installed?'hub_not_installed':v.running?'running':'stopped']);pill.className='state '+(!v.installed?'off':v.running?'on':'stopped');li.append(node('span',labels['shell_tool_'+k]),pill);return li;}));
  el('tile-version').textContent=s.version;const u=s.update||{};el('tile-update').textContent=labels['hub_update_state_'+u.status]||'';el('tile-update').className=u.available?'bad':'';
 }
@@ -69,10 +69,12 @@ el('check-updates').onclick=()=>updateAction('check');
 el('stage-update').onclick=()=>updateAction('stage');
 el('install-update').onclick=()=>{if(!window.confirm(l('update_confirm')))return;updateAction('install');};
 el('ui-language').onchange=async e=>{uiLanguage=e.target.value;document.cookie='ember_language='+uiLanguage+';path=/;max-age=31536000;SameSite=Strict';await refresh();await renderMcp();await loadFolders();await renderInventory();};
+let chatRunning=false,chatPublic=false;
+function chatNote(){el('tile-chat-note').textContent=labels[!chatRunning?'shell_tile_chat_off':chatPublic?'shell_tile_chat_on':'shell_tile_chat_local'];}
 async function renderMcp(){
  try{
   const data=await api('/mcp-configuration');
-  el('url').textContent=data.url;
+  el('url').textContent=data.url;chatPublic=!!data.public_configured;chatNote();
   el('mcp-pill').className='state '+(!data.installed?'off':data.running?'on':'stopped');el('mcp-pill').textContent=labels[!data.installed?'hub_not_installed':data.running?'running':'stopped'];
   el('mcp-config-state').textContent=l(!data.installed?'mcp_missing':!data.running?'mcp_stopped':data.public_configured?'mcp_ready':'mcp_local_ready');
   if(document.activeElement!==el('mcp-origin'))el('mcp-origin').value=data.public_origin||'';
