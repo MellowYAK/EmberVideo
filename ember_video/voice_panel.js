@@ -1,7 +1,7 @@
 let uiLanguage=document.cookie.split('; ').find(x=>x.startsWith('ember_language='))?.split('=')[1]==='he'?'he':'ru';
 let catalog={},voices=[],recording=null,recorded=null,stream=null,jobId=null;
 
-const $=s=>document.querySelector(s),t=k=>catalog['ui.local_voice.'+k]||k;
+const $=s=>document.querySelector(s),t=k=>catalog['ui.local_voice.'+k]||catalog['server.video.'+k]||k;
 
 async function api(path,data){const options=data?{method:'POST',headers:{'x-ember-request':'1'},body:data instanceof FormData?data:JSON.stringify(data)}:{};if(data&&!(data instanceof FormData))options.headers['content-type']='application/json';options.headers={...options.headers,'x-ember-language':uiLanguage};const r=await fetch(path,options);if(!r.ok){let body;try{body=await r.json();}catch{}throw Error(typeof body?.detail==='string'?body.detail:t('error'));}return r.json();}
 
@@ -20,11 +20,29 @@ function renderVoices(){
  $('#create button[type=submit]').disabled=!select.options.length;
 }
 function voiceGender(v){return v.gender||(['adult_female','young_female','elder_female'].includes(v.category)?'female':['adult_male','young_male','elder_male'].includes(v.category)?'male':'unknown');}
+// Stored names end with a language mark (ru, en, heb, with f for a trained voice). It is shown apart, never removed.
+function voiceTitle(target,v){
+ const full=voiceLabel(v),mark=full.match(/^(.*?[^\s])(ru|en|heb|ar)(f?)$/);
+ const name=document.createElement('bdi');name.textContent=mark?mark[1]:full;target.replaceChildren(name);
+ if(mark){const code=document.createElement('small');code.textContent=mark[2]+mark[3];target.append(' ',code);}
+}
+const player=document.createElement('div');player.className='library-player';player.hidden=true;
+player.innerHTML='<strong></strong><audio controls></audio><button type="button">✕</button>';
+function playVoice(v){
+ const audio=player.querySelector('audio'),same=player.dataset.voice===v.id;
+ if(same&&!audio.paused){audio.pause();return;}
+ if(!same){player.dataset.voice=v.id;player.querySelector('strong').textContent=voiceLabel(v);audio.src='/voices/'+v.id+'/reference';}
+ player.hidden=false;audio.play().catch(()=>notice(t('error')));
+}
+function markPlaying(){const audio=player.querySelector('audio');for(const b of document.querySelectorAll('.voice-play')){const on=!audio.paused&&b.closest('article').dataset.voice===player.dataset.voice;b.textContent=on?'❚❚':'▶';b.closest('article').classList.toggle('playing',on);}}
+for(const name of ['play','pause','ended'])player.querySelector('audio').addEventListener(name,markPlaying);
+player.querySelector('button').onclick=()=>{player.querySelector('audio').pause();player.hidden=true;};
+$('[data-view=library]').append(player);
 function renderLibrary(){
  const rows=voices.filter(v=>($('#library-language').value==='all'||v.language===$('#library-language').value)&&($('#library-gender').value==='all'||voiceGender(v)===$('#library-gender').value));
  $('#library-count').textContent=t('library_count').replace('{count}',rows.length);$('#voice-cards').replaceChildren();
- for(const v of rows){const card=document.createElement('article'),title=document.createElement('h3'),meta=document.createElement('p'),button=document.createElement('button');title.textContent=voiceLabel(v);meta.textContent=[t(v.language||'all_languages'),t('gender_'+voiceGender(v)),catalog['ui.voice.'+v.category]].filter(Boolean).join(' \u00b7 ');button.textContent=t('choose_voice');button.onclick=()=>{$('#create').elements.namedItem('language').value=v.language||'he';$('#create-gender').value='all';renderVoices();$('#voice').value=v.id;previewVoice();showView('studio');};card.append(title,meta);
- if(v.id!=='general'){const audio=document.createElement('audio');audio.controls=true;audio.preload='none';audio.src='/voices/'+v.id+'/reference';card.append(audio);}card.append(button);$('#voice-cards').append(card);}
+ for(const v of rows){const card=document.createElement('article'),title=document.createElement('h3'),meta=document.createElement('p'),button=document.createElement('button');voiceTitle(title,v);card.dataset.voice=v.id;if(v.id===$('#voice').value)card.classList.add('chosen');meta.textContent=[t(v.language||'all_languages'),t('gender_'+voiceGender(v)),catalog['ui.voice.'+v.category]].filter(Boolean).join(' \u00b7 ');button.textContent=t(v.id===$('#voice').value?'shell_chosen':'choose_voice');button.onclick=()=>{$('#create').elements.namedItem('language').value=v.language||'he';$('#create-gender').value='all';renderVoices();$('#voice').value=v.id;previewVoice();showView('studio');};card.append(title,meta);
+ if(v.id!=='general'){const play=document.createElement('button');play.type='button';play.className='voice-play';play.textContent='▶';play.setAttribute('aria-label',t('live_play')+' '+voiceLabel(v));play.title=t('live_play');play.onclick=()=>playVoice(v);card.append(play);}card.append(button);$('#voice-cards').append(card);}
  if(!rows.length){const empty=document.createElement('p');empty.textContent=t('no_voices');$('#voice-cards').append(empty);}
 }
 $('#library-language').onchange=renderLibrary;$('#library-gender').onchange=renderLibrary;
@@ -74,7 +92,7 @@ async function services(){const state=await api('/services');$('#services').repl
 
 $('#refresh').onclick=()=>services().catch(e=>notice(e.message));
 
-(async()=>{catalog=await api('/catalog');applyLanguage();$('#create textarea').value=localStorage.getItem('ember-voice-draft')||'';$('#pronunciation-rules').value=localStorage.getItem('ember-voice-pronunciations')||'';await loadVoices();await loadProcessing();await loadHistory();try{const saved=JSON.parse(localStorage.getItem('ember-voice-defaults')||'{}');if(saved.language)$('#create').elements.namedItem('language').value=saved.language;renderVoices();for(const key of preferenceKeys){if(saved[key]!==undefined&&key!=='language')$('#create').elements.namedItem(key).value=saved[key];}}catch{}renderVoices();updateMode();updateEffective();updateCharCount();showView(location.hash.slice(1)||'home');await initWorkspace();if(location.hash==='#tools')await loadDownloadTools();await services();jobId=sessionStorage.getItem('ember-voice-job');if(jobId)poll();})().catch(e=>notice(e.message));
+(async()=>{catalog=await api('/catalog');applyLanguage();showView(location.hash.slice(1)||'home');$('#create textarea').value=localStorage.getItem('ember-voice-draft')||'';$('#pronunciation-rules').value=localStorage.getItem('ember-voice-pronunciations')||'';await loadVoices();await loadProcessing();await loadHistory();try{const saved=JSON.parse(localStorage.getItem('ember-voice-defaults')||'{}');if(saved.language)$('#create').elements.namedItem('language').value=saved.language;renderVoices();for(const key of preferenceKeys){if(saved[key]!==undefined&&key!=='language')$('#create').elements.namedItem(key).value=saved[key];}}catch{}renderVoices();updateMode();updateEffective();updateCharCount();await initWorkspace();if(location.hash==='#tools')await loadDownloadTools();await services();jobId=sessionStorage.getItem('ember-voice-job');if(jobId)poll();})().catch(e=>notice(e.message));
 
 
 
@@ -87,18 +105,19 @@ let processingData={global:{},voices:{}};
 const processingKeys=['cleanup','voice_script','instructions','pronunciations','letter_rules','model','hebrew_frontend','phrasing','quality','speed','pitch','expression','gain','echo','sentence_pause','comma_pause','auto_pause_scale','paragraph_pause','question_pause','seed'];
 const processingDefaults={cleanup:'off',voice_script:'',instructions:'',pronunciations:{},letter_rules:{},model:'chatterbox',hebrew_frontend:'dicta',phrasing:'legacy',quality:'fast',speed:1,pitch:0,expression:.5,gain:1,echo:0,sentence_pause:.16,comma_pause:0,auto_pause_scale:1,paragraph_pause:.8,question_pause:.6,seed:0};
 function processingValues(){const form=$('#processing');return Object.fromEntries(processingKeys.map(k=>[k,['pronunciations','letter_rules'].includes(k)?parseVoiceRules(form.elements[k].value):['cleanup','voice_script','instructions','model','quality','hebrew_frontend','phrasing'].includes(k)?form.elements[k].value:Number(form.elements[k].value)]));}
-function showProcessing(){const id=$('#processing-scope').value,values={...processingDefaults,...processingData.global,...processingData.voices?.[id]};for(const k of processingKeys)$('#processing').elements[k].value=['pronunciations','letter_rules'].includes(k)?Object.entries(values[k]||{}).map(([a,b])=>a+' = '+b).join('\n'):values[k];$('#inherit-processing').disabled=id==='global';}
+function showProcessing(){const id=$('#processing-scope').value,values={...processingDefaults,...processingData.global,...processingData.voices?.[id]};for(const k of processingKeys)$('#processing').elements[k].value=['pronunciations','letter_rules'].includes(k)?Object.entries(values[k]||{}).map(([a,b])=>a+' = '+b).join('\n'):values[k];$('#inherit-processing').disabled=id==='global';document.dispatchEvent(new Event('ember-processing'));}
 async function loadProcessing(){processingData=await api('/processing');const scope=$('#processing-scope'),previous=scope.value;scope.replaceChildren(option('global',t('all_audio')));for(const v of voices)scope.append(option(v.id,voiceLabel(v)));if([...scope.options].some(o=>o.value===previous))scope.value=previous;showProcessing();updateEffective();}
 $('#processing-scope').onchange=showProcessing;
-$('#processing').onsubmit=async e=>{e.preventDefault();try{processingData=await api('/processing',{scope:$('#processing-scope').value,settings:processingValues()});notice(t('saved'));await loadProfiles();}catch(e){notice(e.message);}};
+$('#processing').onsubmit=async e=>{e.preventDefault();try{processingData=await api('/processing',{scope:$('#processing-scope').value,settings:processingValues()});showProcessing();notice(t('saved'));await loadProfiles();}catch(e){notice(e.message);}};
 $('#inherit-processing').onclick=async()=>{try{processingData=await api('/processing',{scope:$('#processing-scope').value,settings:null});showProcessing();notice(t('saved'));await loadProfiles();}catch(e){notice(e.message);}};
-async function loadHistory(){const rows=await api('/jobs');$('#recording-history').replaceChildren(...rows.map(r=>option(r.id,r.id)));const previous=$('#result-history').value;$('#result-history').replaceChildren(...rows.map(r=>option(r.id,t('recording_label').replace('{id}',r.id.slice(0,8)).replace('{seconds}',Math.round(r.duration||0)))));if(rows.some(r=>r.id===previous))$('#result-history').value=previous;$('#open-recording').disabled=!rows.length;}
+const shortName=r=>{const name=(r.name||r.id).replace(/\s+/g,' ');return (name.length>60?name.slice(0,60)+'…':name)+(r.duration?' · '+Math.round(r.duration)+'″':'');};
+async function loadHistory(){const rows=await api('/jobs');$('#recording-history').replaceChildren(...rows.map(r=>option(r.id,shortName(r))));const previous=$('#result-history').value;$('#result-history').replaceChildren(...rows.map(r=>option(r.id,shortName(r))));if(rows.some(r=>r.id===previous))$('#result-history').value=previous;$('#open-recording').disabled=!rows.length;}
 $('#refresh-history').onclick=()=>loadHistory().catch(e=>notice(e.message));
 $('#process-recording').onclick=async()=>{try{const id=$('#recording-history').value;if(!id)return;const r=await api('/jobs/'+id+'/edit',processingValues());jobId=r.id;sessionStorage.setItem('ember-voice-job',jobId);activeStatus={status:'queued'};$('#result').hidden=true;poll();}catch(e){notice(e.message);}};
 
 $('#restore-baseline').onclick=async()=>{try{processingData=await api('/processing/restore-baseline',{});showProcessing();notice(t('saved'));await loadProfiles();}catch(e){notice(e.message);}};
 
-function showView(name){if(!document.querySelector('[data-view="'+name.replace(/[^a-z]/g,'')+'"]'))name='home';for(const view of document.querySelectorAll('[data-view]'))view.hidden=view.dataset.view!==name;for(const button of document.querySelectorAll('[data-route]')){if(button.dataset.route===name)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');}history.replaceState(null,'','#'+name);window.scrollTo({top:0,behavior:'smooth'});}
+function showView(name){if(!document.querySelector('[data-view="'+name.replace(/[^a-z]/g,'')+'"]'))name='home';for(const view of document.querySelectorAll('[data-view]'))view.hidden=view.dataset.view!==name;for(const button of document.querySelectorAll('[data-route]')){if(button.dataset.route===name)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');}if(location.hash!=='#'+name)history[location.hash?'pushState':'replaceState'](null,'','#'+name);window.emberShell?.sync();window.scrollTo({top:0});}
 document.querySelectorAll('[data-route],[data-go]').forEach(b=>b.onclick=()=>showView(b.dataset.route||b.dataset.go));window.addEventListener('hashchange',()=>showView(location.hash.slice(1)));
 function updateMode(){renderVoices();const mode=$('#create').elements.mode.value;$('#text-input').hidden=mode!=='tts';$('#pronunciation-tools').hidden=mode!=='tts';$('#source-input').hidden=mode==='tts';$('#create').elements.file.required=mode!=='tts';$('#char-count').hidden=mode!=='tts';}
 $('#create').elements.mode.addEventListener('change',updateMode);

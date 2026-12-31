@@ -14,7 +14,8 @@ def test_catalog_parity_placeholders_and_templates():
     for filename, prefix in [('activity.html','ui.local_voice.'),('voice_panel.html','ui.local_voice.'),('panel.html','server.video.')]:
         source = (ROOT/'ember_video'/filename).read_text(encoding='utf-8')
         for key in re.findall(r'data-(?:t|placeholder|aria)="([^"]+)"', source):
-            assert prefix+key in ru
+            # shell_* labels belong to the menu shared by every page, the control centre included.
+            assert ('ui.local_voice.' if key.startswith('shell_') else prefix)+key in ru
 
 def test_request_languages_are_isolated():
     def check(lang):

@@ -49,7 +49,7 @@ def test_catalogs_complete():
  keys|=set(re.findall(r"\bt\('([\w]+)'\)",(root/'ember_video/dubbing.js').read_text()))
  for lang in ('ru','he'):
   cat=json.loads((root/f'app/locales/{lang}.json').read_text(encoding='utf-8'))
-  assert all('ui.local_voice.dub_'+k in cat for k in keys)
+  assert all(('ui.local_voice.' if k.startswith('shell_') else 'ui.local_voice.dub_')+k in cat for k in keys)
   assert all('server.video.'+k in cat for k in ['dub_create_tool','dub_upload_tool','dub_read_tool','dub_edit_tool','dub_action_tool','dub_failed','dub_interrupted'])
 
 def test_recovery_rejects_reused_pid(project):

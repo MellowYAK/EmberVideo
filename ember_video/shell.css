@@ -1,0 +1,88 @@
+/* Shared look and menu of every Ember page. Loaded after the page's own stylesheet. */
+:root{--accent:#5552d9;--accent-soft:#eeedfb;--ink:#24252b;--muted:#666777;--line:#e3e3e9;--page:#f6f6f4;--side:232px;color:var(--ink);background:var(--page);font-family:"Segoe UI",Arial,sans-serif;font-size:15px}
+body.has-shell{background:var(--page);margin:0;padding:0 var(--side) 0 0;min-height:100vh}
+html:not([dir=rtl]) body.has-shell{padding:0 0 0 var(--side)}
+.shell-side{position:fixed;inset-block:0;inset-inline-start:0;width:var(--side);background:#20212b;color:#d8d8e1;display:flex;flex-direction:column;padding:18px 12px;overflow-y:auto;z-index:20;box-sizing:border-box;font-size:14px;line-height:1.4}
+.shell-side *{box-sizing:border-box}
+.shell-side .shell-brand{display:flex;align-items:center;gap:10px;color:#fff;font-size:18px;font-weight:700;text-decoration:none;padding:4px 10px 18px;background:none;border:0}
+.shell-mark{font-size:28px;line-height:1;color:#b8b4ff}
+.shell-side .shell-menu{display:block;margin:0;padding:0;overflow:visible}
+.shell-side .shell-top{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;margin:2px 0;border:0;border-radius:9px;background:none;color:#d3d3df;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer;list-style:none}
+.shell-top::-webkit-details-marker{display:none}
+.shell-side .shell-group{border:0;margin:0;padding:0;background:none;border-radius:0}
+.shell-side .shell-group>summary{margin:2px 0}
+.shell-group>summary:after{content:'‹';margin-inline-start:auto;color:#8a8ba0;font-size:17px;line-height:1}
+html:not([dir=rtl]) .shell-group>summary:after{content:'›'}
+.shell-group[open]>summary:after{transform:rotate(-90deg)}
+html:not([dir=rtl]) .shell-group[open]>summary:after{transform:rotate(90deg)}
+.shell-icon{width:20px;text-align:center;font-size:17px;color:#a9a6dd}
+.shell-items{display:grid;gap:1px;margin:0 0 6px;padding-inline-start:32px}
+.shell-side .shell-item{display:block;padding:8px 12px;border:0;border-radius:8px;background:none;color:#b9b9c8;font-size:13.5px;text-decoration:none;white-space:normal}
+.shell-side .shell-top:hover,.shell-side .shell-item:hover{background:#2c2d39;color:#fff}
+.shell-side [aria-current=page]{background:#3b3956;color:#fff}
+.shell-side a:focus-visible,.shell-side summary:focus-visible{outline:2px solid #b6b0ff;outline-offset:-2px}
+.shell-note{margin:auto 10px 0;padding-top:16px;font-size:12px;color:#8e90a2;line-height:1.5}
+.shell-toggle{display:none}
+.shell-tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:0 0 20px}
+.has-shell .shell-tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:10px 16px;margin:0 0 -1px;width:auto;min-height:0;color:var(--muted);font-weight:600;box-shadow:none}
+.has-shell .shell-tabs button:hover{color:var(--ink)}
+.has-shell .shell-tabs button[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent)}
+.shell-off{display:none!important}
+/* A checkbox sits beside its own text on every page. */
+.has-shell label:has(>input[type=checkbox]){display:flex;align-items:center;gap:9px;flex-direction:row;flex:0 1 auto;cursor:pointer}
+.has-shell input[type=checkbox]{width:18px;height:18px;min-height:0;flex:none;margin:0;padding:0;accent-color:var(--accent)}
+.has-shell label:has(>input[type=checkbox])>span{margin:0;font-weight:500}
+.has-shell input[type=color]{height:42px;padding:4px;min-width:64px}
+/* Media is shown whole; the frame around it takes the spare space. */
+.has-shell video,.has-shell img{object-fit:contain}
+.has-shell dialog{max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);overflow:auto}
+@media(max-width:900px){
+ body.has-shell,html:not([dir=rtl]) body.has-shell{padding:52px 0 0}
+ .shell-side{transform:translateX(110%);width:min(290px,86vw);padding-top:60px;visibility:hidden}
+ html:not([dir=rtl]) .shell-side{transform:translateX(-110%)}
+ html .shell-open .shell-side,html:not([dir=rtl]) .shell-open .shell-side{transform:none;visibility:visible;box-shadow:0 0 0 100vmax #0006}
+ .has-shell .shell-toggle{display:grid;place-items:center;position:fixed;top:6px;inset-inline-start:10px;width:42px;height:40px;min-height:0;padding:0;margin:0;font-size:20px;background:#20212b;color:#fff;border:0;border-radius:9px;z-index:21}
+}
+
+/* Standalone pages: the shared menu replaces their own links. */
+.has-shell .studio>nav,.has-shell>header>a[href="/"],.has-shell>header>a[href="/#tools"],.has-shell .studio .badge{display:none}
+.has-shell main.studio h1,.has-shell .intro h1,.has-shell .heading h1,.has-shell main>header h1,.has-shell main>h1,.has-shell>header h1{font-size:28px;letter-spacing:0;line-height:1.25}
+.has-shell button.primary,.has-shell .primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.has-shell .heading .eyebrow,.has-shell .intro .eyebrow{display:none}
+.plain-page main{max-width:900px}.plain-page main button,.plain-page main input:not([type=checkbox]),.plain-page main select,.plain-page main textarea{font:inherit;padding:10px 14px;margin:6px 0;border:1px solid #d5d5df;border-radius:9px;background:#fff;color:inherit}.plain-page main button{cursor:pointer;font-weight:600;margin-inline-end:8px}.plain-page main textarea{display:block;width:100%;min-height:110px}.plain-page .rule{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0}.plain-page label{margin:10px 0}
+/* The pages' security policy blocks style attributes, so media limits have to live here. */
+.has-shell main img,.has-shell main video,.has-shell dialog img,.has-shell dialog video{max-width:100%}
+.has-shell #stock-sheet,.has-shell #footage-sheet,.has-shell #animation-sheet{display:block;width:100%;height:auto;max-height:75vh}
+.has-shell #word-effect-preview{width:100%;max-width:320px}
+.has-shell #archive-project-list{max-height:52vh;overflow:auto}
+.has-shell [hidden]{display:none!important}
+/* Agreed scale for every page: 26/18/16/14, 40px controls, 12px cards, 8px controls. */
+:root{--accent:#554bd8;--accent-hover:#4438c4;--ink:#20212b;--muted:#596174;--line:#e1e4eb;--page:#f6f7f9;--side:224px;--ok:#087a55;--warn:#a15c00;--danger:#c62828;font-size:14px}
+.has-shell main h1,.has-shell>header h1,.has-shell .page-heading h1,.has-shell .heading h1,.has-shell .intro h1{font-size:26px;font-weight:700;letter-spacing:0;line-height:1.25;margin:0 0 4px}
+.has-shell main h2{font-size:18px;font-weight:600;letter-spacing:0}.has-shell main h3{font-size:16px;font-weight:600}
+.has-shell main p{font-size:14px;line-height:1.5}.has-shell main label,.has-shell main small{font-size:13px}
+.has-shell main{padding:20px 24px}.has-shell main .card{border-radius:12px;padding:20px;margin-bottom:16px}.has-shell .page-heading{margin-bottom:16px}
+.has-shell main button,.has-shell main a.button,.has-shell main input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),.has-shell main select{min-height:40px;border-radius:8px;font-size:14px}
+.has-shell main button,.has-shell main a.button{padding:8px 16px}.has-shell .primary:hover{background:var(--accent-hover)}
+.has-shell .shell-tabs{margin-bottom:16px}.has-shell main .shell-tabs button{border-radius:0;padding:8px 14px}
+/* One language switch in the menu replaces the list at the top of each page. */
+.has-shell .topbar,.has-shell .ui-language,.has-shell>main>header>select#language,.has-shell .shell-hide{display:none}
+.shell-languages{margin-top:auto;padding:16px 8px 0;display:flex;gap:6px}
+.shell-side .shell-languages button{flex:1;background:none;border:1px solid #3c3d4c;color:#b9b9c8;border-radius:8px;padding:6px 8px;font-size:13px;cursor:pointer;min-height:34px}
+.shell-side .shell-languages button[aria-pressed=true]{background:#3d3a59;color:#fff;border-color:#3d3a59}
+.has-shell .file-native{position:absolute;width:1px;height:1px;opacity:0;padding:0;margin:0;min-height:0;overflow:hidden}
+.file-face{display:flex;align-items:center;gap:10px;margin:6px 0;cursor:pointer;min-width:0}.file-button{border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);padding:9px 14px;font-weight:600;font-size:14px;white-space:nowrap}
+.file-names{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.file-native:focus-visible+.file-face .file-button{outline:3px solid #9794f0;outline-offset:2px}
+.has-shell .hub-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.has-shell main details{border:0;border-top:1px solid var(--line);margin:12px 0 0;padding:12px 0 0;border-radius:0}.has-shell main details>summary{font-weight:600;font-size:14px;color:var(--ink)}
+/* Speech clean-up page */
+.has-shell .studio .dropzone{min-height:160px;gap:8px}.has-shell>header:has(>.brand){display:none}.has-shell main:has(#enhance-form){margin-top:0}.has-shell #enhance-form .studio{min-height:0;border-radius:12px}.has-shell #enhance-form button{border-radius:8px}
+.has-shell #enhance-form .controls label{margin:14px 0}
+.plain-page .rule input{flex:1;min-width:160px}.plain-page main.card{background:#fff;border:1px solid var(--line);margin:20px 24px}.plain-page h2{margin-top:20px}
+/* The editor needs the width: the menu shrinks to icons and opens over the page on hover or focus. */
+@media(min-width:901px){
+ .shell-narrow{--side:64px}
+ .shell-narrow .shell-side{transition:width .12s}.shell-narrow .shell-side:is(:hover,:focus-within){width:224px;box-shadow:0 0 30px #0005}
+ .shell-narrow .shell-side:not(:hover,:focus-within){overflow:hidden}.shell-narrow .shell-side:not(:hover,:focus-within) :is(.shell-items,.shell-languages,.shell-top>span:not(.shell-icon),.shell-brand>span:not(.shell-mark)){display:none}
+ .shell-narrow .shell-side:not(:hover,:focus-within) .shell-group>summary:after{content:none}.shell-narrow .shell-side:not(:hover,:focus-within) .shell-group:has([aria-current])>summary{background:#3b3956}
+}

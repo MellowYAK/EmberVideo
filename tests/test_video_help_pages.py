@@ -16,14 +16,16 @@ def test_help_catalogs_and_navigation():
                 assert key in pages.CATALOGS[lang]
                 assert key not in output
         assert output.count('<article')==len(pages.SECTIONS)
-        assert '/about?lang='+lang in output
+        # Navigation and language come from the menu shared by every page.
+        assert '/shell.js' in output
+    assert "'/about'" in (pages.ROOT/'ember_video/shell.js').read_text(encoding='utf8')
 
 
 def test_about_uses_all_registered_releases():
     rows=json.loads((pages.ROOT/'app/guide_releases.json').read_text(encoding='utf8'))
     for lang in ('ru','he'):
         output=pages.render('about',lang)
-        assert output.count('<details')==len(rows)
+        assert output.count('<details id="v')==len(rows)
         assert (pages.ROOT/'VERSION').read_text().strip() in output
         for row in rows:
             assert 'id="v'+row['version']+'"' in output

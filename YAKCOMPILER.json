@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc39",
+  "version": "0.3.440-rc40",
   "channel": "rc",
   "ready": true,
-  "notes": "Voice profiles, voice repository, uninstall choices and faster setup."
+  "notes": "Redesigned interface: one menu, a short first screen and a one-screen video editor."
 }

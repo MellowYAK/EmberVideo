@@ -52,7 +52,7 @@ async function loadPacks(){
  }catch(e){state.textContent=e.message;}
 }
 $('#voice-packs').addEventListener('toggle',()=>{if($('#voice-packs').open)loadPacks();});
-let editingVoice=null,sampleRows=[],sampleBusy=false;
+let editingVoice=null,sampleRows=[],sampleBusy=false,voiceLimit=24;
 
 async function openVoiceEditor(v){
  editingVoice=v;$('#edit-voice').value=v.id;editSelection();
@@ -90,12 +90,12 @@ renderLibrary=function(){
  let count=0;
  rows.forEach((v,i)=>{
   const card=$('#voice-cards').children[i];if(!card)return;
-  const facts=voiceDetails[v.id];if(facts)card.querySelector('p').after(voiceFacts(facts));
+  const facts=voiceDetails[v.id];if(facts?.kind)card.querySelector('p').after(voiceFacts(facts));
   card.hidden=!!((kinds.value&&facts?.kind!==kinds.value)||(category.value&&v.category!==category.value)||!voiceLabel(v).toLocaleLowerCase().includes($('#voice-search').value.trim().toLocaleLowerCase()));
-  if(!card.hidden)count++;
+  if(!card.hidden&&++count>voiceLimit)card.hidden=true;
   const star=document.createElement('button');star.type='button';star.textContent=v.favorite?'★':'☆';star.title=t('favorite');star.setAttribute('aria-label',t('favorite'));star.setAttribute('aria-pressed',String(!!v.favorite));star.onclick=async()=>{try{await api('/voice-designer/favorites/'+v.id,{favorite:!v.favorite});await loadVoices();}catch(e){notice(e.message);}};card.prepend(star);
   if(v.id==='general')return;
-  const actions=document.createElement('div');actions.className='row voice-card-actions';
+  const actions=document.createElement('details');actions.className='voice-card-actions';const menu=document.createElement('summary');menu.textContent='⋯';menu.setAttribute('aria-label',t('shell_actions'));menu.title=t('shell_actions');actions.append(menu);
   const edit=document.createElement('button');edit.type='button';edit.textContent=t('edit');edit.onclick=()=>openVoiceEditor(v);
   const remove=document.createElement('button');remove.type='button';remove.textContent=t('voice_delete');remove.onclick=async()=>{
    if(!confirm(t('voice_delete_confirm').replace('{name}',voiceLabel(v))))return;
@@ -108,6 +108,7 @@ renderLibrary=function(){
   card.append(actions);
  });
  $('#library-count').textContent=t('library_count').replace('{count}',count);
+ if(count>voiceLimit){const more=document.createElement('button');more.type='button';more.className='show-more';more.textContent=t('shell_more');more.onclick=()=>{voiceLimit+=24;renderLibrary();};$('#voice-cards').append(more);}
 };
 $('#library-language').onchange=renderLibrary;$('#library-gender').onchange=renderLibrary;
 $('#voice-search').oninput=renderLibrary;$('#voice-category-filter').onchange=renderLibrary;

@@ -50,7 +50,7 @@ $('#download-search').onclick=async()=>{const b=$('#download-search');b.disabled
  const data=await api('/tools/youtube/search?'+new URLSearchParams({query:$('#download-query').value,count:$('#download-count').value}));const box=$('#download-results');box.replaceChildren();
  for(const row of data.results){const label=document.createElement('label'),check=document.createElement('input'),text=document.createElement('span');check.type='checkbox';text.textContent=row.title+' · '+(row.channel||'');check.onchange=()=>{const list=new Set($('#download-urls').value.split(/\s+/).filter(Boolean));if(check.checked)list.add(row.source_url);else list.delete(row.source_url);$('#download-urls').value=[...list].join('\n');};label.append(check,text);box.append(label);}
  }catch(e){notice(e.message);}finally{b.disabled=false;}};
-document.querySelector('[data-route="tools"]').addEventListener('click',()=>loadDownloadTools().catch(e=>notice(e.message)));
+
 window.addEventListener('hashchange',()=>{if(location.hash==='#tools')loadDownloadTools().catch(e=>notice(e.message));});
 
 let footage=null,footageProject=null;
