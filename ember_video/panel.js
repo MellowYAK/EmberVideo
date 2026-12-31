@@ -15,7 +15,7 @@ function serviceRow(name,state){
  button.hidden=!state.installed;button.disabled=busy;button.textContent=labels[state.running?'stop':'start'];button.onclick=()=>act('/service/'+name+'/'+(state.running?'stop':'start'),{});
   pick.hidden=!state.installed;pick.lastChild.textContent=labels[name];if(!state.installed)el('install-help').hidden=false;
 }
-// The first screen answers three questions: is it on, is ChatGPT connected, is it up to date.
+// The first screen answers three questions: is it on, is an assistant connected, is it up to date.
 function dashboard(s){
  const core=['voice_service','video_gateway'],up=core.filter(k=>s.services[k]?.running),state=up.length===core.length?'on':up.length?'part':'off';
  el('power').dataset.state=state;el('power-title').textContent=labels['shell_power_'+state];el('power-note').textContent=state==='part'?labels.shell_power_missing+' '+core.filter(k=>!s.services[k]?.running).map(k=>labels[k]).join(', '):labels['shell_power_'+state+'_note'];

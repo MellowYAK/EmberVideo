@@ -5,7 +5,7 @@ function syncProject(){if(!project)return;project.title=$('#project-title').valu
 function safeSwitch(){return !projectDirty||confirm(t('media_discard'));}
 function newProject(){if(!safeSwitch())return;project={title:t('media_default_project'),revision:0,scenes:[]};sceneIndex=0;dirty();resetProjectMedia();renderProject();refreshProjectOutputs().catch(e=>notice(e.message));}
 async function openProject(id){if(!safeSwitch())return;try{project=await api('/projects/'+id);sceneIndex=0;projectDirty=false;resetProjectMedia();const url=new URL(location.href);url.searchParams.set('project',id);history.replaceState(null,'',url);renderProject();await refreshMedia();await refreshProjectOutputs();}catch(e){notice(e.message);}}
-function renderProject(){
+function renderProject(){$('#project-save').disabled=!project;
  $('#project-identity').value=project?.id||t('media_unsaved');
  $('#project-select').replaceChildren(option('',t('media_new')),...projects.map(p=>option(p.id,p.title)));$('#project-select').value=project?.id||'';
  $('#project-title').value=project?.title||'';$('#project-status').textContent=t(projectDirty?'media_unsaved':project?.id?'media_saved':'media_new');
@@ -38,11 +38,11 @@ $('#project-refresh').onclick=async()=>{if(!safeSwitch())return;try{const id=pro
 let outputProject=null;
 function resetProjectMedia(){clearTimeout(mediaTimer);mediaJob=null;mediaAlignment=null;mediaWords=null;$('#media-words-panel').hidden=true;$('#media-result').hidden=true;$('#media-cancel').hidden=true;$('#media-align').disabled=false;$('#media-render').disabled=false;outputProject=null;}
 async function refreshProjectOutputs(){
- const pid=project?.id,box=$('#project-outputs');box.replaceChildren();$('#project-version').replaceChildren();$('#project-approved-status').textContent='';$('#project-materials').replaceChildren();if(!pid)return;
+ const pid=project?.id,box=$('#project-outputs');box.replaceChildren();$('#project-version').replaceChildren();$('#project-restore').disabled=true;$('#project-approved-status').textContent='';$('#project-materials').replaceChildren();if(!pid)return;
  if(outputProject!==pid){clearTimeout(mediaTimer);mediaJob=null;mediaAlignment=null;mediaWords=null;$('#media-words-panel').hidden=true;$('#media-result').hidden=true;outputProject=pid;}
  const data=await api('/projects/'+pid+'/workspace');if(project?.id!==pid)return;
  for(const asset of data.assets){const row=document.createElement('div'),label=document.createElement('p');label.textContent=t('project_asset_'+asset.kind)+' · '+asset.asset_id;row.append(label);if(asset.kind==='image'){const img=document.createElement('img');img.src='/media/assets/'+asset.asset_id+'/image';img.alt=asset.asset_id;img.loading='lazy';img.style.cssText='max-width:180px;max-height:120px;object-fit:contain';row.append(img);}else if(asset.kind==='clip'){const video=document.createElement('video');video.controls=true;video.muted=true;video.preload='metadata';video.src='/stock/clips/'+asset.asset_id+'/video';video.style.cssText='max-width:180px;max-height:120px';row.append(video);}else{const audio=document.createElement('audio');audio.controls=true;audio.preload='none';audio.src=({'audio':'/jobs/','music':'/music/','sound':'/sounds/','download':'/tools/youtube/assets/'})[asset.kind]+asset.asset_id+(asset.kind==='download'?'/file':'/audio');row.append(audio);}$('#project-materials').append(row);}
- $('#project-version').replaceChildren(...data.versions.map(v=>option(String(v.revision),t('project_revision')+' '+v.revision+' · '+v.title)));
+ $('#project-version').replaceChildren(...data.versions.map(v=>option(String(v.revision),t('project_revision')+' '+v.revision+' · '+v.title)));$('#project-restore').disabled=!data.versions.length;
  $('#project-approved-status').textContent=data.approved_video?t('project_approved_video')+' · '+data.approved_video.video_job_id:t('project_no_approved_video');
  if(!data.jobs.length){box.textContent=t('project_no_outputs');return;}
  for(const job of data.jobs){const row=document.createElement('div'),label=document.createElement('span');label.textContent=t('project_job_'+job.kind)+' · '+t('mv_status_'+job.status)+' · '+t('project_revision')+' '+job.project_revision+' · '+new Date(job.created_at*1000).toLocaleString();row.append(label);

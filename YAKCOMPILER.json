@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc44",
+  "version": "0.3.440-rc45",
   "channel": "rc",
   "ready": true,
-  "notes": "English interface and a second design round over every page."
+  "notes": "MCP texts for every AI assistant, and button fixes."
 }

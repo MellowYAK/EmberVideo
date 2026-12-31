@@ -67,8 +67,8 @@ html:not([dir=rtl]) .shell-group[open]>summary:after{transform:rotate(90deg)}
 .has-shell .shell-tabs{margin-bottom:16px}.has-shell main .shell-tabs button{border-radius:0;padding:8px 14px}
 /* One language switch in the menu replaces the list at the top of each page. */
 .has-shell .topbar,.has-shell .ui-language,.has-shell>main>header>select#language,.has-shell .shell-hide{display:none}
-.shell-languages{margin-top:auto;padding:16px 8px 0;display:flex;gap:6px}
-.shell-side .shell-languages button{flex:1;background:none;border:1px solid #3c3d4c;color:#b9b9c8;border-radius:8px;padding:6px 8px;font-size:13px;cursor:pointer;min-height:34px}
+.shell-languages{margin-top:auto;padding:16px 4px 0;display:flex;gap:4px}
+.shell-side .shell-languages button{flex:1 1 auto;min-width:0;background:none;border:1px solid #3c3d4c;color:#b9b9c8;border-radius:8px;padding:6px 4px;font-size:13px;cursor:pointer;min-height:34px}
 .shell-side .shell-languages button[aria-pressed=true]{background:#3d3a59;color:#fff;border-color:#3d3a59}
 .has-shell .file-native{position:absolute;width:1px;height:1px;opacity:0;padding:0;margin:0;min-height:0;overflow:hidden}
 .file-face{display:flex;align-items:center;gap:10px;margin:6px 0;cursor:pointer;min-width:0}.file-button{border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);padding:9px 14px;font-weight:600;font-size:14px;white-space:nowrap}

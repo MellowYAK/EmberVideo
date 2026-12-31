@@ -47,7 +47,7 @@ $('#download-form').onsubmit=async e=>{e.preventDefault();const button=$('#downl
 $('#download-mode').onchange=()=>{$('#download-combine-box').hidden=$('#download-mode').value!=='audio';};
 $('#download-refresh').onclick=()=>loadDownloadTools().catch(e=>notice(e.message));
 $('#download-search').onclick=async()=>{const b=$('#download-search');b.disabled=true;try{
- const data=await api('/tools/youtube/search?'+new URLSearchParams({query:$('#download-query').value,count:$('#download-count').value}));const box=$('#download-results');box.replaceChildren();
+ const query=$('#download-query');query.required=true;if(!query.reportValidity())return;const data=await api('/tools/youtube/search?'+new URLSearchParams({query:$('#download-query').value,count:$('#download-count').value}));const box=$('#download-results');box.replaceChildren();
  for(const row of data.results){const label=document.createElement('label'),check=document.createElement('input'),text=document.createElement('span');check.type='checkbox';text.textContent=row.title+' · '+(row.channel||'');check.onchange=()=>{const list=new Set($('#download-urls').value.split(/\s+/).filter(Boolean));if(check.checked)list.add(row.source_url);else list.delete(row.source_url);$('#download-urls').value=[...list].join('\n');};label.append(check,text);box.append(label);}
  }catch(e){notice(e.message);}finally{b.disabled=false;}};
 
