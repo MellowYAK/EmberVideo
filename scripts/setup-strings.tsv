@@ -228,10 +228,26 @@ own_files_summary	programs only, own model folders	только программ
 stage_model_ru_stress	Installing Russian stress data	Установка данных русских ударений
 uninstall_menu	Uninstall Ember Video…	Удалить Ember Video…
 uninstall_title	Uninstall Ember Video	Удаление Ember Video
-uninstall_note	Removes the program, its Python environments and shortcuts. Folders you selected elsewhere on the computer are never touched. Your voices, trainings, projects and models stay unless you tick them here.	Удаляет программу, её окружения Python и ярлыки. Выбранные вами папки в других местах не затрагиваются. Голоса, обучения, проекты и модели останутся, если не отметить их здесь.
-uninstall_models	Also delete the models downloaded into this folder	Удалить также модели, загруженные в эту папку
-uninstall_personal	Also delete my voices, trainings and projects in this folder	Удалить также мои голоса, обучения и проекты в этой папке
-uninstall_personal_confirm	Voices, trainings and projects in this folder will be deleted permanently. Continue?	Голоса, обучения и проекты в этой папке будут удалены безвозвратно. Продолжить?
+uninstall_note	The program, its Python environments and shortcuts are always removed. What else should be deleted from this folder?	Программа, её окружения Python и ярлыки удаляются всегда. Что ещё удалить из этой папки?
+uninstall_program_only	Only the program (keep all my data)	Только программу (сохранить все мои данные)
+uninstall_everything	Everything, including my personal settings	Всё, включая мои личные настройки
+uninstall_choose	Let me choose	Выбрать самостоятельно
+uninstall_voices	Voices	Голоса
+uninstall_training	Voice trainings	Обучения голосов
+uninstall_projects	Projects and generated media	Проекты и созданные медиафайлы
+uninstall_settings	Personal settings and connected accounts	Личные настройки и подключённые аккаунты
+uninstall_models	Downloaded models	Загруженные модели
+uninstall_measuring	Calculating…	Подсчёт…
+uninstall_none	None here	Здесь нет
+uninstall_units	B KB MB GB TB	Б КБ МБ ГБ ТБ
+uninstall_voices_outside	Your voices are in {0} and will stay.	Ваши голоса находятся в {0} и останутся.
+uninstall_training_outside	Your voice trainings are in {0} and will stay.	Ваши обучения голосов находятся в {0} и останутся.
+uninstall_engines_outside	Voice engine files you selected will stay: {0}	Выбранные вами файлы голосовых движков останутся: {0}
+uninstall_link_outside	These are links to other folders. The files they lead to will stay: {0}	Это ссылки на другие папки. Файлы, на которые они ведут, останутся: {0}
+uninstall_confirm	This will be deleted permanently from:	Будет безвозвратно удалено из папки:
+uninstall_rest	Everything else in .tools	Всё остальное в .tools
+uninstall_trained_warning	Voices made by these trainings will stop working.	Голоса, созданные этими обучениями, перестанут работать.
+uninstall_continue	Continue?	Продолжить?
 uninstall_go	Uninstall	Удалить
 uninstall_cancel	Cancel	Отмена
 uninstall_close	Close	Закрыть

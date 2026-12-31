@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -234,6 +235,17 @@ static class EmberUninstall {
   ".tools/i2v/venv",".tools/i2v/source",".tools/cutout/venv"};
  static readonly string[] Models={".tools/voice/models",".tools/i2v",".tools/t2i",".tools/cutout"};
  static readonly string[] AppFolders={"app","assets","docs","ember_video","examples","requirements-windows","scripts","tests",".github"};
+ // What the user can choose to delete. All also clears the rest of .tools.
+ const int Voices=1,Training=2,Projects=4,Settings=8,ModelFiles=16,All=32|31;
+ class Kind {public int Flag;public string Key;public string[] Folders,Files;}
+ // Files are name patterns directly inside a folder. Anything not named here is kept unless All is chosen.
+ static readonly Kind[] Kinds={
+  new Kind{Flag=Voices,Key="uninstall_voices",Folders=new[]{".tools/voice/voices",".tools/voice/designs",".tools/voice/presets",".tools/voice/uploads"},Files=new string[0]},
+  new Kind{Flag=Training,Key="uninstall_training",Folders=new[]{".tools/voice/training"},Files=new string[0]},
+  new Kind{Flag=Projects,Key="uninstall_projects",Folders=new[]{".tools/ember-video/projects",".tools/ember-video/media",".tools/ember-video/jobs",".tools/ember-video/activity",".tools/ember-video/chat-recovery",".tools/voice/jobs",".tools/voice/batches"},Files=new string[0]},
+  new Kind{Flag=Settings,Key="uninstall_settings",Folders=new[]{".tools/services",".tools/ember-video/diagnostics",".tools/ember-video/word-avoidance-history"},
+   Files=new[]{".tools/voice/*.json",".tools/voice/*.log",".tools/ember-video/*.json",".tools/ember-video/*.key",".tools/ember-video/*.sqlite",".tools/ember-video/*.sqlite-*",".tools/setup/attempt-options.json",".env"}},
+  new Kind{Flag=ModelFiles,Key="uninstall_models",Folders=Models,Files=new string[0]}};
  static bool Link(string path){try{return (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0;}catch{return false;}}
  static bool Valid(string root){
   return root.Length>3&&!root.StartsWith(@"\\")&&root.IndexOfAny(new[]{'%','"'})<0&&!String.Equals(Path.GetPathRoot(root).TrimEnd('\\'),root,StringComparison.OrdinalIgnoreCase)
@@ -261,6 +273,102 @@ static class EmberUninstall {
   if(Link(path)){Directory.Delete(path);return;}
   Command(Path.Combine(Environment.SystemDirectory,"cmd.exe"),"/d /c rd /s /q \"\\\\?\\"+path+"\"",3600000);
  }
+ // The first link on the way from the installation to a path, or null. Data behind it is never touched.
+ static string LinkOn(string root,string relative){
+  string path=root;
+  foreach(string part in relative.Split('/')){path=Path.Combine(path,part);if(Link(path))return path;}
+  return null;
+ }
+ static List<string> Matches(string root,string pattern){
+  int cut=pattern.LastIndexOf('/');string folder=cut<0?"":pattern.Substring(0,cut),dir=Path.Combine(root,folder.Replace('/','\\'));
+  var found=new List<string>();
+  if(Directory.Exists(dir)&&(cut<0||LinkOn(root,folder)==null))found.AddRange(Directory.GetFiles(dir,pattern.Substring(cut+1)));
+  return found;
+ }
+ static void DeleteFiles(string root,Kind kind){
+  foreach(string pattern in kind.Files)foreach(string file in Matches(root,pattern))
+   try{File.SetAttributes(file,FileAttributes.Normal);File.Delete(file);}catch(IOException){}catch(UnauthorizedAccessException){}
+ }
+ [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] struct Found {
+  public uint attributes;public System.Runtime.InteropServices.ComTypes.FILETIME created,accessed,written;public uint high,low,a,b;
+  [MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)] public string name;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=14)] public string alternate;}
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr FindFirstFile(string path,out Found data);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool FindNextFile(IntPtr handle,out Found data);
+ [DllImport("kernel32.dll")] static extern bool FindClose(IntPtr handle);
+ // Bytes in a category. Long paths work and links are not followed.
+ static long Measure(string root,Kind kind,Func<bool> cancelled){
+  long total=0;var pending=new Stack<string>();
+  foreach(string folder in kind.Folders)if(LinkOn(root,folder)==null)pending.Push("\\\\?\\"+Path.Combine(root,folder.Replace('/','\\')));
+  while(pending.Count>0&&!cancelled()){
+   string dir=pending.Pop();Found f;IntPtr handle=FindFirstFile(dir+"\\*",out f);
+   if(handle==new IntPtr(-1))continue;
+   try{do{
+    if(f.name=="."||f.name=="..")continue;
+    if((f.attributes&(uint)FileAttributes.Directory)==0)total+=((long)f.high<<32)|f.low;
+    else if((f.attributes&(uint)FileAttributes.ReparsePoint)==0)pending.Push(dir+"\\"+f.name);
+   }while(!cancelled()&&FindNextFile(handle,out f));}finally{FindClose(handle);}
+  }
+  foreach(string pattern in kind.Files)foreach(string file in Matches(root,pattern))try{total+=new FileInfo(file).Length;}catch(IOException){}
+  return total;
+ }
+ static bool Present(string root,Kind kind){
+  foreach(string folder in kind.Folders)if(LinkOn(root,folder)==null&&Directory.Exists(Path.Combine(root,folder.Replace('/','\\'))))return true;
+  foreach(string pattern in kind.Files)if(Matches(root,pattern).Count>0)return true;
+  return false;
+ }
+ static string Size(long bytes,Func<string,string> L){
+  string[] units=L("uninstall_units").Split(' ');double value=bytes;int unit=0;
+  while(value>=1024&&unit<units.Length-1){value/=1024;unit++;}
+  return value.ToString(unit==0||value>=100?"0":"0.0")+" "+units[unit];
+ }
+ // For example ".tools\voice: voices, designs". Only folders and files that exist here are named.
+ static string Places(string root,Kind kind){
+  var parents=new List<string>();var names=new Dictionary<string,List<string>>();
+  var all=new List<string>();
+  foreach(string folder in kind.Folders)if(LinkOn(root,folder)==null&&Directory.Exists(Path.Combine(root,folder.Replace('/','\\'))))all.Add(folder);
+  foreach(string pattern in kind.Files)if(Matches(root,pattern).Count>0)all.Add(pattern);
+  if(all.Count==0)all.Add(kind.Folders[0]);
+  foreach(string item in all){
+   int cut=item.LastIndexOf('/');string parent=cut<0?"":item.Substring(0,cut).Replace('/','\\');
+   if(!names.ContainsKey(parent)){names[parent]=new List<string>();parents.Add(parent);}
+   names[parent].Add(item.Substring(cut+1));
+  }
+  var text=new List<string>();
+  foreach(string parent in parents)text.Add((parent.Length==0?"":parent+(names[parent].Count==1?"\\":": "))+String.Join(", ",names[parent].ToArray()));
+  return String.Join("; ",text.ToArray());
+ }
+ static bool Inside(string path,string folder){return (path+"\\").StartsWith(folder+"\\",StringComparison.OrdinalIgnoreCase);}
+ // Folders the user selected in library-paths.json and links that lead elsewhere, with the reason they stay.
+ static string Stays(string root,int data,Func<string,string> L){
+  var lines=new List<string>();var engines=new List<string>();
+  string saved=Path.Combine(root,".tools","voice","library-paths.json");
+  try{if(File.Exists(saved))foreach(System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(saved),"\"([\\w-]+)\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")){
+   string path=System.Text.RegularExpressions.Regex.Unescape(m.Groups[2].Value).Replace('/','\\').TrimEnd('\\'),kind=m.Groups[1].Value;
+   bool own=data==All&&Inside(path,Path.Combine(root,".tools"));
+   foreach(Kind k in Kinds)foreach(string folder in k.Folders)own=own||Inside(path,Path.Combine(root,folder.Replace('/','\\')));
+   if(path.Length==0||own)continue;
+   if(kind=="voices"||kind=="training")lines.Add(String.Format(L("uninstall_"+kind+"_outside"),path));
+   else if(!engines.Contains(path))engines.Add(path);
+  }}catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
+  if(engines.Count>0)lines.Add(String.Format(L("uninstall_engines_outside"),String.Join("; ",engines.ToArray())));
+  var links=new List<string>();
+  foreach(Kind k in Kinds)foreach(string folder in k.Folders){string link=LinkOn(root,folder);if(link!=null&&!links.Contains(link))links.Add(link);}
+  if(links.Count>0)lines.Add(String.Format(L("uninstall_link_outside"),String.Join("; ",links.ToArray())));
+  return String.Join("\r\n",lines.ToArray());
+ }
+ // The question before voices, trainings, projects or settings are deleted, or null when none are.
+ static string Question(string root,int data,long[] sizes,Func<string,string> L){
+  if((data&(Voices|Training|Projects|Settings))==0)return null;
+  var text=new StringBuilder(L("uninstall_confirm")+"\r\n"+root+"\r\n");bool any=data==All;
+  for(int i=0;i<Kinds.Length;i++)if((data&Kinds[i].Flag)!=0&&Present(root,Kinds[i])){
+   any=any||Kinds[i].Flag!=ModelFiles;
+   text.Append("\r\n\u2022 "+L(Kinds[i].Key)+(sizes[i]>=0?" \u2014 "+Size(sizes[i],L):"")+"\r\n   "+Places(root,Kinds[i]));
+  }
+  if(!any)return null;
+  if(data==All)text.Append("\r\n\u2022 "+L("uninstall_rest"));
+  if((data&Training)!=0&&(data&Voices)==0&&Present(root,Kinds[1]))text.Append("\r\n\r\n"+L("uninstall_trained_warning"));
+  return text.Append("\r\n\r\n"+L("uninstall_continue")).ToString();
+ }
  static void Prune(string path){
   if(!Directory.Exists(path)||Link(path))return;
   foreach(string child in Directory.GetDirectories(path))Prune(child);
@@ -278,14 +386,14 @@ static class EmberUninstall {
    }catch{}
   }
  }
- static void Remove(string root,bool models,bool personal,Action<string> show){
+ static void Remove(string root,int data,Action<string> show){
   string tray=Path.Combine(root,"EmberTray.exe"),py=Path.Combine(root,".venv","Scripts","python.exe");
   show("uninstall_stopping");
   if(Command(tray,"--exit",45000)!=0)throw new IOException("service_stop_error");
   if(File.Exists(py)&&Command(py,"\""+Path.Combine(root,"ember_video","manage.py")+"\" shutdown",45000)!=0)throw new IOException("service_stop_error");
   show("uninstall_removing");
   string options=Path.Combine(root,".tools","setup","attempt-options.json");
-  byte[] remembered=File.Exists(options)&&!(models&&personal)?File.ReadAllBytes(options):null;
+  byte[] remembered=File.Exists(options)&&(data&Settings)==0?File.ReadAllBytes(options):null;
   // Files that setup wrote, by the list it saved. Older installations have no list.
   string list=Path.Combine(root,".tools","setup","installed-files.txt");
   if(File.Exists(list))foreach(string line in File.ReadAllLines(list)){
@@ -299,18 +407,10 @@ static class EmberUninstall {
   foreach(string folder in AppFolders)if(Directory.Exists(Path.Combine(root,folder))&&!Link(Path.Combine(root,folder)))
    foreach(string cache in Directory.GetDirectories(Path.Combine(root,folder),"__pycache__",SearchOption.AllDirectories))DeleteFolder(root,cache.Substring(root.Length+1));
   foreach(string folder in Programs)DeleteFolder(root,folder);
-  if(models)foreach(string folder in Models)DeleteFolder(root,folder);
-  if(personal){
-   if(models)DeleteFolder(root,".tools");
-   else{DeleteFolder(root,".tools/ember-video");
-    string voice=Path.Combine(root,".tools","voice");
-    if(Directory.Exists(voice)&&!Link(voice)){
-     foreach(string child in Directory.GetDirectories(voice))if(!String.Equals(Path.GetFileName(child),"models",StringComparison.OrdinalIgnoreCase))DeleteFolder(root,child.Substring(root.Length+1));
-     foreach(string file in Directory.GetFiles(voice))try{File.Delete(file);}catch(IOException){}catch(UnauthorizedAccessException){}
-    }
-   }
-   try{File.Delete(Path.Combine(root,".env"));}catch(IOException){}catch(UnauthorizedAccessException){}
-  }
+  // The next setup then recognises the folder and offers the same choices.
+  if(remembered!=null&&LinkOn(root,".tools/setup")==null){Directory.CreateDirectory(Path.GetDirectoryName(options));File.WriteAllBytes(options,remembered);}
+  foreach(Kind kind in Kinds)if((data&kind.Flag)!=0){foreach(string folder in kind.Folders)DeleteFolder(root,folder);DeleteFiles(root,kind);}
+  if(data==All)DeleteFolder(root,".tools");
   if(File.Exists(tray))File.Delete(tray);
   Shortcuts(root);
   using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RegistryPath)){
@@ -319,37 +419,77 @@ static class EmberUninstall {
   foreach(string folder in AppFolders)Prune(Path.Combine(root,folder));
   Prune(Path.Combine(root,".tools"));
   if(Directory.Exists(root)&&Directory.GetFileSystemEntries(root).Length==0)Directory.Delete(root);
-  // The next setup then recognises the folder and offers the same choices.
-  if(remembered!=null&&Directory.Exists(Path.Combine(root,".tools"))){Directory.CreateDirectory(Path.GetDirectoryName(options));File.WriteAllBytes(options,remembered);}
+ }
+ // result[0] becomes 0 after a finished removal.
+ static Form Dialog(string root,string language,int[] result){
+  Func<string,string> L=k=>EmberBrand.L(k,language);
+  const int Wide=620;int y=16;bool working=false,cancelled=false,changing=false;
+  var form=new Form{Text=L("uninstall_title"),StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,Font=new Font("Segoe UI",10)};
+  var small=new Font("Segoe UI",8.5f);var tips=new ToolTip();form.Disposed+=delegate{small.Dispose();tips.Dispose();};
+  Func<string,Font,int> tall=(text,font)=>TextRenderer.MeasureText(text,font,new Size(Wide-10,0),TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl).Height+6;
+  string intro=L("uninstall_note")+"\r\n"+root;
+  var note=new Label{Left=20,Top=y,Width=Wide,Height=tall(intro,form.Font),Text=intro};form.Controls.Add(note);y=note.Bottom+8;
+  var modes=new RadioButton[3];string[] names={"uninstall_program_only","uninstall_everything","uninstall_choose"};
+  for(int i=0;i<3;i++){modes[i]=new RadioButton{Left=20,Top=y,Width=Wide,Height=26,Text=L(names[i]),Checked=i==0};y+=28;}
+  // The rows have their own container, so the choices above stay one radio group.
+  var rows=new Panel{Left=20,Top=y+4,Width=Wide,Height=Kinds.Length*44};y=rows.Bottom+6;
+  var boxes=new CheckBox[Kinds.Length];var totals=new Label[Kinds.Length];var chosen=new bool[Kinds.Length];var sizes=new long[Kinds.Length];
+  for(int i=0;i<Kinds.Length;i++){
+   int n=i;string places=Places(root,Kinds[i]);sizes[i]=-1;
+   boxes[i]=new CheckBox{Left=20,Top=i*44,Width=450,Height=24,Text=L(Kinds[i].Key),Enabled=false};
+   totals[i]=new Label{Left=475,Top=i*44+2,Width=Wide-475,Height=22,TextAlign=ContentAlignment.TopRight,Text=L("uninstall_measuring")};
+   var place=new Label{Left=38,Top=i*44+23,Width=Wide-38,Height=18,Font=small,ForeColor=SystemColors.GrayText,AutoEllipsis=true,UseMnemonic=false,Text=places};
+   tips.SetToolTip(place,places);rows.Controls.AddRange(new Control[]{boxes[i],totals[i],place});
+   boxes[i].CheckedChanged+=delegate{if(!changing)chosen[n]=boxes[n].Checked;};
+  }
+  form.Controls.AddRange(modes);form.Controls.Add(rows);
+  string outside=Stays(root,0,L);
+  var stays=new Label{Left=20,Top=y,Width=Wide,Height=outside.Length==0?0:Math.Min(230,tall(outside,form.Font)),AutoEllipsis=true,UseMnemonic=false,Text=outside};y=stays.Bottom+6;tips.SetToolTip(stays,outside);
+  var status=new Label{Left=20,Top=y,Width=Wide,Height=44,UseMnemonic=false};y=status.Bottom+6;
+  var go=new Button{Left=20,Top=y,Width=200,Height=38,Text=L("uninstall_go")};
+  var close=new Button{Left=235,Top=y,Width=150,Height=38,Text=L("uninstall_cancel"),DialogResult=DialogResult.Cancel};
+  form.Controls.AddRange(new Control[]{stays,status,go,close});form.CancelButton=close;form.ClientSize=new Size(Wide+40,go.Bottom+16);
+  Func<int> selected=delegate{
+   if(modes[1].Checked)return All;
+   int data=0;if(modes[2].Checked)for(int i=0;i<Kinds.Length;i++)if(boxes[i].Checked)data|=Kinds[i].Flag;
+   return data;
+  };
+  EventHandler mode=delegate{
+   changing=true;
+   for(int i=0;i<Kinds.Length;i++){boxes[i].Enabled=modes[2].Checked;boxes[i].Checked=modes[1].Checked||modes[2].Checked&&chosen[i];}
+   changing=false;stays.Text=Stays(root,modes[1].Checked?All:0,L);
+  };
+  foreach(var m in modes)m.CheckedChanged+=mode;
+  System.Threading.Tasks.Task sizing=null;
+  form.Shown+=delegate{sizing=System.Threading.Tasks.Task.Run(()=>{
+   for(int i=0;i<Kinds.Length&&!cancelled;i++){
+    int n=i;long size=-1;try{size=Measure(root,Kinds[n],()=>cancelled);}catch(Exception){}
+    if(cancelled)return;
+    try{form.BeginInvoke(new Action(delegate{sizes[n]=size;totals[n].Text=size<0?"?":Present(root,Kinds[n])?Size(size,L):L("uninstall_none");}));}catch(InvalidOperationException){return;}
+   }
+  });};
+  form.FormClosing+=delegate(object sender,FormClosingEventArgs e){if(working)e.Cancel=true;else cancelled=true;};
+  go.Click+=async delegate{
+   if(result[0]==0){form.Close();return;}
+   int data=selected();string question=Question(root,data,sizes,L);
+   if(question!=null&&MessageBox.Show(form,question,"Ember Video",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+   working=cancelled=true;go.Enabled=close.Enabled=rows.Enabled=false;foreach(var m in modes)m.Enabled=false;
+   try{
+    if(sizing!=null)await sizing;
+    await System.Threading.Tasks.Task.Run(()=>Remove(root,data,k=>form.BeginInvoke(new Action(delegate{status.Text=L(k);}))));
+    result[0]=0;status.Text=L("uninstall_done")+(Directory.Exists(root)?"\r\n"+L("uninstall_left")+" "+root:"");
+    go.Text=L("uninstall_close");close.Visible=false;
+   }catch(Exception e){status.Text=L(e.Message);close.Enabled=true;}
+   finally{working=false;go.Enabled=true;}
+  };
+  return form;
  }
  public static int Run(string root,string language){
-  Func<string,string> L=k=>EmberBrand.L(k,language);
-  int result=1;bool working=false;
-  if(!Valid(root)){MessageBox.Show(L("uninstall_invalid")+"\r\n"+root,"Ember Video");return 1;}
-  using(var form=new Form{Text=L("uninstall_title"),ClientSize=new Size(600,330),StartPosition=FormStartPosition.CenterScreen,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,Font=new Font("Segoe UI",10)}){
-   var note=new Label{Left=20,Top=18,Width=560,Height=120,Text=L("uninstall_note")+"\r\n\r\n"+root};
-   var models=new CheckBox{Left=20,Top=145,Width=560,Height=28,Text=L("uninstall_models")};
-   var personal=new CheckBox{Left=20,Top=178,Width=560,Height=28,Text=L("uninstall_personal")};
-   var status=new Label{Left=20,Top=215,Width=560,Height=50};
-   var go=new Button{Left=20,Top=275,Width=200,Height=38,Text=L("uninstall_go")};
-   var close=new Button{Left=235,Top=275,Width=150,Height=38,Text=L("uninstall_cancel"),DialogResult=DialogResult.Cancel};
-   form.Controls.AddRange(new Control[]{note,models,personal,status,go,close});form.CancelButton=close;
-   form.FormClosing+=delegate(object sender,FormClosingEventArgs e){if(working)e.Cancel=true;};
-   go.Click+=async delegate{
-    if(result==0){form.Close();return;}
-    if(personal.Checked&&MessageBox.Show(L("uninstall_personal_confirm"),"Ember Video",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
-    bool m=models.Checked,p=personal.Checked;working=true;go.Enabled=close.Enabled=models.Enabled=personal.Enabled=false;
-    try{
-     await System.Threading.Tasks.Task.Run(()=>Remove(root,m,p,k=>form.BeginInvoke(new Action(delegate{status.Text=L(k);}))));
-     result=0;status.Text=L("uninstall_done")+(Directory.Exists(root)?"\r\n"+L("uninstall_left")+" "+root:"");
-     go.Text=L("uninstall_close");close.Visible=false;
-    }catch(Exception e){status.Text=L(e.Message);close.Enabled=true;}
-    finally{working=false;go.Enabled=true;}
-   };
-   form.ShowDialog();
-  }
+  var result=new[]{1};
+  if(!Valid(root)){MessageBox.Show(EmberBrand.L("uninstall_invalid",language)+"\r\n"+root,"Ember Video");return 1;}
+  using(var form=Dialog(root,language,result))form.ShowDialog();
   // Remove the temporary copy after this process ends.
   try{Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe"),"/d /c ping -n 4 127.0.0.1 >nul & rd /s /q \""+Path.GetDirectoryName(Application.ExecutablePath)+"\""){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Environment.SystemDirectory});}catch{}
-  return result;
+  return result[0];
  }
 }
