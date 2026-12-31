@@ -1,3 +1,12 @@
+## 0.3.440-rc38 — smaller Chatterbox download and offline voice conversion
+
+- `requirements-windows/snapshot-models.json` listed every weight in the Chatterbox repository, so setup downloaded and required about 9.6 GB of v2, English-only and alternative-decoder files that Ember never loads. The manifest now names only the files in use: the v3 multilingual checkpoint, voice encoder, both decoder formats, tokenizer, default conditionals and Cangjie table, plus the upstream README. Revision and SHA-256 pins are unchanged.
+- `s3gen.safetensors` is now a required file because voice conversion reads it; speech reads `s3gen.pt`. An installation without it is reported as incomplete.
+- Voice conversion loads that pinned folder directly. It previously called `from_pretrained`, which needs a `main` cache reference that the installer does not create, and so failed in the offline voice service.
+- Extra files from earlier versions are left in place. Setup neither checks nor deletes them.
+
+Source checkpoint on `rc12-copper`, base `d2f76b0cd9d99f76089a61edb7c54fbb0034c994`. File use was checked against the chatterbox-tts 0.1.7 source. Python syntax, JSON and delivery-index hashes were checked. No tests, synthesis, voice conversion or Windows installation were run for this source. Next: install RC38, confirm Chatterbox is reused or downloaded without the removed files, then check a Hebrew job and one voice conversion.
+
 ## 0.3.440-rc37 — Hebrew speech on Windows and CPU installs
 
 Source evidence: owner-supplied report of 2026-12-23 from an AMD/CPU installation (RC35 in a folder named RC34), where Hebrew Chatterbox jobs failed and a local patch restored them. Each defect was confirmed in the RC36 source and in the published chatterbox-tts 0.1.7 and dicta-onnx 1.0.9 packages before the change.

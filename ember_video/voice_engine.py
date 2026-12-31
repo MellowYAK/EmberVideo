@@ -382,7 +382,10 @@ class Engine:
                     if not ref:raise ValueError('conversion_reference_required')
                     from chatterbox.vc import ChatterboxVC
                     progress(stage='loading_model')
-                    if self.vc is None:self.vc=ChatterboxVC.from_pretrained(device='cpu')
+                    if self.vc is None:
+                        # The installer cache has no 'main' ref, so from_pretrained fails offline.
+                        from ember_video.voice_chatterbox import checkpoint
+                        self.vc=ChatterboxVC.from_local(checkpoint(HOME),device='cpu')
                     self.activate(self.vc)
                     self.vc.set_target_voice(ref)
                     audio,sr=load_audio(folder/'input');sr_out=self.vc.sr;step=20*sr

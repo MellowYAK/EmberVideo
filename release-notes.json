@@ -1,6 +1,6 @@
 {
-  "version": "0.3.440-rc37",
-  "he": "תיקון הדיבור בעברית: קובץ חסר של מנוע הניקוד מותקן מראש, ו-Chatterbox v3 נטען כראוי. מחשבים בלי כרטיס NVIDIA עובדים במצב מתאים למעבד. קולות הייחוס נגישים למשתמש רגיל, ואין יותר הורדה לא צפויה בטעינה. הגרסה דורשת בנייה ובדיקת Windows.",
-  "ru": "Исправлена речь на иврите: недостающий файл огласовки устанавливается заранее, Chatterbox v3 загружается правильно. На компьютерах без NVIDIA используется режим для процессора. Эталонные голоса доступны обычному пользователю, неожиданная загрузка при запуске убрана. Требуется сборка и проверка Windows.",
-  "en": "Fix Hebrew speech: install the missing vowelizer file in advance and load Chatterbox v3 correctly. Computers without NVIDIA use CPU-safe settings. Reference voices are readable by the normal user, and the unexpected download during loading is gone. Windows build and acceptance pending."
+  "version": "0.3.440-rc38",
+  "he": "הורדה קטנה יותר: ההתקנה מורידה רק את קובצי Chatterbox שהתוכנה משתמשת בהם, כ-9.6GB פחות. קבצים תקינים שכבר קיימים נשמרים ולא יורדים שוב. המרת קול טוענת את המודל מהמחשב בלי חיבור לרשת. ההתקנה וההמרה עוד לא נבדקו ב-Windows.",
+  "ru": "Меньше загрузка: устанавливаются только файлы Chatterbox, которые использует программа, примерно на 9,6 ГБ меньше. Исправные существующие файлы сохраняются и не загружаются снова. Преобразование голоса загружает модель с диска без сети. Установка и преобразование в Windows ещё не проверены.",
+  "en": "Smaller download: setup installs only the Chatterbox files Ember uses, about 9.6 GB less. Valid existing files are kept and not downloaded again. Voice conversion loads its model from disk without a network. Installation and conversion are not yet checked on Windows."
 }
