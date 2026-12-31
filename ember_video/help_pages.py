@@ -45,4 +45,4 @@ def about_page(lang:str|None=Query(None,pattern='^(en|ru|he)$')):return render('
 def stylesheet():return FileResponse(ROOT/'ember_video/help_pages.css')
 
 @router.get('/help/readme')
-def readme():return FileResponse(ROOT/'README.md',media_type='text/plain; charset=utf-8')
+def readme():return FileResponse(ROOT/'docs/archive/README_HISTORY.md',media_type='text/plain; charset=utf-8')

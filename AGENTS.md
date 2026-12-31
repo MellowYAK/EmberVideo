@@ -272,7 +272,9 @@ See PROJECT_HANDOFF.md for the current build procedure, pending verification and
 - Start only voice_service, video_gateway, video_panel and video_relay by default. Image generation and animation require explicit user requests.
 - Use only the Codex internal browser (iab) for browser tasks.
 - Keep credentials, runtime state, environments and models out of Git. Do not use paid media providers for tests.
-- Update VERSION, README and validation documentation when releasing. Tests use synthetic isolated state.
+- README.md is the public landing page. Everything public on GitHub is written in English only, pictures included. Never put release notes, build records or handoff text there. Update them only when a feature, requirement or tested status changes. Release notes go to CHANGELOG.md; the old README log is in docs/archive/README_HISTORY.md.
+- docs/media/ holds landing-page images. It is export-ignored, so it is absent from the source archive and installer; do not list it in delivery-files.json.
+- Update VERSION, CHANGELOG and validation documentation when releasing. Tests use synthetic isolated state.
 - Preserve original uploads, models, account connections and verified backups.
 - Before choosing a working directory or startup/deployment command, read docs/ARCHITECTURE.md. docs/archive/ and historical releases are evidence only, not current operating instructions.
 

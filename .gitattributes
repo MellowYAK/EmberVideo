@@ -2,3 +2,6 @@
 
 # Bundled asset hashes are over the committed bytes.
 assets/audio/** -text
+
+# Landing-page images stay on GitHub and out of the source archive and installer.
+docs/media export-ignore
