@@ -13,8 +13,8 @@ const GROUPS=[
  {key:'system',icon:'⚙',items:[['shell_control',HUB+'/'],['nav_connections','/#connections'],['nav_api','/#api'],['docs_help','/help'],['docs_about','/about']]},
 ];
 const lang=()=>['he','ru'].includes(document.documentElement.lang)&&!onHub?document.documentElement.lang:document.cookie.includes('ember_language=he')?'he':'ru';
-let labels={};
-const text=k=>labels['ui.local_voice.'+k]||labels['server.video.'+k]||k;
+let labels={},loaded=false,turn=0;
+const text=k=>labels['ui.local_voice.'+k]||labels['server.video.'+k]||(loaded?k:'');
 const full=href=>href.startsWith('http')?href:onHub?STUDIO+href:href;
 const make=(tag,cls,value)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(value!==undefined)e.textContent=value;return e;};
 const side=make('aside','shell-side'),menu=make('nav','shell-menu');
@@ -75,8 +75,14 @@ function files(root=document){
  }
 }
 function sync(){draw();document.body.classList.remove('shell-open');toggle.setAttribute('aria-expanded','false');}
+// The page can change language while an earlier request is still open: only the newest answer counts.
 async function load(){
- try{const r=await fetch('/catalog?lang='+lang(),{headers:{'x-ember-language':lang()}});if(r.ok)labels=await r.json();}catch{}
+ const mine=++turn;
+ for(let attempt=0;attempt<4;attempt++){
+  try{const r=await fetch('/catalog?lang='+lang(),{headers:{'x-ember-language':lang()}});if(r.ok){const next=await r.json();if(mine!==turn)return;labels=next;loaded=true;break;}}catch{}
+  if(mine!==turn)return;
+  await new Promise(r=>setTimeout(r,400*(attempt+1)));if(mine!==turn)return;
+ }
  draw();for(const tabs of all)tabs.label();files();for(const input of pickers)input.showFiles();
 }
 // Sub-tabs: each entry is [label key, elements]. Only a class is used, so scripts that hide a card still work.

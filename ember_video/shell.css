@@ -86,3 +86,29 @@ html:not([dir=rtl]) .shell-group[open]>summary:after{transform:rotate(90deg)}
  .shell-narrow .shell-side:not(:hover,:focus-within){overflow:hidden}.shell-narrow .shell-side:not(:hover,:focus-within) :is(.shell-items,.shell-languages,.shell-top>span:not(.shell-icon),.shell-brand>span:not(.shell-mark)){display:none}
  .shell-narrow .shell-side:not(:hover,:focus-within) .shell-group>summary:after{content:none}.shell-narrow .shell-side:not(:hover,:focus-within) .shell-group:has([aria-current])>summary{background:#3b3956}
 }
+/* Phones: one place for the rules that every page shares. */
+@media(max-width:700px){
+ .has-shell.has-shell main .page-heading,.has-shell.has-shell main .shell-head{flex-direction:column;align-items:stretch;gap:10px}
+ .has-shell.has-shell main .page-heading button{max-width:none;font-size:14px;padding:10px 14px}
+ .has-shell.has-shell main .page-heading>p{max-width:none;text-align:start;margin:0}
+ .has-shell.has-shell main summary{min-height:40px;padding-block:9px;box-sizing:border-box}
+ .has-shell.has-shell main .flow{flex-direction:row;gap:6px}
+ .has-shell.has-shell main .flow button{padding:8px 4px;font-size:12.5px;line-height:1.3;min-width:0;text-align:center;white-space:normal;overflow-wrap:anywhere}
+ .has-shell.has-shell main .page-heading .pill,.has-shell.has-shell main #project-status{align-self:flex-start}
+ .has-shell.has-shell main #caption-previews{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .has-shell.has-shell main [data-view=home] div:has(>.hub-actions){display:block;margin-bottom:12px}.has-shell.has-shell main [data-view=home] .hub-actions{margin-top:8px}.has-shell.has-shell main #caption-previews button{font-size:11.5px;overflow-wrap:anywhere}
+ .has-shell.has-shell main .power{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start}
+ .has-shell.has-shell main .power>.hub-actions{grid-column:1/-1;width:100%}.has-shell.has-shell main .power>.hub-actions>*{flex:1;text-align:center;box-sizing:border-box}
+ .has-shell.has-shell main #scene-list{max-height:330px}
+ .has-shell.has-shell main #engine-missing{flex-direction:column;align-items:stretch;text-align:start;gap:10px}
+ .has-shell.has-shell main #engine-missing a{text-align:center}
+}
+/* A solid bar behind the menu button, so it never covers page content while scrolling. */
+@media(max-width:900px){body.has-shell::before{content:'';position:fixed;inset:0 0 auto;height:52px;background:#fff;border-bottom:1px solid #e3e4ea;z-index:19}.shell-side{z-index:20}}
+@media(max-width:700px){
+ .has-shell.has-shell main .shape-cards{gap:8px}.has-shell.has-shell main .shape-cards button{padding:12px 2px;font-size:12px;min-width:0;white-space:normal}
+ .has-shell.has-shell main .card-head{flex-wrap:wrap}.has-shell.has-shell main .card-head label{min-width:0;flex:1 1 100%}
+ .has-shell main article{overflow-wrap:anywhere;min-width:0}
+}
+@media(max-width:380px){.has-shell.has-shell main #caption-previews{grid-template-columns:repeat(2,minmax(0,1fr))}.has-shell.has-shell main .flow button{font-size:11px;padding-inline:2px}}
+@media(max-width:420px){.has-shell.has-shell main .shape-cards{grid-template-columns:minmax(0,1fr)}.has-shell.has-shell main .shape-cards button{display:flex;align-items:center;gap:12px;padding:8px 14px;font-size:14px}}
