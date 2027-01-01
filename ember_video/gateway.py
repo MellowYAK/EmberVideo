@@ -203,7 +203,7 @@ def put_voices_in_folder(folder:str,voice_ids:list[str],variations:dict[str,str]
     elif not chosen:raise ValueError(t('invalid'))
     return audio_client.request('/voice-folders',dict(name=folder,previous=old if rename_to else '',voices=[dict(id=i,variation=(variations or {}).get(i)) for i in chosen]))
 
-@mcp.tool(description=t('move_folder_tool'),annotations=WRITE)
+@mcp.tool(description=english('move_folder_tool'),annotations=WRITE)
 def move_voice_folder(folder:str='',into:str='',contents_only:bool=False,undo:str='')->dict:
     if undo:return audio_client.request('/voice-folders/undo',dict(undo=undo))
     return audio_client.request('/voice-folders/move',dict(source=folder,target=into,contents=contents_only))
