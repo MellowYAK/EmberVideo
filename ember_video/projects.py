@@ -238,7 +238,9 @@ def workspace(pid: str):
         for segment in version.get('output',{}).get('music_segments',[]):include('music',segment.get('music_id'))
         for cue in version.get('output',{}).get('sound_effects',[]):include('sound',cue.get('sound_id'))
     from .project_handoff import build
-    return dict(project=project,handoff=build(project),jobs=jobs,video_versions=[j for j in jobs if j.get('kind') in ('render','import_video')],versions=sorted(versions,key=lambda v:v['revision'],reverse=True),assets=assets,approved_video=approval(pid),editor_path='/?project='+pid+'#scenes')
+    from .video_library import project_row
+    from .video_templates import used_by
+    return dict(uploads=project_row(project),video_template=used_by(pid),project=project,handoff=build(project),jobs=jobs,video_versions=[j for j in jobs if j.get('kind') in ('render','import_video')],versions=sorted(versions,key=lambda v:v['revision'],reverse=True),assets=assets,approved_video=approval(pid),editor_path='/?project='+pid+'#scenes')
 
 def approval(pid):
     target=folder(pid)/'approval.json'
