@@ -174,3 +174,17 @@ html:not([dir=rtl]) .shell-group[open]>summary:after{transform:rotate(90deg)}
 }
 .has-shell .more-filters[open]{display:block}.has-shell .more-filters .field-grid select{width:100%;max-width:none}
 .group-title{margin:18px 0 8px;font-size:15px}#local-address{border-top:1px solid var(--line);padding-bottom:16px}#url-line{margin-top:10px}#url-line[hidden]{display:none}:is(#url-line,#local-address) code{padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--page)}
+/* Update notice: red for a new version, green for up to date, grey for not known. */
+.update-dot{display:inline-grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;background:#6b7080;color:#fff;font-size:13px;font-weight:700;line-height:1}
+[data-state=new]>.update-dot{background:#d62635}[data-state=current]>.update-dot{background:#087a55}
+.shell-side .shell-update{position:sticky;bottom:0;z-index:1;flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:auto 4px 10px;padding:10px 12px;border:1px solid #3a3b49;border-radius:10px;background:#2a2b37;color:#d8d8e1;font-size:13px;text-decoration:none}
+.shell-side .shell-update strong{flex:1;min-width:0;font-weight:600}.shell-side .shell-update bdi{width:100%;padding-inline-start:32px;font-size:12px;opacity:.85}
+.shell-side .shell-update[data-state=new]{background:#b81d2c;border-color:#ff7a85;color:#fff}.shell-side .shell-update[data-state=new] .update-dot{background:#fff;color:#b81d2c}
+.shell-side .shell-update[data-state=current]{border-color:#1f8a5f;color:#a8ecc9}
+.shell-side .shell-update+.shell-languages{margin-top:0}
+.has-shell .update-card{display:flex;align-items:center;gap:14px;margin:0 0 16px;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.update-card bdi{white-space:nowrap}.has-shell .update-card>div{flex:1;min-width:0}.has-shell .update-card p{margin:2px 0 0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}.has-shell .update-card .button{white-space:nowrap;margin:0;text-decoration:none}
+.has-shell .update-card[data-state=new]{border:2px solid #d62635;background:#fdecee}.has-shell .update-card[data-state=new] strong{color:#a31522;font-size:17px}.has-shell .update-card[data-state=new] .button{background:#c41f2e;border-color:#c41f2e;color:#fff}
+.has-shell .update-card[data-state=current]{border-color:#a9d9c3;background:#eef8f3}.has-shell .update-card[data-state=current] strong{color:#075e42}
+.shell-toggle.has-update::after{content:'';position:absolute;top:-4px;inset-inline-end:-4px;width:14px;height:14px;border-radius:50%;background:#d62635;border:2px solid #fff}
+@media(max-width:700px){.has-shell .update-card{flex-wrap:wrap}.has-shell .update-card .button{width:100%;text-align:center}}

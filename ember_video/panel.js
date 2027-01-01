@@ -24,9 +24,8 @@ function dashboard(s){
  const chat=s.services.video_gateway||{};el('tile-chat').className='state '+(!chat.installed?'off':chat.running?'on':'stopped');el('tile-chat').textContent=labels[!chat.installed?'hub_not_installed':chat.running?'running':'stopped'];
  chatRunning=chat.running;chatInstalled=chat.installed!==false;chatNote();
  el('tile-tools').replaceChildren(...['voice_service','text_image_service','image_video_service'].filter(k=>s.services[k]).map(k=>{const v=s.services[k],li=node('li'),pill=node('em',labels[!v.installed?'hub_not_installed':v.running?'running':'stopped']);pill.className='state '+(!v.installed?'off':v.running?'on':'stopped');li.append(node('span',labels['shell_tool_'+k]),pill);return li;}));
- el('tile-version').textContent=s.version;const u=s.update||{};el('tile-update').textContent=labels['hub_update_state_'+u.status]||'';el('tile-update').className=u.available?'bad':'';
 }
-async function refresh(){try{const s=await api('/status');labels=s.labels;document.title=labels.hub_title;document.documentElement.lang=uiLanguage;document.documentElement.dir=uiLanguage==='he'?'rtl':'ltr';el('ui-language').value=uiLanguage;document.querySelectorAll('[data-t]').forEach(e=>e.textContent=labels[e.dataset.t]??window.emberShell?.text(e.dataset.t)??'');el('url').textContent=s.url;el('install-root').textContent=s.install_root+' | '+s.version;renderUpdates(s.update);
+async function refresh(){try{const s=await api('/status');labels=s.labels;document.title=labels.hub_title;document.documentElement.lang=uiLanguage;document.documentElement.dir=uiLanguage==='he'?'rtl':'ltr';el('ui-language').value=uiLanguage;document.querySelectorAll('[data-t]').forEach(e=>e.textContent=labels[e.dataset.t]??window.emberShell?.text(e.dataset.t)??'');el('url').textContent=s.url;el('install-root').textContent=s.install_root+' | '+s.version;renderUpdates(s.update);window.emberShell?.update(s.update);
 for(const [name,state] of Object.entries(s.services))serviceRow(name,state);
 dashboard(s);
 el('pending').replaceChildren();el('pending').hidden=!s.pending.length;if(s.pending.length)el('pending').append(node('h2',labels.shell_ask_title));for(const request of s.pending){const row=node('p',(request.client_name||labels.client)+' · '+(request.redirect_uri||'')+' ');for(const allow of [true,false]){const b=node('button',labels[allow?'approve':'deny']);b.onclick=()=>{const code=allow?window.prompt(labels.pairing_prompt):'';if(allow&&!code)return;act('/approve/'+request.id,{allow,code});};row.append(b);}el('pending').append(row);}}catch(e){el('message').textContent=e.message;}}
@@ -169,4 +168,7 @@ el('library-computer').onclick=()=>findFolders('');
 
 const hubTabs=window.emberShell?.tabs(document.querySelector('main'),'hub',[['shell_hub_home',[el('hub-state')]],['shell_hub_connect',[el('hub-connect')]],['shell_hub_folders',[el('hub-folders')]],['shell_hub_updates',[el('hub-updates')]]],el('hub-state'));
 for(const b of document.querySelectorAll('[data-open]'))b.onclick=()=>hubTabs?.show(b.dataset.open);
+// The update notice on every page leads here.
+function openUpdates(){if(location.hash!=='#updates')return;hubTabs?.show('shell_hub_updates');history.replaceState(null,'',location.pathname);window.emberShell?.sync();}
+window.addEventListener('hashchange',openUpdates);openUpdates();
 refresh().then(()=>Promise.all([loadFolders(),renderInventory(),renderMcp()]));setInterval(()=>{if(!busy){refresh();renderMcp();}},5000);

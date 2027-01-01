@@ -204,6 +204,15 @@ def media_extras_js():return FileResponse(ROOT/'ember_video/media-extras.js')
 
 @app.get('/panel.js')
 def js():return FileResponse(ROOT/'ember_video/voice_panel.js')
+@app.get('/update-signal')
+def update_signal():
+    """The control centre checks for updates; the studio only shows what it found."""
+    import urllib.request
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open('http://127.0.0.1:8892/update-status',timeout=3) as r:data=json.load(r)
+        return {k:data.get(k) for k in ('signal','status','version','installed','checked_at')}
+    except (OSError,ValueError):return dict(signal='unknown',status='not_checked')
+
 @app.get('/shell.js')
 def shell_js():return FileResponse(ROOT/'ember_video/shell.js')
 @app.get('/shell.css')

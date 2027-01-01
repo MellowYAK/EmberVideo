@@ -30,7 +30,9 @@ _LOCK = threading.Lock()
 _CACHE = {"status": "not_checked", "available": False, "version": None,
           "error": "", "source": "github_releases"}
 _MAX_SIZE = 4 * 1024 * 1024 * 1024
-_CHECK_INTERVAL = 6 * 60 * 60
+_CHECK_INTERVAL = 2 * 60 * 60
+# Without an answer (for example, no internet yet) the next try comes sooner.
+_RETRY_INTERVAL = 10 * 60
 _LAST_CHECK = None
 _SCHEDULING = threading.Lock()
 _VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)-rc(\d+)$")
@@ -65,7 +67,26 @@ def _valid_download(path):
 
 def _current():
     return dict(_CACHE, installed=installed(), channel="rc",
-                update_supported=True)
+                update_supported=True, signal=signal())
+
+
+def signal():
+    """What the dashboard and the tray show: new (red), current (green) or unknown (grey)."""
+    if _CACHE.get("available"):
+        return "new"
+    return "current" if _CACHE.get("status") == "current" else "unknown"
+
+
+def _failed(status, error, **extra):
+    # A failed check does not undo an update that was already found.
+    if not _CACHE.get("available"):
+        _CACHE.update(status=status, available=False)
+    _CACHE.update(error=error, **extra)
+
+
+def _due(now):
+    wait = _RETRY_INTERVAL if _CACHE.get("error") else _CHECK_INTERVAL
+    return _LAST_CHECK is None or now - _LAST_CHECK >= wait
 
 
 def local_status():
@@ -78,9 +99,9 @@ def update_status():
     if time.time() < _RETRY_AT or _CACHE.get('status') in ('staged','downloading','installer_started'):
         return _current()
     now = time.monotonic()
-    if _LAST_CHECK is None or now - _LAST_CHECK >= _CHECK_INTERVAL:
+    if _due(now):
         with _SCHEDULING:
-            if _LAST_CHECK is None or now - _LAST_CHECK >= _CHECK_INTERVAL:
+            if _due(now):
                 _LAST_CHECK = now
                 threading.Thread(target=check_updates, daemon=True,
                                  name="ember-update-check").start()
@@ -353,7 +374,8 @@ def check_updates():
         _CACHE.update(status="available" if newer else "current",
                       available=newer, version=manifest["version"],
                       filename=manifest["filename"], sha256=manifest["sha256"].lower(),
-                      notes=manifest.get("notes", "") if isinstance(manifest.get("notes"), dict) else str(manifest.get("notes", ""))[:16384], error="", retry_at=None)
+                      notes=manifest.get("notes", "") if isinstance(manifest.get("notes"), dict) else str(manifest.get("notes", ""))[:16384], error="", retry_at=None,
+                      checked_at=time.time())
         _RETRY_AT = 0
         if newer:
             existing=_staging_directory()/_CACHE['filename']
@@ -361,14 +383,14 @@ def check_updates():
                 _CACHE.update(status='staged',staged=str(existing),received=existing.stat().st_size)
                 audit('recovered_verified_installer')
     except GitHubAccessError:
-        _CACHE.update(status="error", available=False, error="github_access_unavailable")
+        _failed("error", "github_access_unavailable")
     except GitHubRateLimitError as error:
         _RETRY_AT = error.retry_at
-        _CACHE.update(status="error", available=False, error="github_rate_limited", retry_at=error.retry_at)
+        _failed("error", "github_rate_limited", retry_at=error.retry_at)
     except PermissionError:
-        _CACHE.update(status="auth_required", available=False, error="github_auth_required")
+        _failed("auth_required", "github_auth_required")
     except (OSError, ValueError, TypeError, KeyError, httpx.HTTPError):
-        _CACHE.update(status="error", available=False, error="release_source_unavailable")
+        _failed("error", "release_source_unavailable")
     finally:
         audit("check")
         _LOCK.release()  # check

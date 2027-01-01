@@ -48,8 +48,35 @@ function draw(){
   head.addEventListener('click',()=>{for(const other of menu.querySelectorAll('details'))if(other!==box)other.open=false;});
   box.append(head,list);menu.append(box);
  }
- side.replaceChildren(brand,menu,languages());
+ side.replaceChildren(brand,menu,updatePill,languages());drawUpdate();
 }
+// Update notice: red when there is a new version, green when up to date, grey when it is not known.
+const updatePill=make('a','shell-update');updatePill.href=HUB+'/#updates';updatePill.hidden=true;updatePill.setAttribute('role','status');
+let update=null,asks=0,updateTimer;
+function drawUpdate(){
+ const state=update?.signal,cards=document.querySelectorAll('[data-update-card]');
+ toggle.classList.toggle('has-update',state==='new');toggle.setAttribute('aria-label',text('nav_label')+(state==='new'?' — '+text('update_new'):''));
+ updatePill.hidden=!state||!loaded;for(const card of cards)card.hidden=updatePill.hidden;if(updatePill.hidden)return;
+ const waiting=state==='unknown'&&update.status==='not_checked',title=text(waiting?'update_checking':'update_'+state),version=state==='new'?update.version:update.installed;
+ const number=()=>{const n=make('bdi','',version||'');n.dir='ltr';return n;};
+ updatePill.dataset.state=state;updatePill.replaceChildren(make('span','update-dot',state==='new'?'↑':state==='current'?'✓':'?'),make('strong','',title),number());
+ for(const card of cards){
+  card.dataset.state=state;const body=make('div'),line=make('p');line.append(text('shell_tile_version')+' ',make('bdi','',update.installed||''));
+  if(state==='new')line.append(' · '+text('update_new_version')+' ',number());
+  if(update.checked_at)line.append(' · '+text('update_checked')+' '+new Date(update.checked_at*1000).toLocaleTimeString(document.documentElement.lang||lang(),{hour:'2-digit',minute:'2-digit'}));
+  if(state==='unknown'&&!waiting)line.append(' · '+text('update_unknown_note'));
+  body.append(make('strong','',title),line);const go=make('a','button'+(state==='new'?' primary':''),text(state==='new'?'update_open':'shell_hub_updates'));go.href=HUB+'/#updates';
+  card.replaceChildren(make('span','update-dot',state==='new'?'↑':state==='current'?'✓':'?'),body,go);
+ }
+}
+function setUpdate(next){const same=JSON.stringify(next)===JSON.stringify(update);update=next;if(!same)drawUpdate();}
+async function askUpdate(){
+ clearTimeout(updateTimer);
+ try{const r=await fetch(onHub?'/update-status':'/update-signal');if(r.ok)setUpdate(await r.json());}catch{}
+ // Right after Ember opens, the first check is still running.
+ updateTimer=setTimeout(askUpdate,(!update||update.status==='not_checked')&&asks++<12?5000:300000);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)askUpdate();});
 // One language switch for every page. A page with its own list keeps its unsaved fields; others reload.
 const picker=()=>document.querySelector('#ui-language,#language:not([name]),#locale');
 function languages(){
@@ -114,10 +141,11 @@ function tabs(host,name,entries,before){
 function centre(b){const bar=b.parentElement,a=b.getBoundingClientRect(),c=bar.getBoundingClientRect();if(bar.scrollWidth>bar.clientWidth)bar.scrollBy({left:a.left+a.width/2-c.left-c.width/2});}
 new MutationObserver(list=>{for(const {target} of list)if(target.getAttribute('aria-selected')==='true'&&target.closest('.shell-tabs'))requestAnimationFrame(()=>centre(target));}).observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['aria-selected']});
 window.addEventListener('resize',()=>document.querySelectorAll('.shell-tabs [aria-selected=true]').forEach(centre));
-window.emberShell={sync,tabs,files,text,reload:load};
+window.emberShell={update:setUpdate,sync,tabs,files,text,reload:load};
 document.body.classList.add('has-shell');document.body.prepend(toggle,side);
 window.addEventListener('hashchange',sync);
 new MutationObserver(load).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 document.addEventListener('DOMContentLoaded',()=>files());
 load();
+askUpdate();
 })();

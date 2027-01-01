@@ -23,7 +23,7 @@ class EmberTray : ApplicationContext {
  [DllImport("kernel32.dll")] static extern uint ResumeThread(IntPtr h);
  [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr h,uint c);
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool CreateProcess(string app,StringBuilder cmd,IntPtr a,IntPtr b,bool inherit,uint flags,IntPtr env,string cwd,ref Startup s,out PI p);
- readonly string root;readonly NotifyIcon tray;readonly System.Windows.Forms.Timer timer;readonly EventWaitHandle open,stop;IntPtr job;bool closing;int pending;int ticks;bool checking;string lastIndicator="";ToolStripMenuItem updateAction;ToolStripMenuItem statusAction;Icon currentIcon;
+ readonly string root;readonly NotifyIcon tray;readonly System.Windows.Forms.Timer timer;readonly EventWaitHandle open,stop;IntPtr job;bool closing;int pending;int ticks;bool checking;string lastIndicator="";ToolStripMenuItem updateAction;string updateShown="";bool updateBalloon;ToolStripMenuItem statusAction;Icon currentIcon;
  bool approvalBusy=false;readonly System.Collections.Generic.HashSet<string> approvalSeen=new System.Collections.Generic.HashSet<string>();
  static string Key(string root){using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(root.ToUpperInvariant()))).Replace("-","").Substring(0,24);}
  static string Language(string root){try{return File.ReadAllText(Path.Combine(root,".tools","setup","language.txt")).Trim();}catch{return System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="ru"?"ru":"en";}}
@@ -63,7 +63,7 @@ class EmberTray : ApplicationContext {
   menu.Items.Add(L("uninstall_menu"),null,delegate{try{EmberUninstall.Start(root);}catch(Exception e){MessageBox.Show(e.Message,"Ember Video");}});
   menu.Items.Add(L("exit"),null,delegate{Shutdown(true);});tray.ContextMenuStrip=menu;
   tray.DoubleClick+=delegate{RequestOpen();};
-  tray.BalloonTipClicked+=delegate{ApproveConnection();};
+  tray.BalloonTipClicked+=delegate{if(updateBalloon)OpenUpdates();else ApproveConnection();};
   timer=new System.Windows.Forms.Timer();timer.Interval=300;
   timer.Tick+=delegate{if(stop.WaitOne(0)){Shutdown(false);return;}if(open.WaitOne(0))RequestOpen();
    if(++ticks%20==0)PollApprovals();if(ticks%100==0)RefreshIndicator();if(pending>0){pending--;if(PanelReady()){pending=0;Process.Start(new ProcessStartInfo("http://127.0.0.1:8892/"){UseShellExecute=true});}else if(pending==0)MessageBox.Show(L("panel_error"),"Ember Video");}};
@@ -126,7 +126,7 @@ class EmberTray : ApplicationContext {
    string data=await System.Threading.Tasks.Task.Run(()=>ReadHttp("oauth-pending",false));
    string id=Field(data,"id");
    if(id.Length>0&&approvalSeen.Add(id)){
-    tray.ShowBalloonTip(10000,L("oauth_request"),L("oauth_notification"),ToolTipIcon.Info);
+    updateBalloon=false;tray.ShowBalloonTip(10000,L("oauth_request"),L("oauth_notification"),ToolTipIcon.Info);
     ApproveConnection();
    }
   }catch{}finally{approvalBusy=false;}
@@ -171,6 +171,7 @@ class EmberTray : ApplicationContext {
   System.Threading.Tasks.Task.Run(()=>{try{ReadHttp("update-check",true);}catch{}})
    .ContinueWith(delegate{if(!closing&&tray!=null)try{tray.ContextMenuStrip.BeginInvoke(new Action(delegate{RefreshIndicator();}));}catch{}});
  }
+ void OpenUpdates(){try{Process.Start(new ProcessStartInfo("http://127.0.0.1:8892/#updates"){UseShellExecute=true});}catch{}}
  void InstallUpdate(){
   if(MessageBox.Show(L("update_confirm"),"Ember Video",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
   System.Threading.Tasks.Task.Run(()=>{
@@ -184,8 +185,9 @@ class EmberTray : ApplicationContext {
  Icon BrandedIcon(string state){
   using(var art=EmberBrand.IconArt(32)){
    using(var g=Graphics.FromImage(art)){
-    Color color=state=="error"?Color.FromArgb(214,38,53):state=="warning"?Color.FromArgb(240,149,30):state=="ok"?Color.FromArgb(35,172,82):Color.Gray;
-    using(var paint=new SolidBrush(color)){g.FillEllipse(paint,21,21,10,10);}
+    Color color=state=="update"?Color.FromArgb(214,38,53):state=="warning"?Color.FromArgb(240,149,30):state=="ok"?Color.FromArgb(35,172,82):Color.Gray;
+    int size=state=="update"?17:11;g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+    using(var paint=new SolidBrush(color)){g.FillEllipse(Brushes.White,31-size-1,31-size-1,size+1,size+1);g.FillEllipse(paint,31-size,31-size,size-1,size-1);}
    }
    IntPtr handle=art.GetHicon();
    try{using(var temp=Icon.FromHandle(handle))return (Icon)temp.Clone();}
@@ -200,18 +202,20 @@ class EmberTray : ApplicationContext {
     try{
      string state=Field(ReadHttp("connection-summary",false),"state");
      string update=ReadHttp("update-status",false);
-     return new[]{state,Flag(update,"available")?"available":Field(update,"status")};
-    }catch{return new[]{"unknown","unknown"};}
+     return new[]{state,Field(update,"signal"),Field(update,"version")};
+    }catch{return new[]{"unknown","unknown",""};}
    });
    if(closing)return;
    string connection=result[0],updates=result[1];
-   string iconState=connection=="error"?"error":updates=="available"?"warning":connection=="ok"?"ok":connection=="warning"?"warning":"unknown";
+   // Red always means a new version. Green needs both a working connection and a successful update check.
+   string iconState=updates=="new"?"update":connection=="error"||connection=="warning"?"warning":connection=="ok"&&updates=="current"?"ok":"unknown";
    if(iconState!=lastIndicator){var old=currentIcon;currentIcon=BrandedIcon(iconState);tray.Icon=currentIcon;lastIndicator=iconState;if(old!=null)old.Dispose();}
    string tip="Ember Video "+Version()+" | "+L("connection_"+connection);
-   if(updates=="available")tip+=" | "+L("update_available");
+   tip+=" | "+L(updates=="new"?"update_available":updates=="current"?"update_current":"update_unknown");
    tray.Text=tip.Length>63?tip.Substring(0,63):tip;
    if(statusAction!=null)statusAction.Text=L("connection_"+connection);
-   if(updateAction!=null){updateAction.Enabled=updates=="available";updateAction.Text=updates=="available"?L("update_install"):L("update_unavailable");}
+   if(updateAction!=null){updateAction.Enabled=updates=="new";updateAction.Text=updates=="new"?L("update_install")+" "+result[2]:L(updates=="current"?"update_current":"update_unknown");updateAction.ForeColor=updates=="new"?Color.FromArgb(200,30,45):SystemColors.ControlText;}
+   if(updates=="new"&&updateShown!=result[2]){updateShown=result[2];updateBalloon=true;tray.ShowBalloonTip(10000,L("update_available"),"Ember Video "+result[2],ToolTipIcon.Info);}
   }finally{checking=false;}
  }
  void RequestOpen(){pending=80;}

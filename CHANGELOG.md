@@ -1,3 +1,9 @@
+## Next — a clear update notice
+
+- A new version is shown in red in the menu of every page, on the dashboard and on the tray icon. Green means up to date. Grey means that Ember could not check, for example without internet.
+- Ember checks when it opens and then every two hours while it stays open. After a failed check it tries again in ten minutes.
+- On the tray icon, red now means only an update. A connection problem is orange.
+
 ## 0.3.440-rc47 — Hebrew recording fix, sort voices and prepare them for sharing
 
 - Fixed: Hebrew recordings with Phonikud niqqud failed on an installed copy. Phonikud asked the internet for its tokenizer while the voice service works offline. It now uses the installed file, as Dicta does.

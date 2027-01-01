@@ -180,6 +180,8 @@ update_check	Check for updates	Проверить обновления
 update_install	Install available update	Установить доступное обновление
 update_unavailable	No update available	Обновлений нет
 update_available	Update available	Доступно обновление
+update_current	Up to date	Обновлений нет
+update_unknown	Update check has no answer yet	Нет данных об обновлениях
 update_confirm	Start the installer now? Ember services will stop during update.	Запустить установщик? Службы Ember будут остановлены.
 
 start_menu_ready	Start Ember Video is available from the Start menu.	Start Ember Video доступен в меню «Пуск».
