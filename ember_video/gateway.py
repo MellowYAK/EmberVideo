@@ -192,12 +192,21 @@ def edit_voice_details(voice_id:str,name:str|None=None,category:str|None=None,la
 
 @mcp.tool(description=t('voice_folder_tool'),annotations=WRITE)
 def put_voices_in_folder(folder:str,voice_ids:list[str],variations:dict[str,str]|None=None,rename_to:str='')->dict:
-    folder=' '.join(folder.split());rows=audio_client.request('/voices');chosen=list(dict.fromkeys(voice_ids));old=next((v['group'] for v in rows if v.get('group','').casefold()==folder.casefold()),'')
+    from .voice_groups import clean,inside
+    folder=clean('group',folder);rows=audio_client.request('/voices');chosen=list(dict.fromkeys(voice_ids))
     if rename_to:
-        if not old:raise ValueError(t('missing'))
-        chosen=list(dict.fromkeys([v['id'] for v in rows if v.get('group')==old]+chosen))
-    if not chosen:raise ValueError(t('invalid'))
-    return audio_client.request('/voice-folders',dict(name=rename_to or folder,previous=old if rename_to else '',voices=[dict(id=i,variation=(variations or {}).get(i)) for i in chosen]))
+        old=next((v['group'] for v in rows if v.get('group') and inside(v['group'].casefold(),folder.casefold())),'')
+        if not old or not folder:raise ValueError(t('missing'))
+        old='/'.join(old.split('/')[:folder.count('/')+1]);chosen=list(dict.fromkeys([v['id'] for v in rows if v.get('group')==old]+chosen))
+        # A plain new name keeps the folder where it is.
+        folder=rename_to if '/' in rename_to else '/'.join([*old.split('/')[:-1],rename_to])
+    elif not chosen:raise ValueError(t('invalid'))
+    return audio_client.request('/voice-folders',dict(name=folder,previous=old if rename_to else '',voices=[dict(id=i,variation=(variations or {}).get(i)) for i in chosen]))
+
+@mcp.tool(description=t('move_folder_tool'),annotations=WRITE)
+def move_voice_folder(folder:str='',into:str='',contents_only:bool=False,undo:str='')->dict:
+    if undo:return audio_client.request('/voice-folders/undo',dict(undo=undo))
+    return audio_client.request('/voice-folders/move',dict(source=folder,target=into,contents=contents_only))
 
 def activity_link(project_id=''):
     expires=int(time.time())+3600

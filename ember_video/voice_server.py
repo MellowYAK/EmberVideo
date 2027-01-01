@@ -351,7 +351,7 @@ class VoiceDetails(BaseModel):
     description:dict[str,str]|None=None
     share_permission:bool|None=None
     # Folder of the voice and what is different in this one. Empty text removes it.
-    group:str|None=Field(default=None,max_length=60)
+    group:str|None=Field(default=None,max_length=300)
     variation:str|None=Field(default=None,max_length=40)
 
     @field_validator('name')
@@ -406,25 +406,54 @@ class FolderVoice(BaseModel):
     variation:str|None=Field(default=None,max_length=40)
 
 class VoiceFolder(BaseModel):
-    name:str=Field(min_length=1,max_length=60)
-    previous:str=Field(default='',max_length=60)
-    voices:list[FolderVoice]=Field(min_length=1,max_length=500)
+    name:str=Field(min_length=1,max_length=300)
+    previous:str=Field(default='',max_length=300)
+    # A folder that holds only other folders has no voices of its own.
+    voices:list[FolderVoice]=Field(default=[],max_length=500)
+
+def folder_problem(error):return text('ui.local_voice.'+({'inside':'folder_inside_itself','group':'folder_too_deep','changed':'folder_undo_late'}.get(str(error)) or 'error'))
 
 @app.post('/voice-folders')
 def save_voice_folder(body:VoiceFolder):
     with voice_edit_lock:
         known={v['id'] for v in profiles()}
         if any(v.id not in known for v in body.voices):raise HTTPException(404,text('ui.local_voice.voice_missing'))
+        if not body.voices and not any(v.get('group','').startswith(body.previous+'/') for v in listed() if body.previous):raise HTTPException(400,text('ui.local_voice.folder_pick'))
         try:name=voice_groups.save(HOME,body.name,[v.model_dump() for v in body.voices],body.previous)
-        except ValueError:raise HTTPException(400,text('ui.local_voice.error'))
-        return dict(name=name,voices=[v for v in listed() if v.get('group','').casefold()==name.casefold()])
+        except ValueError as error:raise HTTPException(400,folder_problem(error))
+        return dict(name=name,voices=[v for v in listed() if v.get('group')==name])
+
+class FolderMove(BaseModel):
+    source:str=Field(min_length=1,max_length=300)
+    # Empty: the top level. A name that does not exist yet becomes a new folder.
+    target:str=Field(default='',max_length=300)
+    contents:bool=False
+
+@app.post('/voice-folders/move')
+def move_voice_folder(body:FolderMove):
+    """Move a folder into another one, or only its voices and subfolders. No voice file moves."""
+    with voice_edit_lock:
+        try:name,undo=voice_groups.move(HOME,body.source,body.target,body.contents)
+        except KeyError:raise HTTPException(404,text('ui.local_voice.folder_missing'))
+        except ValueError as error:raise HTTPException(400,folder_problem(error))
+        return dict(name=name,undo=undo,voices=len([v for v in listed() if v.get('group') and voice_groups.inside(v['group'],name)]))
+
+class FolderUndo(BaseModel):
+    undo:str=Field(min_length=24,max_length=24)
+
+@app.post('/voice-folders/undo')
+def undo_voice_folder(body:FolderUndo):
+    with voice_edit_lock:
+        try:voice_groups.undo(HOME,body.undo)
+        except ValueError as error:raise HTTPException(409,folder_problem(error))
+        return dict(undone=True)
 
 class VoiceFolderName(BaseModel):
-    name:str=Field(min_length=1,max_length=60)
+    name:str=Field(min_length=1,max_length=300)
 
 @app.post('/voice-folders/remove')
 def remove_voice_folder(body:VoiceFolderName):
-    """Only the folder goes. Its voices stay in the library."""
+    """Only the folder goes. Its voices and subfolders move one level up."""
     with voice_edit_lock:voice_groups.remove(HOME,body.name)
     return dict(removed=True)
 

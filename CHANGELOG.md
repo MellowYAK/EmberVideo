@@ -1,3 +1,10 @@
+## Next — folders inside voice folders
+
+- A voice folder can hold subfolders, up to five levels. The path above the voices leads back to every level.
+- Move a whole folder into another one or back to the main level, or move only what is inside it: its voices and subfolders. The window says where the voices will be, and the move can be undone.
+- Removing a folder lifts its voices and subfolders one level up. Voice files, names and settings never change.
+- The same is possible over MCP and in Spark with `move_voice_folder`; `put_voices_in_folder` accepts a path such as `Mike/Calm`.
+
 ## 0.3.440-rc50 — captions that follow the script, and a clearer guide for assistants
 
 - Long sentences are divided evenly into captions, at a comma when possible, so the last word no longer appears alone. A caption waits for its own scene and leaves before the picture changes.

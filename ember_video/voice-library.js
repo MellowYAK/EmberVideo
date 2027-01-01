@@ -132,7 +132,7 @@ function voiceMenu(v){
  const move=document.createElement('label'),words=document.createElement('span'),select=document.createElement('select');words.textContent=t('card_move');
  select.append(...[...$('#edit-category').options].map(o=>option(o.value,o.textContent)));select.value=v.category||'general';
  select.onchange=async()=>{try{await saveVoiceDetails(v,{category:select.value});}catch(e){notice(e.message);select.value=v.category||'general';}};move.append(words,select);actions.append(move);
- const place=document.createElement('label'),placeName=document.createElement('span'),folder=document.createElement('select');placeName.textContent=t('folder');folder.append(option('',t('folder_none')),...folderNames().map(g=>option(g,g)),option(' new',t('folder_new')));folder.value=v.group||'';
+ const place=document.createElement('label'),placeName=document.createElement('span'),folder=document.createElement('select');placeName.textContent=t('folder');folder.append(option('',t('folder_none')),...folderChoices(),option(' new',t('folder_new')));folder.value=v.group||'';
  folder.onchange=async()=>{if(folder.value===' new'){folder.value=v.group||'';actions.open=false;openFolder('',[v.id]);return;}try{await saveVoiceDetails(v,{group:folder.value});}catch(e){notice(e.message);folder.value=v.group||'';}};place.append(placeName,folder);actions.append(place);
  item('nav_processing',()=>{$('#processing-scope').value=v.id;$('#processing-scope').dispatchEvent(new Event('change'));showView('processing');});
  if(v.id.startsWith('voice_')){
@@ -158,18 +158,24 @@ function voiceCard(v){
 }
 // Folders: one person, several variations. Only names are kept; voice files never move.
 let openedFolder='';
-const folderNames=()=>[...new Set(voices.map(v=>v.group).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+// A folder inside another one is a path: "Mike/Expressive". Every level of the path is a folder.
+const levels=g=>g.split('/').map((_,i,all)=>all.slice(0,i+1).join('/'));
+const folderNames=()=>[...new Set(voices.filter(v=>v.group).flatMap(v=>levels(v.group)))].sort((a,b)=>a.localeCompare(b));
+const within=(group,folder)=>!folder||group===folder||(group||'').startsWith(folder+'/');
+const folderLeaf=g=>g.split('/').pop(),folderParent=g=>g.split('/').slice(0,-1).join('/'),folderPath=g=>g.split('/').join(' / ');
+// Folders as choices, moved in by their level. \u2003 is a wide space, which a list keeps.
+const folderChoices=(skip='')=>folderNames().filter(g=>!skip||!within(g,skip)).map(g=>option(g,'\u2003'.repeat(g.split('/').length-1)+folderLeaf(g)));
 const folderBar=document.createElement('div');folderBar.id='folder-bar';$('#voice-cards').before(folderBar);
 const folderDialog=document.createElement('dialog');folderDialog.id='folder-dialog';
-folderDialog.innerHTML='<form method="dialog"><h2 data-t="folder_edit"></h2><p data-t="folder_help"></p><label><span data-t="folder_name"></span><input id="folder-name" maxlength="60" required></label><label><span data-t="voice_search"></span><input id="folder-search" type="search"></label><div id="folder-voices"></div><p id="folder-state" role="status"></p><div class="hub-actions"><button type="submit" class="primary" data-t="sort_save"></button><button type="button" id="folder-cancel" data-t="word_close"></button><button type="button" id="folder-delete" data-t="folder_delete"></button></div></form>';
+folderDialog.innerHTML='<form method="dialog"><h2 data-t="folder_edit"></h2><p data-t="folder_help"></p><label><span data-t="folder_name"></span><input id="folder-name" maxlength="60" required></label><label><span data-t="folder_parent"></span><select id="folder-parent"></select></label><label><span data-t="voice_search"></span><input id="folder-search" type="search"></label><div id="folder-voices"></div><p id="folder-state" role="status"></p><div class="hub-actions"><button type="submit" class="primary" data-t="sort_save"></button><button type="button" id="folder-cancel" data-t="word_close"></button><button type="button" id="folder-move" data-t="folder_move"></button><button type="button" id="folder-delete" data-t="folder_delete"></button></div></form>';
 document.body.append(folderDialog);
 let editedFolder='';
-function openFolder(name,extra=[]){
- editedFolder=name;$('#folder-name').value=name;$('#folder-search').value='';$('#folder-state').textContent='';$('#folder-delete').hidden=!name;folderDialog.querySelector('h2').textContent=t(name?'folder_edit':'folder_new');
+function openFolder(name,extra=[],inside=''){
+ editedFolder=name;$('#folder-name').value=name?folderLeaf(name):'';$('#folder-parent').replaceChildren(option('',t('folder_top')),...folderChoices(name));$('#folder-parent').value=name?folderParent(name):inside;$('#folder-move').hidden=!name;$('#folder-search').value='';$('#folder-state').textContent='';$('#folder-delete').hidden=!name;folderDialog.querySelector('h2').textContent=t(name?'folder_edit':'folder_new');
  const mine=v=>!!name&&v.group===name||extra.includes(v.id);
  $('#folder-voices').replaceChildren(...[...voices].sort((a,b)=>mine(b)-mine(a)).map(v=>{
   const row=document.createElement('div'),label=document.createElement('label'),check=document.createElement('input'),title=document.createElement('span'),what=document.createElement('input');row.className='folder-row';row.dataset.words=[voiceLabel(v),v.group,v.variation].join(' ').toLocaleLowerCase();
-  check.type='checkbox';check.value=v.id;check.checked=mine(v);voiceTitle(title,v);if(v.group&&v.group!==name){const now=document.createElement('small');now.textContent=' 📁 '+v.group;title.append(now);}
+  check.type='checkbox';check.value=v.id;check.checked=mine(v);voiceTitle(title,v);if(v.group&&v.group!==name){const now=document.createElement('small');now.textContent=' 📁 '+folderPath(v.group);title.append(now);}
   what.maxLength=40;what.value=v.variation||'';what.placeholder=t('variation');what.setAttribute('aria-label',t('variation')+' '+voiceLabel(v));what.hidden=!check.checked;check.onchange=()=>what.hidden=!check.checked;label.append(check,title);row.append(label,what);return row;}));
  folderDialog.showModal();
 }
@@ -177,32 +183,54 @@ $('#folder-search').oninput=()=>{const q=$('#folder-search').value.trim().toLoca
 $('#folder-search').onkeydown=e=>{if(e.key==='Enter')e.preventDefault();};
 $('#folder-cancel').onclick=()=>folderDialog.close();
 folderDialog.querySelector('form').onsubmit=async e=>{
- e.preventDefault();const name=$('#folder-name').value.trim(),rows=[...folderDialog.querySelectorAll('.folder-row')].filter(r=>r.querySelector('[type=checkbox]').checked).map(r=>({id:r.querySelector('[type=checkbox]').value,variation:r.querySelector('input:not([type=checkbox])').value.trim()}));
- if(!rows.length){$('#folder-state').textContent=t('folder_pick');return;}
- try{const made=await api('/voice-folders',{name,previous:editedFolder,voices:rows});openedFolder=made.voices[0]?.group||made.name;folderDialog.close();await loadVoices();notice(t('saved'));}catch(err){$('#folder-state').textContent=err.message;}
+ e.preventDefault();const name=[$('#folder-parent').value,$('#folder-name').value.trim()].filter(Boolean).join('/'),rows=[...folderDialog.querySelectorAll('.folder-row')].filter(r=>r.querySelector('[type=checkbox]').checked).map(r=>({id:r.querySelector('[type=checkbox]').value,variation:r.querySelector('input:not([type=checkbox])').value.trim()}));
+ if(!rows.length&&!voices.some(v=>editedFolder&&v.group!==editedFolder&&within(v.group,editedFolder))){$('#folder-state').textContent=t('folder_pick');return;}
+ try{const made=await api('/voice-folders',{name,previous:editedFolder,voices:rows});openedFolder=made.name;folderDialog.close();await loadVoices();notice(t('saved'));}catch(err){$('#folder-state').textContent=err.message;}
 };
-$('#folder-delete').onclick=async()=>{if(!await askPerson(t('folder_delete_confirm').replace('{name}',editedFolder)))return;try{await api('/voice-folders/remove',{name:editedFolder});openedFolder='';folderDialog.close();await loadVoices();notice(t('saved'));}catch(e){$('#folder-state').textContent=e.message;}};
+$('#folder-delete').onclick=async()=>{if(!await askPerson(t('folder_delete_confirm').replace('{name}',folderPath(editedFolder))))return;try{await api('/voice-folders/remove',{name:editedFolder});openedFolder=folderParent(editedFolder);folderDialog.close();await loadVoices();notice(t('saved'));}catch(e){$('#folder-state').textContent=e.message;}};
+$('#folder-move').onclick=()=>{folderDialog.close();openMove(editedFolder);};
+// Move a whole folder, or only what is in it, into any folder or back to the top level.
+function openMove(source){
+ const box=document.createElement('dialog'),form=document.createElement('form'),title=document.createElement('h2'),what=document.createElement('fieldset'),place=document.createElement('label'),placeName=document.createElement('span'),target=document.createElement('select'),fresh=document.createElement('label'),freshName=document.createElement('span'),sub=document.createElement('input'),result=document.createElement('p'),state=document.createElement('p'),row=document.createElement('div'),go=document.createElement('button'),no=document.createElement('button');
+ box.className='move-dialog';form.method='dialog';title.textContent=t('folder_move_title').replace('{name}',folderPath(source));const legend=document.createElement('legend');legend.textContent=t('folder_move_what');what.append(legend);
+ for(const [value,key] of [['folder','folder_move_whole'],['contents','folder_move_contents']]){const l=document.createElement('label'),r=document.createElement('input'),s=document.createElement('span');r.type='radio';r.name='what';r.value=value;r.checked=value==='folder';s.textContent=t(key);l.append(r,s);what.append(l);}
+ placeName.textContent=t('folder_move_to');place.append(placeName,target);freshName.textContent=t('folder_move_new');sub.maxLength=60;fresh.append(freshName,sub);result.className='move-result';state.setAttribute('role','status');row.className='hub-actions';go.type='submit';go.className='primary';go.textContent=t('folder_move_go');no.type='button';no.textContent=t('confirm_no');no.onclick=()=>box.close();row.append(go,no);
+ const contents=()=>form.elements.what.value==='contents',into=()=>[target.value,...sub.value.split('/').map(x=>x.trim())].filter(Boolean).join('/');
+ const count=voices.filter(v=>v.group&&within(v.group,source)).length;
+ const show=()=>{const end=contents()?into():[into(),folderLeaf(source)].filter(Boolean).join('/');go.disabled=end===source;result.textContent=end===source?t('folder_move_same'):t(end?'folder_move_result':'folder_move_result_top').replace('{count}',count).replace('{name}',folderPath(end));};
+ // Only the contents can go into a subfolder of the same folder.
+ const fill=()=>{const was=target.value;target.replaceChildren(option('',t('folder_top')),...folderChoices(contents()?'':source));if([...target.options].some(o=>o.value===was))target.value=was;show();};
+ what.onchange=fill;target.onchange=show;sub.oninput=show;
+ form.onsubmit=async e=>{e.preventDefault();go.disabled=true;state.textContent=t('folder_moving');
+  try{const made=await api('/voice-folders/move',{source,target:into(),contents:contents()});box.close();openedFolder=openedFolder?made.name:'';await loadVoices();
+   toast(t('folder_moved').replace('{name}',folderPath(source)),'folder_undo',async()=>{try{await api('/voice-folders/undo',{undo:made.undo});openedFolder='';await loadVoices();toast(t('folder_undone'));}catch(err){toast(err.message);}});}
+  catch(err){state.textContent=err.message;go.disabled=false;}};
+ box.onclose=()=>box.remove();form.append(title,what,place,fresh,result,state,row);box.append(form);document.body.append(box);fill();box.showModal();
+}
 function folderCard(name,rows){
  const card=document.createElement('article'),icon=document.createElement('span'),title=document.createElement('h3'),meta=document.createElement('p'),tags=document.createElement('div'),open=document.createElement('button'),edit=document.createElement('button');card.className='voice-folder';card.dataset.folder=name;
- icon.className='folder-icon';icon.textContent='📁';icon.setAttribute('aria-hidden','true');title.textContent=name;meta.textContent=[t('folder_count').replace('{count}',rows.length),[...new Set(rows.map(v=>v.language).filter(Boolean))].map(t).join(', ')].join(' \u00b7 ');
+ icon.className='folder-icon';icon.textContent='📁';icon.setAttribute('aria-hidden','true');title.textContent=folderLeaf(name);const subs=new Set(rows.filter(v=>v.group!==name).map(v=>v.group.slice(name.length+1).split('/')[0]));meta.textContent=[t('folder_count').replace('{count}',rows.length),...(subs.size?[t('folder_subs').replace('{count}',subs.size)]:[]),[...new Set(rows.map(v=>v.language).filter(Boolean))].map(t).join(', ')].join(' \u00b7 ');
  const enter=()=>{openedFolder=name;voiceLimit=24;renderLibrary();folderBar.scrollIntoView({block:'nearest'});};
  open.type='button';open.textContent=t('folder_open');open.setAttribute('aria-label',t('folder_open')+' '+name);open.onclick=enter;edit.type='button';edit.className='folder-edit';edit.textContent='✎';edit.title=t('folder_edit');edit.setAttribute('aria-label',t('folder_edit')+' '+name);edit.onclick=()=>openFolder(name);
- tags.className='voice-tags';const names=[...new Set(rows.map(variationName).filter(Boolean))];for(const x of names.slice(0,5)){const chip=document.createElement('span');chip.className='folder-chip';chip.textContent=x;tags.append(chip);}if(names.length>5){const more=document.createElement('span');more.className='folder-chip';more.textContent='+'+(names.length-5);tags.append(more);}
+ tags.className='voice-tags';const names=[...[...subs].map(x=>'📁 '+x),...new Set(rows.filter(v=>v.group===name).map(variationName).filter(Boolean))];for(const x of names.slice(0,5)){const chip=document.createElement('span');chip.className='folder-chip';chip.textContent=x;tags.append(chip);}if(names.length>5){const more=document.createElement('span');more.className='folder-chip';more.textContent='+'+(names.length-5);tags.append(more);}
  card.append(edit,icon,title,meta,open);if(names.length)card.append(tags);return card;
 }
 function paintFolderBar(all){
  folderBar.replaceChildren();const button=(key,action,cls)=>{const b=document.createElement('button');b.type='button';b.textContent=t(key);if(cls)b.className=cls;b.onclick=action;folderBar.append(b);};
  if(!openedFolder){button('folder_new',()=>openFolder(''));button('voices_deleted',openDeleted);return;}
- button('folder_back',()=>{openedFolder='';renderLibrary();});const title=document.createElement('h2');title.textContent='📁 '+openedFolder;folderBar.append(title);button('folder_edit',()=>openFolder(openedFolder));
+ const trail=document.createElement('nav');trail.setAttribute('aria-label',t('folder'));const step=(words,to)=>{const b=document.createElement('button');b.type='button';b.textContent=words;b.onclick=()=>{openedFolder=to;voiceLimit=24;renderLibrary();};trail.append(b,Object.assign(document.createElement('span'),{textContent:'/'}));};
+ step(t('folder_back'),'');for(const g of levels(openedFolder).slice(0,-1))step(folderLeaf(g),g);const title=document.createElement('h2');title.textContent='📁 '+folderLeaf(openedFolder);trail.append(title);folderBar.append(trail);
+ button('folder_new_inside',()=>openFolder('',[],openedFolder));button('folder_move',()=>openMove(openedFolder));button('folder_edit',()=>openFolder(openedFolder));
 }
 globalThis.paintLibrary=function(){
- if(openedFolder&&!voices.some(v=>v.group===openedFolder))openedFolder='';
+ while(openedFolder&&!voices.some(v=>within(v.group,openedFolder)))openedFolder=folderParent(openedFolder);
  fillFilter('voice-category-filter',[...new Set(voices.map(v=>v.category))].filter(Boolean).map(c=>[c,catalog['ui.voice.'+c]||c]));
  fillFilter('voice-kind-filter',['fine_tuned','sample','engine'].map(k=>[k,t('kind_'+k)]));
  fillFilter('voice-tag-filter',[...new Set(voices.flatMap(v=>v.tags||[]))].sort((a,b)=>a.localeCompare(b)).map(x=>[x,x]));
- const found=filteredVoices(),rows=openedFolder?found.filter(v=>v.group===openedFolder):found,cards=$('#voice-cards'),seen=new Set();paintFolderBar();
- const items=[];if(!openedFolder)for(const v of rows)if(v.group&&!seen.has(v.group)){seen.add(v.group);items.push(()=>folderCard(v.group,rows.filter(x=>x.group===v.group)));}
- for(const v of rows)if(openedFolder||!v.group)items.push(()=>voiceCard(v));
+ const found=filteredVoices(),rows=openedFolder?found.filter(v=>within(v.group,openedFolder)):found,cards=$('#voice-cards'),seen=new Set();paintFolderBar();
+ const items=[],depth=openedFolder?openedFolder.split('/').length:0;
+ for(const v of rows){if(!v.group||v.group===openedFolder)continue;const g=levels(v.group)[depth];if(!seen.has(g)){seen.add(g);items.push(()=>folderCard(g,rows.filter(x=>within(x.group,g))));}}
+ for(const v of rows)if((v.group||'')===openedFolder)items.push(()=>voiceCard(v));
  cards.replaceChildren(...items.slice(0,voiceLimit).map(make=>make()));markPlaying();
  $('#library-count').textContent=t('library_count').replace('{count}',rows.length);
  if(!rows.length){const empty=document.createElement('p');empty.textContent=t('no_voices');cards.append(empty);}

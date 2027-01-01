@@ -1,0 +1,17 @@
+{
+  "id": "voice-subfolders",
+  "version": "next",
+  "kind": "new",
+  "order": 10,
+  "title": {
+    "en": "Folders inside voice folders",
+    "ru": "Папки внутри папок голосов",
+    "he": "תיקיות בתוך תיקיות הקולות"
+  },
+  "text": {
+    "en": "A voice folder can hold subfolders. Move a whole folder into another one, or only what is inside it, and undo the move with one click. The voice files do not move.",
+    "ru": "В папке голосов могут быть подпапки. Переместите папку целиком в другую или только её содержимое и отмените одним нажатием. Файлы голосов не перемещаются.",
+    "he": "תיקיית קולות יכולה להכיל תתי תיקיות. אפשר להעביר תיקייה שלמה לתיקייה אחרת, או רק את מה שבתוכה, ולבטל בלחיצה אחת. קובצי הקול לא זזים."
+  },
+  "link": "/#library"
+}

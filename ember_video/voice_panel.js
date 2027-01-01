@@ -15,7 +15,7 @@ function renderVoices(){
  const select=$('#voice'),previous=select.value,language=$('#create').elements.namedItem('language').value;
  select.replaceChildren();
  const folders=new Map();
- for(const v of voices.filter(v=>(select.form.elements.mode.value==='convert'||!v.language||v.language===language||$('#cross-language').checked)&&($('#create-gender').value==='all'||voiceGender(v)===$('#create-gender').value))){let place=select;if(v.group){place=folders.get(v.group);if(!place){place=document.createElement('optgroup');place.label=v.group;folders.set(v.group,place);select.append(place);}}place.append(option(v.id,(v.variation?variationName(v)+' \u00b7 ':'')+(voiceLabel(v))+' \u00b7 '+(catalog['ui.voice.'+v.category]||'')));}
+ for(const v of voices.filter(v=>(select.form.elements.mode.value==='convert'||!v.language||v.language===language||$('#cross-language').checked)&&($('#create-gender').value==='all'||voiceGender(v)===$('#create-gender').value))){let place=select;if(v.group){place=folders.get(v.group);if(!place){place=document.createElement('optgroup');place.label=v.group.split('/').join(' / ');folders.set(v.group,place);select.append(place);}}place.append(option(v.id,(v.variation?variationName(v)+' \u00b7 ':'')+(voiceLabel(v))+' \u00b7 '+(catalog['ui.voice.'+v.category]||'')));}
  if([...select.options].some(v=>v.value===previous))select.value=previous;
  previewVoice();
  $('#create button[type=submit]').disabled=!select.options.length;
