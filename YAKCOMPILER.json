@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc47",
+  "version": "0.3.440-rc48",
   "channel": "rc",
   "ready": true,
-  "notes": "Fixes Hebrew recordings that failed in rc46, and adds a page to sort your voices."
+  "notes": "A clear update signal, voice folders, My videos, video templates, and the Spark control script."
 }

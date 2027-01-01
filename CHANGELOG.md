@@ -1,4 +1,4 @@
-## Next — voice folders and a clear update notice
+## 0.3.440-rc48 — update signal, voice folders, My videos, templates and Spark
 
 - Voices of one person can be kept in one folder in the Voice library, each with its own variation, such as angry, sad or sarcastic. The voice list on Create audio is grouped in the same way. Voice files and IDs do not change.
 - MCP: `put_voices_in_folder` collects variations of one voice; `edit_voice_details` also takes a folder and a variation.
@@ -6,6 +6,18 @@
 - Ember checks when it opens and then every two hours while it stays open. After a failed check it tries again in ten minutes.
 - Setup: the Hebrew niqqud models are now always installed together with Chatterbox, so natural Hebrew reading (the default) works right after installation.
 - On the tray icon, red now means only an update. A connection problem is orange.
+
+### My videos and templates
+
+- New "My videos" page: every project, where it belongs (YouTube, TikTok, Instagram, Facebook or any other place) and whether its video was uploaded. Uploads made from Ember are marked automatically; others can be marked by hand with a link. Marking never publishes anything.
+- New "My templates" page: save a finished video's style under a name, with a picture and a short sample. Using it gives a new or existing project the same subtitles, format, movement and sound, and asks whether to keep the music, voice and overlays.
+- MCP: `list_my_videos`, `set_project_destinations`, `mark_video_uploaded`, `list_video_templates`, `save_video_template`, `edit_video_template`, `preview_video_template`, `use_video_template`.
+
+### Spark
+
+- `spark.cmd` in the Ember folder does everything the MCP server and the interface do, from a terminal on this computer and without an MCP connection. See docs/SPARK.md.
+- "Copy instructions for an AI chat" on the tray icon copies a text that teaches any AI chat to use it.
+- Deleting, publishing, connecting and downloading need an explicit `--yes`.
 
 ## 0.3.440-rc47 — Hebrew recording fix, sort voices and prepare them for sharing
 
