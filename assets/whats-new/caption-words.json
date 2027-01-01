@@ -1,6 +1,6 @@
 {
   "id": "caption-words",
-  "version": "next",
+  "version": "0.3.440-rc50",
   "kind": "better",
   "order": 21,
   "title": {
@@ -12,5 +12,6 @@
     "en": "When Ember records the narration from your script, a word that was misheard is corrected from that script in new captions. Captions of audio you upload stay as they were heard.",
     "ru": "Если Ember озвучил ваш сценарий, неверно распознанное слово в новых субтитрах исправляется по этому сценарию. Субтитры загруженного звука остаются такими, как распознаны.",
     "he": "כש-Ember מקליט את הקריינות מהתסריט שלך, מילה שזוהתה לא נכון מתוקנת לפי התסריט בכתוביות חדשות. כתוביות של הקלטה שהעלית נשארות כמו שזוהו."
-  }
+  },
+  "date": "2027-01-01"
 }

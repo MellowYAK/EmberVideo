@@ -1,5 +1,10 @@
-## Next — small layout fixes
+## 0.3.440-rc50 — captions that follow the script, and a clearer guide for assistants
 
+- Long sentences are divided evenly into captions, at a comma when possible, so the last word no longer appears alone. A caption waits for its own scene and leaves before the picture changes.
+- New captions of a narration that Ember made are corrected from its script when a word was misheard. Word times do not change, and captions of uploaded audio stay as they were heard.
+- The guide and tool texts that an AI assistant reads are in English, fit any assistant and start with a short path to a simple video, over MCP and in Spark.
+- An assistant can save a project back exactly as Ember returned it. A project sent under the identity of another one is refused.
+- The chosen item in the side menu stays visible above the update sign, and the variation names on voice cards use the right Hebrew font.
 - On a low screen the update sign no longer covers the chosen page in the menu.
 - Hebrew variation names on voice cards use the same font as the rest of the page.
 

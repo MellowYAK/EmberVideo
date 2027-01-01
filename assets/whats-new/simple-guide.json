@@ -1,6 +1,6 @@
 {
   "id": "simple-guide",
-  "version": "next",
+  "version": "0.3.440-rc50",
   "kind": "better",
   "order": 1,
   "title": {
@@ -12,5 +12,6 @@
     "en": "The guide that Ember gives to an AI now fits any assistant and starts with a short path to a simple video, over MCP and in Spark. An assistant can also change a project and save it back exactly as Ember returned it.",
     "ru": "Руководство, которое Ember даёт ИИ, теперь подходит любому помощнику и начинается с короткого пути к простому видео, через MCP и в Spark. Помощник также может изменить проект и сохранить его в том же виде, в каком его вернул Ember.",
     "he": "המדריך ש-Ember נותן ל-AI מתאים עכשיו לכל עוזר ומתחיל בדרך קצרה לסרטון פשוט, גם ב-MCP וגם ב-Spark. עוזר יכול גם לשנות פרויקט ולשמור אותו בחזרה בדיוק כפי ש-Ember החזיר אותו."
-  }
+  },
+  "date": "2027-01-01"
 }

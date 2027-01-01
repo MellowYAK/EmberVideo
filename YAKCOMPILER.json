@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc49",
+  "version": "0.3.440-rc50",
   "channel": "rc",
   "ready": true,
-  "notes": "What is new in every version, with pictures, and deleting a voice can be undone."
+  "notes": "Captions follow the script and the scene, and assistants get a clearer guide."
 }
