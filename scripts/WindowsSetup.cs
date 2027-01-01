@@ -464,7 +464,7 @@ partial class Setup:Form {
    ModelRow(2,"qwen","voice-qwen",@".tools\voice\models\Qwen3-TTS-12Hz-1.7B-Base",voice);
    ModelRow(3,"cosyvoice","voice-cosyvoice",@".tools\voice\models\Fun-CosyVoice3-0.5B-2512",voice);
    ModelRow(4,"enhance","voice-enhance",@".tools\voice\models\resemble-enhance\enhancer_stage2",voice);
-   ModelRow(5,"he-pronunciation","model-he-pronunciation",@".tools\voice\models\phonikud-1.0.int8.onnx",voice);
+   ModelRow(5,"he-pronunciation","model-he-pronunciation",@".tools\voice\models\phonikud-1.0.int8.onnx",voice,voice&&models.Contains("chatterbox"));
    if(!focused){
     foreach(Control c in content.Controls)c.Top+=92;
     var own=new CheckBox{Top=0,Width=490,Height=24,Text=L("own_files"),Checked=ownFiles};

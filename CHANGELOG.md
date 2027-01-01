@@ -2,6 +2,7 @@
 
 - A new version is shown in red in the menu of every page, on the dashboard and on the tray icon. Green means up to date. Grey means that Ember could not check, for example without internet.
 - Ember checks when it opens and then every two hours while it stays open. After a failed check it tries again in ten minutes.
+- Setup: the Hebrew niqqud models are now always installed together with Chatterbox, so natural Hebrew reading (the default) works right after installation.
 - On the tray icon, red now means only an update. A connection problem is orange.
 
 ## 0.3.440-rc47 — Hebrew recording fix, sort voices and prepare them for sharing

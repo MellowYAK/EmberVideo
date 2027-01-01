@@ -471,6 +471,9 @@ def base_audio(cuda,models):
     pending=missing_pins(py,requirements)
     if pending:pip(py,'--no-deps',*pending)
     return py
+def inseparable(models):
+    """Chatterbox is the Hebrew voice engine, and natural Hebrew reading needs these models. They are one part."""
+    return {'he-pronunciation'} if 'chatterbox' in models else set()
 def hebrew_pronunciation():
     fetch('https://huggingface.co/thewh1teagle/phonikud-onnx/resolve/b806189fe1fc0085b1012b7560ffb5e8ecfd72a2/phonikud-1.0.int8.onnx',MODELS/'phonikud-1.0.int8.onnx','113afb58d3140502aa1e7691cdc6b240b56cf97e5852fc870e1a7fb5a400dd62')
     fetch('https://github.com/thewh1teagle/dicta-onnx/releases/download/model-files-v1.0/dicta-1.0.int8.onnx',MODELS/'dicta-1.0.int8.onnx')
@@ -654,6 +657,7 @@ def main():
         if 'dubbing' in selected:models.add('whisper')
         if 'image' not in selected:models.discard('zimage')
         if 'video' not in selected:models.discard('ltx')
+    models|=inseparable(models)
     if 'image' in selected and 'zimage' not in models:print('Local image weights not selected; existing weights preserved.',flush=True)
     if 'video' in selected and 'ltx' not in models:print('Local video weights not selected; existing weights preserved.',flush=True)
     if not FOCUSED:data_home.attach(ROOT,event)
