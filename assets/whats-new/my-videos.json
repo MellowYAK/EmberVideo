@@ -1,0 +1,17 @@
+{
+ "id": "my-videos",
+ "version": "next",
+ "kind": "new",
+ "order": 1,
+ "title": {
+  "en": "My videos: where each one belongs",
+  "ru": "Мои видео: что и куда загружено",
+  "he": "הסרטונים שלי: לאן כל סרטון שייך"
+ },
+ "text": {
+  "en": "See all your projects in one place, choose where each belongs, such as YouTube or TikTok, and see whether its video was uploaded. Uploads from Ember are marked automatically, and you can mark the others yourself.",
+  "ru": "Все проекты в одном месте: выберите, куда относится каждый, например YouTube или TikTok, и смотрите, загружено ли видео. Загрузки из Ember отмечаются сами, остальные можно отметить вручную.",
+  "he": "כל הפרויקטים במקום אחד: בוחרים לאן כל אחד שייך, למשל יוטיוב או טיקטוק, ורואים אם הסרטון כבר עלה. מה שעולה דרך Ember מסומן לבד, ואת השאר אפשר לסמן ידנית."
+ },
+ "link": "/my-videos"
+}

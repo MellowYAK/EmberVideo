@@ -1,0 +1,17 @@
+{
+ "id": "my-templates",
+ "version": "next",
+ "kind": "new",
+ "order": 2,
+ "title": {
+  "en": "My templates: reuse the style of a video",
+  "ru": "Мои шаблоны видео: стиль для новых видео",
+  "he": "השבלונות שלי: אותו סגנון לסרטון הבא"
+ },
+ "text": {
+  "en": "Save the style of a finished video under a name, with a picture and a short sample. A new video gets the same subtitles, format, movement and sound, and Ember asks whether to keep the music and the voice.",
+  "ru": "Сохраните стиль готового видео под своим именем, с картинкой и коротким образцом. Новое видео получит те же субтитры, формат, движение и звук, а Ember спросит, оставить ли музыку и голос.",
+  "he": "שומרים את הסגנון של סרטון מוכן בשם שבוחרים, עם תמונה וקטע קצר. סרטון חדש מקבל את אותן כתוביות, אותו פורמט, אותה תנועה ואותו צליל, ו-Ember שואל אם להשאיר את המוזיקה והקול."
+ },
+ "link": "/video-templates"
+}
