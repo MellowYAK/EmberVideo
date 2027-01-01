@@ -1,4 +1,4 @@
-## Next — what is new, with pictures, and a clear Delete
+## 0.3.440-rc49 — what is new, with pictures, and a clear Delete
 
 - "What's new and versions" shows each version with its new features, improvements and fixes, with a picture and a short text in three languages, back to RC39. Older notes stay below.
 - The update card shows the same cards for the new version before it is installed. Pictures come from the release itself. `docs/WHATS_NEW.md` explains what every new feature must add.

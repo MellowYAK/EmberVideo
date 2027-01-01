@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc48",
+  "version": "0.3.440-rc49",
   "channel": "rc",
   "ready": true,
-  "notes": "A clear update signal, voice folders, My videos, video templates, and the Spark control script."
+  "notes": "What is new in every version, with pictures, and deleting a voice can be undone."
 }
