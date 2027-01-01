@@ -1,4 +1,4 @@
-"""Restore source spelling at pronunciation-rule positions, never alter word times."""
+"""Restore the spelling of the script in captions, never alter word times."""
 import re
 from difflib import SequenceMatcher
 from .voice_pronunciation import apply
@@ -29,13 +29,35 @@ def restore(words, text, rules, letters=None):
     return result
 
 
+def plain(text):
+    """Reading marks (niqqud, Russian stress) guide the voice and are not shown in captions."""
+    return re.sub('[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0301]','',text)
+
+
+def from_script(words,text):
+    """Correct misheard words of a narration that was generated from this very text."""
+    script=[w for w in tokens(text) if normal(plain(w))]
+    heard=[normal(plain(w['text'])) for w in words]
+    steps=SequenceMatcher(None,[normal(plain(w)) for w in script],heard,autojunk=False).get_opcodes()
+    # Without broad agreement this is not a reading of the text, so nothing is certain.
+    if sum(d-c for tag,a,b,c,d in steps if tag=='equal')<len(words)/2:return words
+    result=[dict(w) for w in words]
+    for tag,a,b,c,d in steps:
+        # The same number of words keeps every measured time. A long garbled part is left for review.
+        if tag=='replace' and b-a==d-c<=3:
+            for i,j in zip(range(a,b),range(c,d)):result[j].update(text=plain(script[i]),recognized_text=words[j].get('recognized_text') or words[j]['text'],spelling_source=words[j].get('spelling_source') or 'script')
+    return result
+
+
 def for_audio(words,ident,text=None):
     import json
     from .media import AUDIO_HOME
     path=AUDIO_HOME/'jobs'/ident/'spec.json'
     if not path.is_file():return words
     spec=json.loads(path.read_text(encoding='utf-8'))
-    return restore(words,text if text is not None else spec.get('text',''),spec.get('pronunciations',{}),spec.get('letter_rules',{}))
+    words=restore(words,text if text is not None else spec.get('text',''),spec.get('pronunciations',{}),spec.get('letter_rules',{}))
+    # Uploaded and recorded audio has no script of its own, so its captions stay as heard.
+    return from_script(words,spec.get('text','')) if spec.get('mode')=='tts' else words
 
 
 def for_project(words,project,scenes):
