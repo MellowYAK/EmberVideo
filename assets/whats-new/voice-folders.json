@@ -1,0 +1,18 @@
+{
+  "id": "voice-folders",
+  "version": "0.3.440-rc48",
+  "kind": "new",
+  "order": 10,
+  "title": {
+    "en": "Folders for your voices",
+    "ru": "Папки для голосов",
+    "he": "תיקיות לקולות"
+  },
+  "text": {
+    "en": "Keep all versions of one voice in one folder, such as calm, happy and sarcastic. Open the folder to hear and choose between them. The voice files do not move.",
+    "ru": "Храните все варианты одного голоса в одной папке: спокойный, весёлый, саркастичный. Откройте папку, чтобы послушать и выбрать. Файлы голосов не перемещаются.",
+    "he": "כל הגרסאות של קול אחד נמצאות בתיקייה אחת, למשל רגוע, שמח וסרקסטי. נכנסים לתיקייה, שומעים ובוחרים. קובצי הקול לא זזים."
+  },
+  "date": "2027-01-01",
+  "link": "/#library"
+}

@@ -89,6 +89,41 @@ function filteredVoices(){
  return voices.filter(v=>(language==='all'||v.language===language)&&(gender==='all'||voiceGender(v)===gender)&&(!category||v.category===category)&&(!kind||voiceKind(v)===kind)&&(!tag||(v.tags||[]).includes(tag))&&(!favorite||v.favorite)&&(!query||[voiceLabel(v),v.group,v.variation,variationName(v),...(v.tags||[])].join(' ').toLocaleLowerCase().includes(query)));
 }
 async function saveVoiceDetails(v,changes){await api('/voices/'+v.id+'/details',changes);await loadVoices();notice(t('saved'));}
+// A question inside the page. A browser can silently block its own confirm window, and then a button seems dead.
+function askPerson(words,action='confirm_yes',danger=false){return new Promise(done=>{
+ const box=document.createElement('dialog'),text=document.createElement('p'),row=document.createElement('div'),yes=document.createElement('button'),no=document.createElement('button');
+ box.className='ask-dialog';text.textContent=words;text.id='ask-words';box.setAttribute('aria-labelledby','ask-words');row.className='hub-actions';yes.type=no.type='button';yes.className=danger?'danger':'primary';yes.textContent=t(action);no.textContent=t('confirm_no');
+ let answer=false;yes.onclick=()=>{answer=true;box.close();};no.onclick=()=>box.close();box.onclose=()=>{box.remove();done(answer);};row.append(yes,no);box.append(text,row);document.body.append(box);box.showModal();(danger?no:yes).focus();});}
+const voiceToast=document.createElement('div');voiceToast.id='voice-toast';voiceToast.hidden=true;voiceToast.setAttribute('role','status');document.body.append(voiceToast);
+let toastTimer;
+function toast(words,action,run,stay=false){
+ clearTimeout(toastTimer);const text=document.createElement('span');text.textContent=words;voiceToast.replaceChildren(text);voiceToast.hidden=false;
+ if(action){const b=document.createElement('button');b.type='button';b.textContent=t(action);b.onclick=()=>{voiceToast.hidden=true;run();};voiceToast.append(b);}
+ if(!stay)toastTimer=setTimeout(()=>voiceToast.hidden=true,12000);
+}
+// Saving can take seconds on a busy disk, so the page says at once what is happening.
+const leaving=new Set();
+async function deleteVoice(v){
+ const name=voiceLabel(v);if(leaving.has(v.id)||!await askPerson(t('voice_delete_confirm').replace('{name}',name),'voice_delete',true))return;
+ leaving.add(v.id);renderLibrary();toast(t('voice_deleting').replace('{name}',name),null,null,true);
+ try{await api('/voices/'+v.id+'/archive',{});voices=voices.filter(x=>x.id!==v.id);toast(t('voice_deleted').replace('{name}',name),'voice_undo',()=>restoreVoice(v.id,name));}
+ catch(e){toast(t('voice_delete_failed').replace('{name}',name)+' '+e.message);return;}
+ finally{leaving.delete(v.id);renderLibrary();}
+ await loadVoices();
+}
+async function restoreVoice(id,name){
+ toast(t('voice_restoring').replace('{name}',name),null,null,true);
+ try{await api('/voices/'+id+'/restore',{});await loadVoices();toast(t('voice_restored').replace('{name}',name));return true;}
+ catch(e){toast(t('voice_restore_failed').replace('{name}',name)+' '+e.message);return false;}
+}
+async function openDeleted(){
+ let rows;try{rows=await api('/deleted-voices');}catch(e){notice(e.message);return;}
+ const box=document.createElement('dialog'),title=document.createElement('h2'),help=document.createElement('p'),list=document.createElement('div'),close=document.createElement('button');box.className='deleted-dialog';title.textContent=t('voices_deleted');close.type='button';close.textContent=t('word_close');close.onclick=()=>box.close();box.onclose=()=>box.remove();
+ const words=()=>help.textContent=t(list.children.length?'voices_deleted_help':'voices_deleted_none');
+ list.append(...rows.map(v=>{const row=document.createElement('div'),name=document.createElement('span'),back=document.createElement('button');row.className='deleted-row';voiceTitle(name,v);back.type='button';back.textContent=t('voice_restore');back.setAttribute('aria-label',t('voice_restore')+' '+voiceLabel(v));
+  back.onclick=async()=>{back.disabled=true;if(await restoreVoice(v.id,voiceLabel(v))){row.remove();words();}else back.disabled=false;};row.append(name,back);return row;}));
+ words();box.append(title,help,list,close);document.body.append(box);box.showModal();
+}
 function voiceMenu(v){
  const actions=document.createElement('details'),menu=document.createElement('summary');actions.className='voice-card-actions';menu.textContent='⋯';menu.title=t('shell_actions');menu.setAttribute('aria-label',t('shell_actions')+' '+voiceLabel(v));actions.append(menu);
  const item=(key,action)=>{const b=document.createElement('button');b.type='button';b.textContent=t(key);b.onclick=async()=>{actions.open=false;try{await action();}catch(e){notice(e.message);}};actions.append(b);};
@@ -102,14 +137,14 @@ function voiceMenu(v){
  item('nav_processing',()=>{$('#processing-scope').value=v.id;$('#processing-scope').dispatchEvent(new Event('change'));showView('processing');});
  if(v.id.startsWith('voice_')){
   item('card_file',()=>{location.href='/voice-packs/file/'+v.id;});
-  item('share_prepare',async()=>{if(!confirm(t('share_confirm').replace('{name}',voiceLabel(v))))return;const made=await api('/voice-packs/share/'+v.id,{permission:true});notice(t('share_ready')+' '+made.folder);});
+  item('share_prepare',async()=>{if(!await askPerson(t('share_confirm').replace('{name}',voiceLabel(v))))return;const made=await api('/voice-packs/share/'+v.id,{permission:true});notice(t('share_ready')+' '+made.folder);});
  }
  if(v.id==='general'){const kept=document.createElement('p');kept.textContent=t('card_base_kept');actions.append(kept);}
- else item('voice_delete',async()=>{if(!confirm(t('voice_delete_confirm').replace('{name}',voiceLabel(v))))return;await api('/voices/'+v.id+'/archive',{});await loadVoices();notice(t('saved'));});
+ else item('voice_delete',()=>deleteVoice(v));
  return actions;
 }
 function voiceCard(v){
- const card=document.createElement('article'),title=document.createElement('h3'),meta=document.createElement('p'),chosen=v.id===$('#voice').value;card.dataset.voice=v.id;card.classList.toggle('chosen',chosen);
+ const card=document.createElement('article'),title=document.createElement('h3'),meta=document.createElement('p'),chosen=v.id===$('#voice').value;card.dataset.voice=v.id;if(leaving.has(v.id)){card.classList.add('leaving');card.setAttribute('aria-busy','true');card.inert=true;}card.classList.toggle('chosen',chosen);
  const button=(text,label,action)=>{const b=document.createElement('button');b.type='button';b.textContent=text;if(label){b.title=label;b.setAttribute('aria-label',label+' '+voiceLabel(v));}b.onclick=action;return b;};
  const star=button(v.favorite?'★':'☆',t('favorite'),async()=>{try{await api('/voice-designer/favorites/'+v.id,{favorite:!v.favorite});await loadVoices();}catch(e){notice(e.message);}});star.setAttribute('aria-pressed',String(!!v.favorite));
  const play=button('▶',t('live_play'),()=>playVoice(v));play.className='voice-play';
@@ -146,7 +181,7 @@ folderDialog.querySelector('form').onsubmit=async e=>{
  if(!rows.length){$('#folder-state').textContent=t('folder_pick');return;}
  try{const made=await api('/voice-folders',{name,previous:editedFolder,voices:rows});openedFolder=made.voices[0]?.group||made.name;folderDialog.close();await loadVoices();notice(t('saved'));}catch(err){$('#folder-state').textContent=err.message;}
 };
-$('#folder-delete').onclick=async()=>{if(!confirm(t('folder_delete_confirm').replace('{name}',editedFolder)))return;try{await api('/voice-folders/remove',{name:editedFolder});openedFolder='';folderDialog.close();await loadVoices();notice(t('saved'));}catch(e){$('#folder-state').textContent=e.message;}};
+$('#folder-delete').onclick=async()=>{if(!await askPerson(t('folder_delete_confirm').replace('{name}',editedFolder)))return;try{await api('/voice-folders/remove',{name:editedFolder});openedFolder='';folderDialog.close();await loadVoices();notice(t('saved'));}catch(e){$('#folder-state').textContent=e.message;}};
 function folderCard(name,rows){
  const card=document.createElement('article'),icon=document.createElement('span'),title=document.createElement('h3'),meta=document.createElement('p'),tags=document.createElement('div'),open=document.createElement('button'),edit=document.createElement('button');card.className='voice-folder';card.dataset.folder=name;
  icon.className='folder-icon';icon.textContent='📁';icon.setAttribute('aria-hidden','true');title.textContent=name;meta.textContent=[t('folder_count').replace('{count}',rows.length),[...new Set(rows.map(v=>v.language).filter(Boolean))].map(t).join(', ')].join(' \u00b7 ');
@@ -157,7 +192,7 @@ function folderCard(name,rows){
 }
 function paintFolderBar(all){
  folderBar.replaceChildren();const button=(key,action,cls)=>{const b=document.createElement('button');b.type='button';b.textContent=t(key);if(cls)b.className=cls;b.onclick=action;folderBar.append(b);};
- if(!openedFolder){button('folder_new',()=>openFolder(''));return;}
+ if(!openedFolder){button('folder_new',()=>openFolder(''));button('voices_deleted',openDeleted);return;}
  button('folder_back',()=>{openedFolder='';renderLibrary();});const title=document.createElement('h2');title.textContent='📁 '+openedFolder;folderBar.append(title);button('folder_edit',()=>openFolder(openedFolder));
 }
 globalThis.paintLibrary=function(){
@@ -194,7 +229,7 @@ $('#voice-samples-save').onclick=async()=>{
  const id=editingVoice.id,keep=[...$('#voice-samples').querySelectorAll('input:checked')].map(i=>i.dataset.sample),files=[...$('#voice-sample-files').files];
  if(!keep.length&&!files.length){notice(t('samples_keep_one'));return;}
  if(keep.length+files.length>20){notice(t('reference_count'));return;}
- if(keep.length<sampleRows.length&&!confirm(t('samples_remove_confirm')))return;
+ if(keep.length<sampleRows.length&&!await askPerson(t('samples_remove_confirm')))return;
  const data=new FormData();data.append('keep',JSON.stringify(keep));files.forEach(f=>data.append('file',f,f.name));
  sampleBusy=true;$('#voice-samples-save').disabled=true;$('#voice-preview-generate').disabled=true;$('#voice-editor-close').disabled=true;
  $('#voice-sample-state').textContent=t('clone_busy');
@@ -232,7 +267,7 @@ async function loadProfiles(){
   title.textContent=p.name+(p.active?' \u00b7 '+t('profile_active'):'');note.textContent=p.note||'';row.className='row';
   facts.textContent=[engineName(p.settings.model),t('settings_summary').replace('{quality}',t({quality:'quality_mode',fast:'fast',super_fast:'super_fast',ultra_fast:'ultra_fast'}[p.settings.quality])).replace('{speed}',p.settings.speed).replace('{echo}',p.settings.echo||0),t(p.shared?'profile_shared':'profile_private')].join(' \u00b7 ');
   const act=(key,body,after)=>{const b=document.createElement('button');b.type='button';b.textContent=t(key);b.onclick=async()=>{
-   if(body.action==='delete'&&!confirm(t('profile_delete_confirm').replace('{name}',p.name)))return;
+   if(body.action==='delete'&&!await askPerson(t('profile_delete_confirm').replace('{name}',p.name)))return;
    try{const r=await api('/voice-profiles/'+p.id,body);await after?.(r);await loadProfiles();}catch(e){notice(e.message);}};row.append(b);return b;};
   act('profile_apply',{action:'apply'},async r=>{await loadProcessing();$('#profiles-state').textContent=t(r.files_match?'profile_applied':'profile_files_changed');}).disabled=p.active;
   act(p.shared?'profile_keep_private':'profile_share',{action:p.shared?'keep_private':'share'});act('profile_delete',{action:'delete'});

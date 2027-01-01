@@ -1,0 +1,17 @@
+{
+  "id": "hebrew-built-in",
+  "version": "0.3.440-rc48",
+  "kind": "better",
+  "order": 30,
+  "title": {
+    "en": "Natural Hebrew comes with setup",
+    "ru": "Естественный иврит сразу при установке",
+    "he": "עברית טבעית כבר בהתקנה"
+  },
+  "text": {
+    "en": "The models that add niqqud to Hebrew are now always installed together with the Hebrew voice engine. There is nothing extra to choose.",
+    "ru": "Модели, которые расставляют огласовки, теперь всегда устанавливаются вместе с голосовым движком для иврита. Выбирать отдельно ничего не нужно.",
+    "he": "המודלים שמוסיפים ניקוד מותקנים עכשיו תמיד יחד עם מנוע הקול בעברית. אין צורך לבחור שום דבר בנפרד."
+  },
+  "date": "2027-01-01"
+}

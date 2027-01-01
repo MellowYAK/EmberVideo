@@ -1,0 +1,17 @@
+{
+  "id": "one-language",
+  "version": "0.3.440-rc42",
+  "kind": "fixed",
+  "order": 10,
+  "title": {
+    "en": "One language on every page",
+    "ru": "Один язык на всех страницах",
+    "he": "שפה אחת בכל הדפים"
+  },
+  "text": {
+    "en": "Some pages opened in Hebrew whatever language was chosen. Every page now follows your choice.",
+    "ru": "Некоторые страницы открывались на иврите независимо от выбора. Теперь все страницы следуют выбранному языку.",
+    "he": "חלק מהדפים נפתחו בעברית גם כשנבחרה שפה אחרת. עכשיו כל דף נפתח בשפה שבחרתם."
+  },
+  "date": "2026-12-31"
+}

@@ -1,3 +1,11 @@
+## Next — what is new, with pictures, and a clear Delete
+
+- "What's new and versions" shows each version with its new features, improvements and fixes, with a picture and a short text in three languages, back to RC39. Older notes stay below.
+- The update card shows the same cards for the new version before it is installed. Pictures come from the release itself. `docs/WHATS_NEW.md` explains what every new feature must add.
+- Deleting a voice looked as if nothing happened when the disk was busy: saving could take many seconds and the page said nothing. The card now fades at once, a message names the voice and offers Undo, and a failure is explained.
+- "Deleted voices" in the Voice library brings back deleted voices. Deleting only hides a voice; its files stay on the computer. MCP: `manage_chat_voice` has `list_deleted` and `restore`.
+- Questions in the voice pages are shown inside the page, because a browser can silently block its own confirmation window.
+
 ## 0.3.440-rc48 — update signal, voice folders, My videos, templates and Spark
 
 - Voices of one person can be kept in one folder in the Voice library, each with its own variation, such as angry, sad or sarcastic. The voice list on Create audio is grouped in the same way. Voice files and IDs do not change.

@@ -1,0 +1,18 @@
+{
+  "id": "voice-profiles",
+  "version": "0.3.440-rc39",
+  "kind": "new",
+  "order": 10,
+  "title": {
+    "en": "Save the sound you like",
+    "ru": "Сохраните удачное звучание",
+    "he": "שומרים את הצליל שאהבתם"
+  },
+  "text": {
+    "en": "A profile keeps every setting that shapes a voice. Try something else and come back in one click, or move a voice with its profiles to another computer.",
+    "ru": "Профиль хранит все настройки голоса. Пробуйте другое и возвращайтесь одним нажатием или перенесите голос с профилями на другой компьютер.",
+    "he": "פרופיל שומר את כל ההגדרות שמעצבות קול. אפשר לנסות משהו אחר ולחזור בלחיצה, או להעביר קול עם הפרופילים שלו למחשב אחר."
+  },
+  "date": "2026-12-31",
+  "link": "/#processing"
+}

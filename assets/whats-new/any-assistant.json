@@ -1,0 +1,18 @@
+{
+  "id": "any-assistant",
+  "version": "0.3.440-rc45",
+  "kind": "better",
+  "order": 10,
+  "title": {
+    "en": "Works with any AI assistant",
+    "ru": "Работает с любым ИИ-помощником",
+    "he": "עובד עם כל עוזר AI"
+  },
+  "text": {
+    "en": "You can control Ember from any AI assistant that supports MCP. The pages and guides no longer speak about one product only.",
+    "ru": "Ember управляется из любого ИИ-помощника с поддержкой MCP. Страницы и инструкции больше не говорят только об одном продукте.",
+    "he": "אפשר להפעיל את Ember מכל עוזר AI שתומך ב־MCP. הדפים וההסברים כבר לא מדברים רק על מוצר אחד."
+  },
+  "date": "2027-01-01",
+  "link": "/#connections"
+}

@@ -1,8 +1,9 @@
 {
  "id": "my-videos",
- "version": "next",
+ "version": "0.3.440-rc48",
  "kind": "new",
  "order": 1,
+ "date": "2027-01-01",
  "title": {
   "en": "My videos: where each one belongs",
   "ru": "Мои видео: что и куда загружено",

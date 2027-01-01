@@ -1,0 +1,17 @@
+{
+  "id": "projects-safe",
+  "version": "0.3.440-rc43",
+  "kind": "new",
+  "order": 10,
+  "title": {
+    "en": "Projects are kept apart from the program",
+    "ru": "Проекты хранятся отдельно от программы",
+    "he": "הפרויקטים נשמרים בנפרד מהתוכנה"
+  },
+  "text": {
+    "en": "Projects, media and connected accounts are kept in your Windows user folder. Updating, moving or reinstalling Ember does not touch them.",
+    "ru": "Проекты, медиа и подключённые аккаунты хранятся в папке пользователя Windows. Обновление, перенос или переустановка Ember их не затрагивает.",
+    "he": "הפרויקטים, המדיה והחשבונות המחוברים נשמרים בתיקיית המשתמש של Windows. עדכון, העברה או התקנה מחדש של Ember לא נוגעים בהם."
+  },
+  "date": "2026-12-31"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "hebrew-recording-fix",
+  "version": "0.3.440-rc47",
+  "kind": "fixed",
+  "order": 20,
+  "title": {
+    "en": "Hebrew recordings work again",
+    "ru": "Записи на иврите снова работают",
+    "he": "הקלטות בעברית חזרו לעבוד"
+  },
+  "text": {
+    "en": "In version 46, a Hebrew recording with the new niqqud could fail when the computer worked without internet access to the model. It now works offline.",
+    "ru": "В версии 46 запись на иврите с новыми огласовками могла не создаться без доступа к модели в интернете. Теперь всё работает офлайн.",
+    "he": "בגרסה 46 הקלטה בעברית עם הניקוד החדש יכלה להיכשל בלי גישה למודל באינטרנט. עכשיו היא עובדת גם בלי חיבור."
+  },
+  "date": "2027-01-01"
+}

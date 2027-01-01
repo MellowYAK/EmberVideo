@@ -581,7 +581,11 @@ def add_chat_training_recording(session_id:str,file:ChatImageFile)->dict:
         return result
 
 @mcp.tool(description=t('manage_chat_voice'),annotations=ToolAnnotations(readOnlyHint=False,destructiveHint=True,openWorldHint=False))
-def manage_chat_voice(voice_id:str,action:Literal['rename','archive'],name:str='')->dict:
+def manage_chat_voice(action:Literal['rename','archive','restore','list_deleted'],voice_id:str='',name:str='')->dict:
+    if action=='list_deleted':return dict(voices=[{k:v.get(k) for k in ('id','name','language','category')} for v in audio_client.request('/deleted-voices')])
+    if action=='restore':
+        if voice_id not in {v['id'] for v in audio_client.request('/deleted-voices')}:raise ValueError(t('missing'))
+        return audio_client.request('/voices/'+voice_id+'/restore',{})
     voice=next((v for v in audio_client.request('/voices') if v['id']==voice_id and voice_id!='general'),None)
     if not voice:raise ValueError(t('missing'))
     path='/voices/'+voice_id

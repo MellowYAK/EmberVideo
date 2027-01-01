@@ -1,0 +1,18 @@
+{
+  "id": "natural-hebrew",
+  "version": "0.3.440-rc46",
+  "kind": "new",
+  "order": 10,
+  "title": {
+    "en": "Hebrew that sounds natural",
+    "ru": "Иврит звучит естественно",
+    "he": "עברית שנשמעת טבעית"
+  },
+  "text": {
+    "en": "Hebrew text gets niqqud automatically and sentences are read as connected speech in full quality. The faster way of reading is still there to choose.",
+    "ru": "Текст на иврите получает огласовки автоматически, а предложения читаются слитно и в полном качестве. Быстрый способ чтения тоже доступен.",
+    "he": "הטקסט מקבל ניקוד לבד, והמשפטים נקראים ברצף ובאיכות מלאה. אפשר עדיין לבחור בקריאה המהירה יותר."
+  },
+  "date": "2027-01-01",
+  "link": "/#processing"
+}

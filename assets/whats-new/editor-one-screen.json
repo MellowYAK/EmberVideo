@@ -1,0 +1,18 @@
+{
+  "id": "editor-one-screen",
+  "version": "0.3.440-rc40",
+  "kind": "new",
+  "order": 20,
+  "title": {
+    "en": "The video editor fits one screen",
+    "ru": "Видеоредактор на одном экране",
+    "he": "עורך הווידאו במסך אחד"
+  },
+  "text": {
+    "en": "Media, preview, settings and timeline are visible together, and you choose whether a picture is shown whole or fills the frame.",
+    "ru": "Медиа, просмотр, настройки и таймлайн видны вместе. Можно выбрать, показать картинку целиком или заполнить кадр.",
+    "he": "המדיה, התצוגה, ההגדרות וציר הזמן נמצאים יחד, ואפשר לבחור אם תמונה תוצג במלואה או תמלא את המסך."
+  },
+  "date": "2026-12-31",
+  "link": "/scene-builder"
+}

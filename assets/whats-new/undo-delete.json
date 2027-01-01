@@ -1,0 +1,17 @@
+{
+  "id": "undo-delete",
+  "version": "next",
+  "kind": "better",
+  "order": 20,
+  "title": {
+    "en": "Undo a deleted voice",
+    "ru": "Удалённый голос можно вернуть",
+    "he": "אפשר להחזיר קול שנמחק"
+  },
+  "text": {
+    "en": "Deleting a voice shows what is happening at once, even when the disk is busy. You can undo it, and \"Deleted voices\" in the library brings back older ones.",
+    "ru": "При удалении голоса сразу видно, что происходит, даже если диск занят. Удаление можно отменить, а «Удалённые голоса» в библиотеке вернут и старые.",
+    "he": "כשמוחקים קול רואים מיד מה קורה, גם כשהדיסק עמוס. אפשר לבטל את המחיקה, והכפתור \"קולות שנמחקו\" בספרייה מחזיר גם קולות ישנים."
+  },
+  "link": "/#library"
+}

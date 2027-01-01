@@ -1,0 +1,17 @@
+{
+  "id": "phone-layout",
+  "version": "0.3.440-rc41",
+  "kind": "new",
+  "order": 10,
+  "title": {
+    "en": "Made for the phone too",
+    "ru": "Удобно и на телефоне",
+    "he": "נוח גם בטלפון"
+  },
+  "text": {
+    "en": "Every page fits a phone screen without moving sideways, with a menu button at the top and controls that are easy to press.",
+    "ru": "Каждая страница помещается на экране телефона без прокрутки вбок, с кнопкой меню сверху и удобными элементами.",
+    "he": "כל דף מתאים למסך של טלפון בלי לזוז לצדדים, עם כפתור תפריט למעלה ופקדים שקל ללחוץ עליהם."
+  },
+  "date": "2026-12-31"
+}

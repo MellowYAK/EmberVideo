@@ -1,0 +1,17 @@
+{
+  "id": "update-notice",
+  "version": "0.3.440-rc48",
+  "kind": "new",
+  "order": 20,
+  "title": {
+    "en": "An update notice you cannot miss",
+    "ru": "Заметное сообщение об обновлении",
+    "he": "הודעת עדכון שרואים מיד"
+  },
+  "text": {
+    "en": "Red means a new version is waiting, green means you are up to date. It is on the home page, in the menu and on the icon near the clock, and it is checked every two hours.",
+    "ru": "Красный: есть новая версия, зелёный: у вас последняя. Видно на главной, в меню и на значке у часов. Проверка каждые два часа.",
+    "he": "אדום אומר שיש גרסה חדשה, וירוק אומר שהכול מעודכן. רואים את זה בדף הבית, בתפריט ובסמל ליד השעון, והבדיקה חוזרת כל שעתיים."
+  },
+  "date": "2027-01-01"
+}

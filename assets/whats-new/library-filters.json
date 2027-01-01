@@ -1,0 +1,18 @@
+{
+  "id": "library-filters",
+  "version": "0.3.440-rc46",
+  "kind": "better",
+  "order": 20,
+  "title": {
+    "en": "A voice library that is easy to search",
+    "ru": "Удобный поиск в библиотеке голосов",
+    "he": "ספריית קולות שקל לחפש בה"
+  },
+  "text": {
+    "en": "Filters by language, gender, type and tag work right away. Every voice shows whether it is trained, made from a sample or built in, and has its own menu.",
+    "ru": "Фильтры по языку, полу, типу и тегу работают сразу. Видно, обучен ли голос, сделан по образцу или встроен, и у каждого есть своё меню.",
+    "he": "הסינון לפי שפה, מין, סוג ותגית עובד מיד. ליד כל קול רואים אם הוא מאומן, מדוגמה או מובנה, ולכל קול יש תפריט משלו."
+  },
+  "date": "2027-01-01",
+  "link": "/#library"
+}

@@ -1,8 +1,9 @@
 {
   "id": "spark",
-  "version": "next",
+  "version": "0.3.440-rc48",
   "kind": "new",
   "order": 1,
+  "date": "2027-01-01",
   "title": {
     "en": "Spark: control Ember without an MCP connection",
     "ru": "Spark: управление Ember без подключения MCP",

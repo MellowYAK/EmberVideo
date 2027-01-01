@@ -7,7 +7,7 @@ from ember_video import auth
 sys.path.insert(0,str(ROOT/'scripts'))
 import local_services
 from fastapi import FastAPI,Request,HTTPException
-from fastapi.responses import FileResponse,JSONResponse
+from fastapi.responses import FileResponse,JSONResponse,Response
 from pydantic import BaseModel,Field
 from ember_video import manage
 from contextlib import asynccontextmanager
@@ -53,7 +53,7 @@ def css():return FileResponse(ROOT/'ember_video/voice_panel.css')
 def hub_css():return FileResponse(ROOT/'ember_video/hub.css')
 @app.get('/status')
 def status():
-    return dict(services={k:v for k,v in local_services.status().items() if k in SERVICES and (k!='video_relay' or v.get('installed'))},pending=auth.pending(),url=__import__('scripts.configure_mcp',fromlist=['current_url']).current_url(ROOT)+'/mcp',install_root=str(ROOT),version=(ROOT/'VERSION').read_text().strip(),update=__import__('ember_video.release_updates',fromlist=['update_status']).update_status(),labels={k.removeprefix('server.video.').removeprefix('ui.local_voice.'):v for k,v in catalog().items() if k.startswith(('server.video.','ui.local_voice.shell_'))})
+    return dict(services={k:v for k,v in local_services.status().items() if k in SERVICES and (k!='video_relay' or v.get('installed'))},pending=auth.pending(),url=__import__('scripts.configure_mcp',fromlist=['current_url']).current_url(ROOT)+'/mcp',install_root=str(ROOT),version=(ROOT/'VERSION').read_text().strip(),update=__import__('ember_video.release_updates',fromlist=['update_status']).update_status(),labels={k.removeprefix('server.video.').removeprefix('ui.local_voice.'):v for k,v in catalog().items() if k.startswith(('server.video.','ui.local_voice.shell_','ui.local_voice.whats_new_'))})
 @app.post('/service/{name}/{action}')
 def service(name:str,action:str):
     if name not in SERVICES or action not in ('start','stop'):raise HTTPException(400,t('invalid'))
@@ -137,6 +137,12 @@ def update_status():
 def update_check():
     from ember_video.release_updates import check_updates
     return check_updates()
+@app.get('/updates/picture/{ident}')
+def update_picture(ident:str):
+    from ember_video.release_updates import picture
+    content=picture(ident)
+    if not content:raise HTTPException(404)
+    return Response(content,media_type='image/webp')
 @app.post('/update-stage')
 def update_stage():
     from ember_video.release_updates import stage_update

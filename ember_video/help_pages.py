@@ -3,8 +3,10 @@ import html,json,re
 from fastapi import APIRouter,Query
 from fastapi.responses import HTMLResponse,FileResponse
 from .i18n import ROOT,CATALOGS,ENGLISH,language,selected
+from . import whats_new
 
 router=APIRouter()
+router.include_router(whats_new.router)
 SECTIONS=('start','projects','voice','training','editing','captions','images','motion','assets','music','sounds','publishing','tracking','chat','troubleshooting','dubbing','recovery','avoid','enhance')
 LINKS=('/','/#home','/#studio','/#clone','/scene-builder','/#video','/text-image','/image-video','/#tools','/#music','/#sounds','/#social','/activity','/#api','http://127.0.0.1:8892','/dubbing-studio','/recovery','/word-avoidance','/enhance')
 
@@ -21,7 +23,7 @@ def render(page,lang):
     if page=='help':
         body+='<div class="grid">'+''.join(f'<article id="{key}"><h2>{t(key+"_title")}</h2>{short(key)}<a href="{url}">{t("open")}</a></article>' for key,url in zip(SECTIONS,LINKS))+'</div>'
     else:
-        body+=f'<article><h2>{t("version")} <bdi>{html.escape((ROOT/"VERSION").read_text().strip())}</bdi></h2><p>{t("about_body")}</p><a href="/help/readme">{t("archive")}</a></article><details class="history"><summary>{t("history")} ({len(releases)})</summary><p>{t("history_note")}</p>'
+        body+=f'<article><h2>{t("version")} <bdi>{html.escape((ROOT/"VERSION").read_text().strip())}</bdi></h2><p>{t("about_body")}</p><a href="/help/readme">{t("archive")}</a></article>{whats_new.render(lang,tr)}<details class="history"><summary>{t("history")} ({len(releases)})</summary><p>{t("history_note")}</p>'
         def written(row):return all(row[k] in (ENGLISH if lang=='en' else cat) for k in ('added','changed','compatibility'))
         # Notes that exist only in Russian stay available, in one group after the translated ones.
         older=[row for row in releases if not written(row)]

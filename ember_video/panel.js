@@ -34,7 +34,16 @@ el('start-selected').onclick=()=>{if(!selection.size){el('message').textContent=
 let lastDiagnostics=null,updateBusy=false;
 function l(key){return labels['hub_'+key]||key;}
 function renderUpdates(u){if(!u)return;const summary=el('update-summary');summary.replaceChildren();summary.append(node('p',l('update_installed')+': '+(u.installed||'')));summary.append(node('p',l('update_available')+': '+(u.version||l('update_unknown'))));summary.append(node('p',l('update_state_'+u.status)+(u.error?' '+l('update_error_'+u.error):'')));const releaseNotes=typeof u.notes==='object'&&u.notes!==null?(u.notes[uiLanguage]||u.notes.en||''):u.notes;
-if(releaseNotes){const details=node('details'),title=node('summary',l('update_changes'));const notes=node('p',releaseNotes);notes.className='release-text';details.append(title,notes);details.open=!!el('update-notes').querySelector('details')?.open;el('update-notes').replaceChildren(details);}
+const fresh=(typeof u.notes==='object'&&u.notes?.features)||[],shown=[u.version,labels.whats_new_title,fresh.length,releaseNotes].join('|'),box=el('update-notes');
+if((releaseNotes||fresh.length)&&box.dataset.shown!==shown){
+ box.dataset.shown=shown;box.replaceChildren();
+ if(fresh.length){const title=node('h3',labels.whats_new_title+' '),version=document.createElement('bdi');version.textContent=u.version||'';title.append(version);const grid=node('div');grid.className='new-features';
+  for(const f of fresh){const card=node('article'),kind=node('span',labels['whats_new_'+f.kind]);kind.className='kind '+f.kind;
+   if(f.picture){const img=document.createElement('img');img.src='/updates/picture/'+encodeURIComponent(f.id);img.alt=f.title[uiLanguage];img.width=1280;img.height=720;img.onerror=()=>img.remove();card.append(img);}
+   card.append(kind,node('h4',f.title[uiLanguage]),node('p',f.text[uiLanguage]));grid.append(card);}
+  box.append(title,grid);}
+ if(releaseNotes){const details=node('details'),title=node('summary',l('update_changes')),notes=node('p',releaseNotes);notes.className='release-text';details.append(title,notes);details.open=!fresh.length;box.append(details);}
+}
 if(u.retry_at)summary.append(node('p',l('update_retry_at')+': '+new Date(u.retry_at*1000).toLocaleString(({en:'en-GB',ru:'ru-RU',he:'he-IL'})[uiLanguage])));
 
 if(u.status==='downloading'){

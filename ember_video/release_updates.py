@@ -20,11 +20,13 @@ from pathlib import Path
 
 import httpx
 
+from ember_video import whats_new
 from ember_video.config import ROOT
 
 _REPO = "MellowYAK/EmberVideo"
 _API = "https://api.github.com/repos/" + _REPO
 _WEB = "https://github.com/" + _REPO
+_PICTURES = {}
 _RETRY_AT = 0
 _LOCK = threading.Lock()
 _CACHE = {"status": "not_checked", "available": False, "version": None,
@@ -242,10 +244,50 @@ def _release_notes(tag, fallback):
         data = response.json()
         if not isinstance(data, dict) or data.get("version") != tag[1:]:
             return fallback
-        return {key: value[:16384] for key, value in data.items()
-                if key in ("ru", "he", "en") and isinstance(value, str)} or fallback
+        notes = {key: value[:16384] for key, value in data.items()
+                 if key in ("ru", "he", "en") and isinstance(value, str)}
+        features = _features(data)
+        if features:
+            notes["features"] = features
+        return notes or fallback
     except (httpx.HTTPError, ValueError):
         return fallback
+
+
+def _features(data):
+    """New features of a release, with their texts. Unreadable rows are left out."""
+    rows = []
+    for value in data["features"][:40] if isinstance(data.get("features"), list) else []:
+        try:
+            row = whats_new.checked({**value, "version": data["version"], "link": ""})
+        except (KeyError, TypeError, ValueError):
+            continue
+        rows.append({key: row[key] for key in ("id", "kind", "title", "text", "picture")})
+    return rows
+
+
+def picture(ident):
+    """Picture of a feature in the found release; only names listed in that release are fetched."""
+    notes = _CACHE.get("notes")
+    rows = notes.get("features", []) if isinstance(notes, dict) else []
+    tag = _CACHE.get("release_tag") or ""
+    if not any(row["id"] == ident and row["picture"] for row in rows):
+        return None
+    local = whats_new.FOLDER / (ident + ".webp")
+    if local.is_file():
+        return local.read_bytes()
+    if (tag, ident) not in _PICTURES:
+        url = "https://raw.githubusercontent.com/" + _REPO + "/" + tag + "/assets/whats-new/" + ident + ".webp"
+        try:
+            with httpx.Client(timeout=12, trust_env=False, follow_redirects=False) as client:
+                response = client.get(url)
+        except httpx.HTTPError:
+            return None
+        content = response.content
+        if response.status_code != 200 or len(content) > 1024 * 1024 or content[8:12] != b"WEBP":
+            return None
+        _PICTURES[tag, ident] = content
+    return _PICTURES[tag, ident]
 
 
 def _public_release_manifest():

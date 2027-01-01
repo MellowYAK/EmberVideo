@@ -83,3 +83,12 @@ def test_folder_is_kept_outside_the_voice_file(client):
     assert made.status_code==200 and made.json()['voices'][0]['group']=='Mike B'
     data=json.loads((s.voices_dir(s.HOME)/(MINE+'.json')).read_text(encoding='utf-8'))
     assert 'group' not in data and data==json.loads(before)
+
+def test_deleted_voice_can_come_back(client):
+    head={'x-ember-request':'1'}
+    for vid in (MINE,'library_joe'):
+        assert client.post(f'/voices/{vid}/archive',headers=head).status_code==200
+        assert vid not in [v['id'] for v in client.get('/voices').json()]
+        assert vid in [v['id'] for v in client.get('/deleted-voices').json()]
+        assert client.post(f'/voices/{vid}/restore',headers=head).json()['id']==vid
+        assert vid in [v['id'] for v in client.get('/voices').json()] and client.post(f'/voices/{vid}/restore',headers=head).status_code==404

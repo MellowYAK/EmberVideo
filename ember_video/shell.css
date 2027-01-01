@@ -120,6 +120,8 @@ html:not([dir=rtl]) .shell-group[open]>summary:after{transform:rotate(90deg)}
 }
 /* Second round: links, tabs that slide on a phone, the recovery page and release notes. */
 .has-shell main a:not([class]){color:var(--accent);text-underline-offset:3px}
+.new-features{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px;margin:10px 0 16px}.new-features article:not(:has(img)){align-self:start}.new-features article{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;padding:0 0 12px}.new-features article>:not(img){margin-inline:16px}.new-features img{display:block;width:100%;height:auto;border-bottom:1px solid var(--line)}.new-features h4{margin-block:8px 4px;font-size:16px}.new-features p{margin-block:0;font-size:14px;line-height:1.6}
+.kind{display:inline-block;font-size:12px;font-weight:700;padding:1px 10px;border-radius:999px;margin-top:12px}.kind.new{background:#e7e4ff;color:#3b2fae}.kind.better{background:#dff3e6;color:#145c33}.kind.fixed{background:#fdeed3;color:#744a00}
 .has-shell .release-text{white-space:pre-line;color:var(--ink);line-height:1.6}
 .recovery-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px;align-items:start}
 .recovery-page .card{background:#fff;border:1px solid var(--line)}.recovery-page .card h2{margin:0 0 12px}

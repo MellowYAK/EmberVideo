@@ -1,0 +1,17 @@
+{
+  "id": "three-languages",
+  "version": "0.3.440-rc44",
+  "kind": "new",
+  "order": 10,
+  "title": {
+    "en": "English, Russian and Hebrew",
+    "ru": "Английский, русский и иврит",
+    "he": "אנגלית, רוסית ועברית"
+  },
+  "text": {
+    "en": "The whole interface is available in three languages, and Hebrew is laid out from right to left. Change the language at the bottom of the menu.",
+    "ru": "Весь интерфейс доступен на трёх языках, а иврит расположен справа налево. Язык меняется внизу меню.",
+    "he": "כל הממשק זמין בשלוש שפות, והעברית מסודרת מימין לשמאל. מחליפים שפה בתחתית התפריט."
+  },
+  "date": "2026-12-31"
+}

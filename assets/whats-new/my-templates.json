@@ -1,8 +1,9 @@
 {
  "id": "my-templates",
- "version": "next",
+ "version": "0.3.440-rc48",
  "kind": "new",
  "order": 2,
+ "date": "2027-01-01",
  "title": {
   "en": "My templates: reuse the style of a video",
   "ru": "Мои шаблоны видео: стиль для новых видео",

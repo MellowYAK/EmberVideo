@@ -1,0 +1,17 @@
+{
+  "id": "whats-new",
+  "version": "next",
+  "kind": "new",
+  "order": 10,
+  "title": {
+    "en": "What's new, with pictures",
+    "ru": "Что нового, с картинками",
+    "he": "מה חדש, עם תמונות"
+  },
+  "text": {
+    "en": "Every version now has its own page section: what was added, improved and fixed, with pictures. The same cards appear before you install an update.",
+    "ru": "У каждой версии теперь свой раздел: что добавлено, улучшено и исправлено, с картинками. Те же карточки видны до установки обновления.",
+    "he": "לכל גרסה יש עכשיו חלק משלה: מה נוסף, מה שופר ומה תוקן, עם תמונות. אותם כרטיסים מופיעים גם לפני שמתקינים עדכון."
+  },
+  "link": "/about"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "uninstall-choice",
+  "version": "0.3.440-rc39",
+  "kind": "better",
+  "order": 20,
+  "title": {
+    "en": "You choose what to remove",
+    "ru": "Вы решаете, что удалить",
+    "he": "אתם בוחרים מה להסיר"
+  },
+  "text": {
+    "en": "Uninstalling asks what to remove: only the program, everything, or a choice of voices, projects, settings and models, with sizes.",
+    "ru": "При удалении можно выбрать: только программу, всё сразу или отдельно голоса, проекты, настройки и модели с указанием размера.",
+    "he": "בהסרת התוכנה בוחרים מה למחוק: רק את התוכנה, הכול, או בחירה של קולות, פרויקטים, הגדרות ומודלים, עם הגודל של כל אחד."
+  },
+  "date": "2026-12-31"
+}

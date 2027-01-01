@@ -557,6 +557,24 @@ def archive_voice(vid:str):
             value['hidden']=True;write_json(voices_dir(HOME)/(vid+'.json'),value)
         return {'id':vid,'hidden':True}
 
+def deleted_voices():
+    """Voices a person removed. Recordings that only serve as a newer sample of another voice have no language."""
+    return [v for v in profiles(True) if v.get('hidden') and (v['id'].startswith('library_') or v.get('language'))]
+
+@app.get('/deleted-voices')
+def read_deleted_voices():return localized_names(deleted_voices())
+
+@app.post('/voices/{vid}/restore')
+def restore_voice(vid:str):
+    with voice_edit_lock:
+        value=next((v for v in deleted_voices() if v['id']==vid),None)
+        if not value:raise HTTPException(404,text('ui.local_voice.voice_missing'))
+        if vid.startswith('library_'):
+            target=HOME/'library-overrides.json';saved=read_json(target);saved[vid].pop('hidden');write_json(target,saved)
+        else:
+            target=voices_dir(HOME)/(vid+'.json');data=read_json(target);data.pop('hidden');write_json(target,data)
+        return next(v for v in listed() if v['id']==vid)
+
 @app.get('/processing')
 def processing():return with_training_models(HOME,read_processing(HOME))
 

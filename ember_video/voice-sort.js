@@ -78,7 +78,7 @@ form.onsubmit=async e=>{e.preventDefault();try{await store();next();}catch(err){
 form.addEventListener('input',()=>dirty=true);form.addEventListener('change',()=>dirty=true);
 $('#sort-filter').onchange=drawList;$('#sort-search').oninput=drawList;
 $('#sort-prepare').onclick=async()=>{
- const button=$('#sort-prepare'),result=$('#sort-result');if(!confirm(t('sort_prepare_confirm')))return;button.disabled=true;result.textContent=t('sort_preparing');
+ const button=$('#sort-prepare'),result=$('#sort-result');if(!await askPerson(t('sort_prepare_confirm')))return;button.disabled=true;result.textContent=t('sort_preparing');
  try{const made=await api('/voice-packs/share-many',{permission:true});result.replaceChildren();const done=make('p');done.textContent=t('sort_prepared').replace('{count}',made.ready.length)+' '+made.folder;result.append(done);for(const x of made.skipped){const p=make('p','voice-warning');p.textContent=x.name+': '+(x.error||t('sort_missing')+' '+x.missing.map(k=>t('sort_need_'+k)).join(', '));result.append(p);}}
  catch(e){result.textContent=e.message;}finally{drawList();}
 };
