@@ -134,8 +134,13 @@ No. Everything is available in Ember's own interface. The MCP server is an extra
 The server follows the MCP standard, over HTTP or stdio, and is not tied to one app. An app on the same PC can use the local address. An online one, such as ChatGPT, needs a public HTTPS address that you set up.
 </details>
 
+<details><summary><b>Can an assistant control Ember without MCP or internet?</b></summary><br>
+
+Yes. [Spark](docs/SPARK.md) is a command in the Ember folder that does what the MCP server and the interface do, on your PC only. Publishing, stock clips and downloads still need internet.
+</details>
+
 ## For developers
 
-[Architecture](docs/ARCHITECTURE.md) · [Voices](docs/LOCAL_VOICE.md) · [Voice training](docs/VOICE_TRAINING.md) · [Images](docs/LOCAL_IMAGE_STUDIO.md) · [Animation](docs/IMAGE_VIDEO.md) · [Changelog](CHANGELOG.md)
+[Architecture](docs/ARCHITECTURE.md) · [Voices](docs/LOCAL_VOICE.md) · [Voice training](docs/VOICE_TRAINING.md) · [Images](docs/LOCAL_IMAGE_STUDIO.md) · [Animation](docs/IMAGE_VIDEO.md) · [Spark](docs/SPARK.md) · [Changelog](CHANGELOG.md)
 
 If Ember is useful to you, a ⭐ helps other people find it.
