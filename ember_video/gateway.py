@@ -704,10 +704,18 @@ def media_request(request_id,path,body):
         auth.put(connection,'media_request',request_id,dict(id=result['id'],fingerprint=fingerprint,receipt=result))
         return dict(result,monitor_url=activity_link(body.get('project_id','')))
 
+@mcp.tool(description=t('visual_list_tool'),annotations=READ)
+def list_visual_models()->dict:
+    return audio_client.request('/visual-engines/models')
+
+@mcp.tool(description=t('visual_defaults_tool'),annotations=WRITE)
+def set_visual_defaults(image_model:str|None=None,video_model:str|None=None,model:str='',card:str|None=None)->dict:
+    return audio_client.request('/visual-engines/defaults',dict(image=image_model,video=video_model,model=model,card=card))
+
 @mcp.tool(description=t('t2i_guide'),annotations=WRITE)
-def create_text_image(request_id:str,name:str,prompt:str,orientation:Literal['portrait','landscape','square']='portrait',quality:Literal['fast','quality']='fast',seed:int=42,project_id:str='')->dict:
+def create_text_image(request_id:str,name:str,prompt:str,orientation:Literal['portrait','landscape','square']='portrait',quality:Literal['fast','quality']='fast',seed:int=42,project_id:str='',model:str='')->dict:
     from ember_video.text_image import Generate
-    body=Generate(request_id=request_id,name=name,prompt=prompt,orientation=orientation,quality=quality,seed=seed,project_id=project_id)
+    body=Generate(request_id=request_id,name=name,prompt=prompt,orientation=orientation,quality=quality,seed=seed,project_id=project_id,model=model)
     return media_request(request_id,'/text-image/jobs',body.model_dump())
 
 @mcp.tool(description=t('t2i_status_tool'),annotations=READ)
@@ -722,15 +730,15 @@ def cancel_text_image_job(job_id:str)->dict:
     return audio_client.request('/text-image/jobs/'+media_id(job_id)+'/cancel',{})
 
 @mcp.tool(description=t('i2v_guide'),annotations=WRITE)
-def create_image_video(request_id:str,image_id:str,name:str,prompt:str,orientation:Literal['landscape','portrait','square']='landscape',frames:Literal[25,49,73,97]=49,seed:int=42,project_id:str='',quality:Literal['standard','hd_fast','hd']='hd_fast')->dict:
+def create_image_video(request_id:str,image_id:str,name:str,prompt:str,orientation:Literal['landscape','portrait','square']='landscape',frames:int=49,seed:int=42,project_id:str='',quality:Literal['','standard','hd_fast','hd']='',model:str='')->dict:
     from ember_video.image_video import Generate
-    body=Generate(image_id=image_id,name=name,prompt=prompt,orientation=orientation,frames=frames,seed=seed,project_id=project_id,quality=quality)
+    body=Generate(image_id=image_id,name=name,prompt=prompt,orientation=orientation,frames=frames,seed=seed,project_id=project_id,quality=quality,model=model)
     return media_request(request_id,'/image-video/jobs',body.model_dump())
 
 @mcp.tool(description=t('i2v_continue_guide'),annotations=WRITE)
-def continue_image_video(request_id:str,source_kind:Literal['clip','video'],source_id:str,name:str,prompt:str,orientation:Literal['landscape','portrait','square']='landscape',frames:Literal[25,49,73,97]=49,seed:int=42,project_id:str='',quality:Literal['standard','hd_fast','hd']='hd_fast')->dict:
+def continue_image_video(request_id:str,source_kind:Literal['clip','video'],source_id:str,name:str,prompt:str,orientation:Literal['landscape','portrait','square']='landscape',frames:int=49,seed:int=42,project_id:str='',quality:Literal['','standard','hd_fast','hd']='',model:str='')->dict:
     from ember_video.image_video import Generate
-    body=Generate(source_kind=source_kind,source_id=source_id,name=name,prompt=prompt,orientation=orientation,frames=frames,seed=seed,project_id=project_id,quality=quality)
+    body=Generate(source_kind=source_kind,source_id=source_id,name=name,prompt=prompt,orientation=orientation,frames=frames,seed=seed,project_id=project_id,quality=quality,model=model)
     return media_request(request_id,'/image-video/jobs',body.model_dump())
 
 @mcp.tool(description=t('i2v_append_guide'),annotations=WRITE)

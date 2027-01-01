@@ -2,6 +2,8 @@
 
 The existing audio workbench on port 8890 serves `/text-image` and `/image-video`. Both use stable media asset IDs and existing project attachments; no parallel project store is created. The supervisor on 8892 controls the text-image process and animation admission independently. Animation loads its GPU worker only for a job; disabling admission refuses new jobs and refuses to interrupt active work.
 
+Since the version after 0.3.440-rc48 the model, the graphics card and other engines are chosen on `/visual-engines`; see [VISUAL_ENGINES.md](VISUAL_ENGINES.md). This document describes the original Z-Image Q5 engine.
+
 ## Installed runtime, 2026-10-29
 
 - RTX 3050 8 GB, Windows. `E:/EmberVideo/t2i`, derived from the physical voice-runtime parent.
@@ -31,4 +33,4 @@ Library contains 340 active tracks (about 863 minutes) after expansion. Addition
 
 ## Limits
 
-Model/runtime installation is machine-local and not bundled in Git. A new machine needs the same verified runtime files; the UI reports missing installation instead of downloading silently. English descriptions are recommended; exact lettering and Hebrew text should be composed in the editor. Image-to-video retains the existing small LTX resolution and short segments, with possible motion/detail drift. This release does not claim seamless infinite animation or cloud generation.
+Model/runtime installation is machine-local and not bundled in Git. A new machine needs the same verified runtime files; the UI reports a missing installation and downloads a model only when the person starts it on the engines page. English descriptions are recommended; exact lettering and Hebrew text should be composed in the editor. Image-to-video retains the existing small LTX resolution and short segments, with possible motion/detail drift. This release does not claim seamless infinite animation or cloud generation.

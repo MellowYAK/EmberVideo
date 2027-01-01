@@ -10,3 +10,9 @@
 .has-shell .studio #engine{background:#fdf0d9;color:#7a4a05;border:0;border-radius:20px;padding:3px 12px}.has-shell .studio #engine.on{background:#dff3e4;color:#14532d}.studio #image-fields:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.7fr);gap:16px;align-items:center}
 .has-shell .studio form>details,.has-shell .studio .card>details{margin-bottom:16px}.has-shell .studio details+button{margin-top:4px}
 .has-shell .studio .card{padding:16px 20px}.has-shell .studio label{margin-bottom:8px}.has-shell .studio .layout textarea{height:84px}.has-shell .studio details{margin:8px 0}.has-shell .studio form>details{margin-bottom:12px}
+/* Engines page and the model picker. */
+.studio .model-info{margin:-4px 0 12px;font-size:13px;color:var(--muted)}.studio .problem{color:#ab2644}
+.engines .models{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:16px;margin-bottom:20px}.engines section.card{margin-bottom:20px}.engines .model-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.engines .model-head h3{margin:0;flex:1 1 auto}
+.engines .tag{background:#eceef4;color:var(--ink);border-radius:20px;padding:2px 10px;letter-spacing:0}.engines .tag.on{background:#dff3e4;color:#14532d}.engines .facts,.engines #cards{margin:0 0 12px;padding-inline-start:20px;font-size:14px}.engines p{overflow-wrap:anywhere}
+.engines .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.engines .actions .primary{width:auto}.engines progress{width:100%;accent-color:var(--accent)}.engines .confirm{background:#f1f3f8;border-radius:10px;padding:10px 12px;font-size:14px}
+.engines .connection{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:start;border-bottom:1px solid var(--line);padding:0 0 12px;margin:0 0 12px}.engines .connection p{margin:2px 0}.has-shell .engines .hint{margin-top:0}

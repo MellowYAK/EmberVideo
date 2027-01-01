@@ -1,5 +1,6 @@
 """Cooperate with the existing Hunyuan file lock, without removing foreign locks."""
 import os
+import re
 import time
 from pathlib import Path
 import psutil
@@ -63,8 +64,14 @@ def _recover_stale(lock=None):
             else:fcntl.flock(stream,fcntl.LOCK_UN)
 
 
-def acquire(timeout=600,check=None):
-    lock=LOCK
+def named_lease():
+    """The lease a parent process chose for this card, or the shared one. Only a plain file name is accepted."""
+    name=os.environ.get('EMBER_GPU_LEASE','')
+    return LOCK.with_name(name) if re.fullmatch(r'gpu-[0-9a-fx-]{8,72}\.lock',name) else LOCK
+
+
+def acquire(timeout=600,check=None,lock=None):
+    lock=Path(lock) if lock is not None else named_lease()
     lock.parent.mkdir(parents=True,exist_ok=True)
     deadline=time.monotonic()+timeout
     while True:

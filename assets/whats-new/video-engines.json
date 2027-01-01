@@ -1,0 +1,17 @@
+{
+ "id": "video-engines",
+ "version": "next",
+ "kind": "new",
+ "order": 2,
+ "title": {
+  "en": "A stronger engine for short clips",
+  "ru": "Более мощный движок для коротких видео",
+  "he": "מנוע חזק יותר לקליפים קצרים"
+ },
+ "text": {
+  "en": "Turn a picture into a clip of up to 5 seconds with Wan 2.2, next to the lighter LTX engine. It needs a strong NVIDIA graphics card. Ember shows what each engine needs before you download it.",
+  "ru": "Превращайте изображение в видео до 5 секунд с Wan 2.2 или с более лёгким LTX. Нужна мощная видеокарта NVIDIA. Ember показывает требования каждого движка до загрузки.",
+  "he": "הופכים תמונה לקליפ של עד 5 שניות עם Wan 2.2, לצד המנוע הקל LTX. צריך כרטיס מסך חזק של NVIDIA. אמבר מציג מה כל מנוע צריך לפני ההורדה."
+ },
+ "link": "/image-video"
+}

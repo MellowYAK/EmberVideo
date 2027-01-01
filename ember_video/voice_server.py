@@ -94,6 +94,8 @@ from ember_video.image_video import router as image_video_router, recover as rec
 app.include_router(image_video_router)
 from ember_video.text_image import router as text_image_router
 app.include_router(text_image_router)
+from ember_video.visual_engines import router as visual_engines_router
+app.include_router(visual_engines_router)
 recover_image_video()
 @app.on_event('startup')
 def start_activity_monitor():threading.Thread(target=watch_activity,daemon=True,name='video-activity').start()

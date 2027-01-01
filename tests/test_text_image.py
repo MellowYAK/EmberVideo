@@ -11,6 +11,7 @@ def local(tmp_path,monkeypatch):
     ti.RUNTIME.mkdir()
     monkeypatch.setattr(worker.pool,'submit',lambda *args:None)
     monkeypatch.setattr(ti,'installed',lambda:True)
+    monkeypatch.setattr(worker.engines,'resolve',lambda kind,model='':'z-image-turbo-q5')
     return tmp_path
 
 def spec(**kw):return ti.Generate(**dict(dict(request_id='fixture',name='fixture',prompt='synthetic prompt'),**kw))
@@ -31,7 +32,8 @@ def test_contract_and_install(local,monkeypatch):
     for kw in [dict(quality='ultra'),dict(seed=-1),dict(request_id='../bad'),dict(project_id='../bad'),dict(arbitrary=True)]:
         with pytest.raises(ValidationError):spec(**kw)
     with pytest.raises(HTTPException):ti.status('../escape')
-    monkeypatch.setattr(ti,'installed',lambda:False)
+    def absent(kind,model=''):raise worker.engines.EngineError('t2i_not_installed')
+    monkeypatch.setattr(worker.engines,'resolve',absent)
     with pytest.raises(HTTPException) as e:worker.submit(spec())
     assert e.value.status_code==409
 

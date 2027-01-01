@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/text-image/studio.css"><link rel="stylesheet" href="/shell.css"></head><body><script src="/shell.js"></script><main class="studio engines">
+<nav><a href="/text-image" data-t="t2i_title"></a><a href="/image-video" data-t="i2v_title"></a><a href="/visual-engines" aria-current="page" data-t="visual_title"></a></nav>
+<h1 data-t="visual_title"></h1><p class="intro" data-t="visual_intro"></p><p id="error" role="alert"></p>
+<section class="card"><h2 data-t="visual_cards"></h2><ul id="cards"></ul></section>
+<h2 data-t="visual_models_image"></h2><div id="image" class="models"></div>
+<h2 data-t="visual_models_video"></h2><div id="video" class="models"></div>
+<section class="card"><h2 id="folder-title" data-t="visual_folder"></h2><form id="folder-form"><input id="folder" aria-labelledby="folder-title" dir="ltr" maxlength="1000"><p class="hint" data-t="visual_folder_help"></p><p class="hint" id="folder-now"></p><button data-t="visual_save"></button> <span id="folder-saved" role="status"></span></form></section>
+<section class="card"><h2 data-t="visual_connect"></h2><p class="hint" data-t="visual_connect_help"></p><div id="connections"></div>
+<form id="connection"><input type="hidden" id="c-id"><div class="row"><label><span data-t="visual_name"></span><input id="c-name" maxlength="80" required></label><label><span data-t="visual_address"></span><input id="c-address" dir="ltr" maxlength="500" placeholder="http://127.0.0.1:1234" required></label></div>
+<div class="row"><label><span data-t="visual_api"></span><select id="c-api"><option value="openai" data-t="visual_api_openai"></option><option value="sdapi" data-t="visual_api_sdapi"></option></select></label><label><span data-t="visual_model_name"></span><input id="c-model" dir="ltr" maxlength="200"></label><label><span data-t="visual_key"></span><input id="c-key" type="password" dir="ltr" maxlength="500" autocomplete="off"></label></div>
+<p class="hint" id="c-kept" data-t="visual_key_kept" hidden></p><button data-t="visual_save"></button> <button type="button" id="c-cancel" data-t="visual_close" hidden></button></form></section>
+</main><script src="/visual-engines/app.js"></script></body></html>
