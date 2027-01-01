@@ -21,7 +21,7 @@ STDIO = os.environ.get("EMBER_MCP_TRANSPORT") == "stdio"
 READ=ToolAnnotations(readOnlyHint=True,destructiveHint=False,openWorldHint=False)
 WRITE=ToolAnnotations(readOnlyHint=False,destructiveHint=False,openWorldHint=False)
 EXTERNAL_WRITE=ToolAnnotations(readOnlyHint=False,destructiveHint=False,openWorldHint=True)
-mcp=ObservedFastMCP('Ember Video',instructions=t('avoid_guide')+'\n\n'+t('recovery_guide')+'\n\n'+t('activity_tool')+'\n\n'+t('download_guide')+'\n\n'+t('social_guide')+'\n\n'+t('stock_guide')+'\n\n'+t('scene_image_workflow')+'\n\n'+t('project_video_workflow')+'\n\n'+t('instructions'),stateless_http=True,json_response=True,
+mcp=ObservedFastMCP('Ember Video',instructions=t('avoid_guide')+'\n\n'+t('recovery_guide')+'\n\n'+t('activity_tool')+'\n\n'+t('download_guide')+'\n\n'+t('social_guide')+'\n\n'+t('stock_guide')+'\n\n'+t('scene_image_workflow')+'\n\n'+t('project_video_workflow')+'\n\n'+t('video_template_guide')+'\n\n'+t('upload_state_guide')+'\n\n'+t('instructions'),stateless_http=True,json_response=True,
     auth_server_provider=None if STDIO else auth.provider,
     auth=None if STDIO else AuthSettings(issuer_url=PUBLIC,resource_server_url=PUBLIC+'/mcp',validate_token_resource=True,required_scopes=['audio'],client_registration_options=ClientRegistrationOptions(enabled=True,valid_scopes=['audio'],default_scopes=['audio']),revocation_options=RevocationOptions(enabled=True)),
     transport_security=TransportSecuritySettings(allowed_hosts=[urlsplit(PUBLIC).netloc,'127.0.0.1:8893','testserver'],allowed_origins=[PUBLIC]))
@@ -340,6 +340,60 @@ def get_media_project(project_id:str,history_offset:int=0,history_limit:int=20,v
     result=audio_client.request('/projects/'+media_id(project_id)+'/workspace')
     result=compact_project(result,history_offset,history_limit,version_revision)
     return dict(result,tracking=audio_client.request('/projects/'+project_id+'/tracking'),monitor_url=activity_link(project_id))
+
+@mcp.tool(description=t('my_videos_tool'),annotations=READ)
+def list_my_videos(state:Literal['','uploaded','not_uploaded','no_video','earlier']='',platform:Literal['','youtube','tiktok','instagram','facebook','brand','other']='',query:str='',offset:int=0,limit:int=20)->dict:
+    from urllib.parse import urlencode
+    if offset<0 or not 1<=limit<=50 or len(query)>200:raise ValueError(t('invalid'))
+    return dict(audio_client.request('/my-videos/data?'+urlencode(dict(state=state,platform=platform,query=query,offset=offset,limit=limit))),guide=t('upload_state_guide'))
+
+@mcp.tool(description=t('destinations_tool'),annotations=WRITE)
+def set_project_destinations(project_id:str,destinations:list[dict])->dict:
+    from ember_video.video_library import Destinations
+    return audio_client.request('/projects/'+media_id(project_id)+'/destinations',Destinations(destinations=destinations).model_dump())
+
+@mcp.tool(description=t('upload_mark_tool'),annotations=WRITE)
+def mark_video_uploaded(project_id:str,platform:Literal['youtube','tiktok','instagram','facebook','brand','other'],uploaded:bool=True,url:str='',video_job_id:str='',name:str='',channel_id:str='')->dict:
+    from ember_video.video_library import Mark
+    body=Mark(platform=platform,uploaded=uploaded,url=url,video_job_id=video_job_id,name=name,channel_id=channel_id)
+    return audio_client.request('/projects/'+media_id(project_id)+'/upload-mark',body.model_dump())
+
+@mcp.tool(description=t('video_template_list_tool'),annotations=READ)
+def list_video_templates(query:str='',archived:bool=False)->dict:
+    from urllib.parse import urlencode
+    return dict(audio_client.request('/video-templates/data?'+urlencode(dict(query=query[:500],archived=str(archived).lower()))),guide=t('video_template_guide'))
+
+@mcp.tool(description=t('video_template_save_tool'),annotations=WRITE)
+def save_video_template(name:str,project_id:str='',video_job_id:str='',notes:str='')->dict:
+    from ember_video.video_templates import Save
+    return audio_client.request('/video-templates/save',Save(name=name,project_id=project_id,video_job_id=video_job_id,notes=notes).model_dump(),timeout=180)
+
+@mcp.tool(description=t('video_template_edit_tool'),annotations=WRITE)
+def edit_video_template(template_id:str,revision:int,name:str|None=None,notes:str|None=None,ask:dict|None=None,archived:bool|None=None)->dict:
+    from ember_video.video_templates import Edit
+    return audio_client.request('/video-templates/'+media_id(template_id),Edit(revision=revision,name=name,notes=notes,ask=ask,archived=archived).model_dump())
+
+@mcp.tool(description=t('video_template_preview_tool'),annotations=READ)
+def preview_video_template(template_id:str):
+    import base64
+    from mcp.types import CallToolResult,TextContent,ImageContent
+    row=audio_client.request('/video-templates/'+media_id(template_id))
+    image=audio_client.request('/video-templates/'+template_id+'/poster',binary=True)
+    return CallToolResult(content=[TextContent(type='text',text=json.dumps(row,ensure_ascii=False)),ImageContent(type='image',mimeType='image/jpeg',data=base64.b64encode(image).decode())])
+
+@mcp.tool(description=t('video_template_use_tool'),annotations=WRITE)
+def use_video_template(template:str,project_id:str='',revision:int=0,title:str='',language:Literal['he','ru','en']|None=None,scene_count:int|None=None,keep_music:bool|None=None,keep_voice:bool|None=None,keep_overlays:bool|None=None)->dict:
+    import re
+    from urllib.parse import urlencode
+    from ember_video.video_templates import Use
+    body=Use(project_id=project_id,revision=revision,title=title,language=language,scene_count=scene_count,keep_music=keep_music,keep_voice=keep_voice,keep_overlays=keep_overlays)
+    ident=template.strip()
+    if not re.fullmatch('[a-f0-9]{32}',ident):
+        found=audio_client.request('/video-templates/find?'+urlencode(dict(query=ident[:500])))
+        if not found['template']:return dict(status='choose_template',changed=False,candidates=found['candidates'])
+        ident=found['template']['id']
+    result=audio_client.request('/video-templates/'+ident+'/use',body.model_dump())
+    return dict(result,monitor_url=activity_link(result['project_id'])) if result.get('project_id') else result
 
 @mcp.tool(description=t('editor_templates_tool'),annotations=READ)
 def list_video_effect_templates()->list:

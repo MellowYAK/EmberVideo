@@ -46,6 +46,11 @@ from ember_video import project_tracking
 app.include_router(projects_router)
 from ember_video.channel_history import router as channel_history_router
 app.include_router(channel_history_router)
+from ember_video.video_library import router as video_library_router
+app.include_router(video_library_router)
+from ember_video.video_templates import router as video_templates_router,project_router as project_template_router
+app.include_router(project_template_router)
+app.include_router(video_templates_router)
 from ember_video.chat_recovery import router as recovery_router
 app.include_router(recovery_router)
 from ember_video.word_avoidance import router as word_avoidance_router
