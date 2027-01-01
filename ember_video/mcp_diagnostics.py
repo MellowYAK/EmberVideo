@@ -6,6 +6,7 @@ import uuid
 from logging.handlers import RotatingFileHandler
 from mcp.server.fastmcp import FastMCP
 from .config import HOME
+from .i18n import language
 
 
 def record(event, *, channel='mcp_metrics', filename='mcp-tools.jsonl'):
@@ -41,6 +42,8 @@ class ObservedFastMCP(FastMCP):
             except Exception:
                 pass  # Diagnostic storage must never break a tool call.
         emit()
+        # Guides and errors inside a result are read by the assistant, so they are English like the descriptions.
+        token = language.set('en')
         try:
             result = await super().call_tool(name, arguments)
             event.update(phase='complete', elapsed_ms=round((time.monotonic()-started)*1000))
@@ -56,3 +59,5 @@ class ObservedFastMCP(FastMCP):
                          elapsed_ms=round((time.monotonic()-started)*1000))
             emit()
             raise
+        finally:
+            language.reset(token)

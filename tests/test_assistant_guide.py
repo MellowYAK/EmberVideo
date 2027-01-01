@@ -1,9 +1,10 @@
 """The guide that every AI client reads, and sending back a project exactly as Ember returned it."""
+import asyncio
 import re
 import pytest
 from fastapi.testclient import TestClient
 from ember_video import audio_client, gateway, projects, voice_server
-from ember_video.i18n import ENGLISH
+from ember_video.i18n import CATALOGS, ENGLISH, ROOT, language
 
 HEADERS = {'x-ember-request': '1', 'x-ember-language': 'en'}
 SCENE = dict(id='a' * 32, title='One', script='Hello', duration=4)
@@ -34,13 +35,37 @@ def test_guide_is_english_general_and_starts_with_a_simple_video():
     assert [path.index(step) for step in steps] == sorted(path.index(step) for step in steps)
 
 
-def test_guide_names_only_real_tools():
+def spoken_keys():
+    """Every text that the gateway can show to an assistant."""
+    source = (ROOT / 'ember_video/gateway.py').read_text(encoding='utf-8')
+    return {*gateway.GUIDE, 'project_handoff_guide', 'scene_sequence_guide', 'buffer_guide', 'inbox_guide', *re.findall(r"\b(?:t|english)\('(\w+)'\)", source)}
+
+
+def test_every_tool_is_described_in_english_for_any_client():
+    assert not [key for key in spoken_keys() if 'server.video.' + key not in ENGLISH]
+    for tool in gateway.mcp._tool_manager.list_tools():
+        assert tool.description and not re.search('[А-Яа-яЁё]', tool.description), tool.name
+        assert not re.search('gpt|openai|libfile', tool.description, re.I), tool.name
+
+
+def test_guides_name_only_real_tools():
     tools = {tool.name for tool in gateway.mcp._tool_manager.list_tools()}
     verbs = {name.split('_')[0] for name in tools}
-    keys = [*gateway.GUIDE, 'capabilities', 'media_save', 'media_import', 'media_render', 'media_guide', 'chat_image_import_tool']
-    named = {word for key in keys for word in re.findall(r'\b[a-z]+(?:_[a-z]+)+\b', gateway.english(key)) if word.split('_')[0] in verbs}
-    fields = {'use_saved', 'publish_at', 'download_url', 'preview_url', 'upload_url', 'upload_confirmed', 'reply_guidance', 'reply_publication_id', 'cancel_schedule', 'image_id', 'image_prompt', 'image_generation', 'video_job_id', 'video_prompt'}
-    assert named - fields <= tools, named - fields - tools
+    source = ''.join(path.read_text(encoding='utf-8') for path in (ROOT / 'ember_video').glob('*.py') if path.name != 'gateway.py')
+    named = {word for key in spoken_keys() for word in re.findall(r'\b[a-z]+(?:_[a-z]+)+\b', gateway.english(key)) if word.split('_')[0] in verbs}
+    parameters = {name for tool in gateway.mcp._tool_manager.list_tools() for name in tool.parameters['properties']}
+    unknown = {word for word in named - tools - parameters if not re.search(r'\b' + word + r'\b', source)}
+    assert unknown <= {'upload_url', 'preview_url', 'list_deleted'}, unknown
+
+
+def test_results_are_english_and_the_interface_language_stays():
+    token = language.set('he')
+    try:
+        with pytest.raises(Exception, match=re.escape(ENGLISH['server.video.missing'])):
+            asyncio.run(gateway.mcp.call_tool('get_video_job', dict(job_id='unknown')))
+        assert language.get() == 'he' and gateway.t('missing') == CATALOGS['he']['server.video.missing']
+    finally:
+        language.reset(token)
 
 
 def test_returned_project_can_be_sent_back(studio):
