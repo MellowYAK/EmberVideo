@@ -1,4 +1,4 @@
-## Next — Natural Hebrew reading
+## 0.3.440-rc46 — natural Hebrew reading and voice library
 
 - Hebrew voices without their own settings now use Phonikud niqqud, connected sentences and quality mode. Before, every sentence was generated alone and joined with a short gap, which restarted the melody each time. This applies to new installations too.
 - Settings saved for a voice are kept, and a changed general setting still wins. Dubbing into Hebrew and voices of other languages that speak Hebrew use the same default.
