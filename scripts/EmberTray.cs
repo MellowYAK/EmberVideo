@@ -24,7 +24,7 @@ class EmberTray : ApplicationContext {
  [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr h,uint c);
  [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool CreateProcess(string app,StringBuilder cmd,IntPtr a,IntPtr b,bool inherit,uint flags,IntPtr env,string cwd,ref Startup s,out PI p);
  readonly string root;readonly NotifyIcon tray;readonly System.Windows.Forms.Timer timer;readonly EventWaitHandle open,stop;IntPtr job;bool closing;int pending;int ticks;bool checking;string lastIndicator="";ToolStripMenuItem updateAction;ToolStripMenuItem statusAction;Icon currentIcon;
- bool approvalBusy=false;readonly System.Collections.Generic.HashSet<string> approvalSeen=new System.Collections.Generic.HashSet<string>();
+ bool approvalBusy=false;bool approvalTip,promptBusy;readonly System.Collections.Generic.HashSet<string> approvalSeen=new System.Collections.Generic.HashSet<string>();
  static string Key(string root){using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(root.ToUpperInvariant()))).Replace("-","").Substring(0,24);}
  static string Language(string root){try{return File.ReadAllText(Path.Combine(root,".tools","setup","language.txt")).Trim();}catch{return System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="ru"?"ru":"en";}}
  string L(string k){return EmberBrand.L(k,Language(root));}
@@ -59,11 +59,12 @@ class EmberTray : ApplicationContext {
   }catch{CloseHandle(job);job=IntPtr.Zero;throw;}
   tray=new NotifyIcon();tray.Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);tray.Text="Ember Video "+Version();tray.Visible=true;
   var menu=new ContextMenuStrip();menu.Items.Add("Ember Video "+Version()).Enabled=false;menu.Items.Add(L("open"),null,delegate{RequestOpen();});statusAction=new ToolStripMenuItem(L("connection_unknown")){Enabled=false};menu.Items.Add(statusAction);menu.Items.Add(L("update_check"),null,delegate{UpdateCheck();});updateAction=new ToolStripMenuItem(L("update_install")){Enabled=false};updateAction.Click+=delegate{InstallUpdate();};menu.Items.Add(updateAction);
+  menu.Items.Add(L("prompt_copy"),null,delegate{CopyPrompt();});
   menu.Items.Add(L("oauth_approve"),null,delegate{ApproveConnection();});
   menu.Items.Add(L("uninstall_menu"),null,delegate{try{EmberUninstall.Start(root);}catch(Exception e){MessageBox.Show(e.Message,"Ember Video");}});
   menu.Items.Add(L("exit"),null,delegate{Shutdown(true);});tray.ContextMenuStrip=menu;
   tray.DoubleClick+=delegate{RequestOpen();};
-  tray.BalloonTipClicked+=delegate{ApproveConnection();};
+  tray.BalloonTipClicked+=delegate{if(approvalTip)ApproveConnection();};
   timer=new System.Windows.Forms.Timer();timer.Interval=300;
   timer.Tick+=delegate{if(stop.WaitOne(0)){Shutdown(false);return;}if(open.WaitOne(0))RequestOpen();
    if(++ticks%20==0)PollApprovals();if(ticks%100==0)RefreshIndicator();if(pending>0){pending--;if(PanelReady()){pending=0;Process.Start(new ProcessStartInfo("http://127.0.0.1:8892/"){UseShellExecute=true});}else if(pending==0)MessageBox.Show(L("panel_error"),"Ember Video");}};
@@ -126,10 +127,33 @@ class EmberTray : ApplicationContext {
    string data=await System.Threading.Tasks.Task.Run(()=>ReadHttp("oauth-pending",false));
    string id=Field(data,"id");
    if(id.Length>0&&approvalSeen.Add(id)){
-    tray.ShowBalloonTip(10000,L("oauth_request"),L("oauth_notification"),ToolTipIcon.Info);
+    approvalTip=true;tray.ShowBalloonTip(10000,L("oauth_request"),L("oauth_notification"),ToolTipIcon.Info);
     ApproveConnection();
    }
   }catch{}finally{approvalBusy=false;}
+ }
+ // Spark writes the text from this installation, so it names the tools Ember has now. No service is needed.
+ string ReadPrompt(){
+  string py=Path.Combine(root,".venv","Scripts","python.exe"),script=Path.Combine(root,"spark.py");
+  if(!File.Exists(py)||!File.Exists(script))throw new FileNotFoundException(script);
+  var info=new ProcessStartInfo(py,"-B -X utf8 \""+script+"\" --root \""+root+"\" prompt"){WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8};
+  using(var p=Process.Start(info)){
+   var output=p.StandardOutput.ReadToEndAsync();var errors=p.StandardError.ReadToEndAsync();
+   if(!p.WaitForExit(60000)){try{p.Kill();}catch{}throw new IOException("timeout");}
+   string text=output.GetAwaiter().GetResult();
+   if(p.ExitCode!=0||text.Trim().Length==0)throw new IOException(errors.GetAwaiter().GetResult());
+   return text;
+  }
+ }
+ async void CopyPrompt(){
+  if(promptBusy||closing)return;promptBusy=true;
+  try{
+   string text=await System.Threading.Tasks.Task.Run(()=>ReadPrompt());
+   if(closing)return;
+   Clipboard.SetDataObject(text,true,10,200); // another program can hold the clipboard for a moment
+   approvalTip=false;tray.ShowBalloonTip(8000,L("prompt_copied"),L("prompt_copied_note"),ToolTipIcon.Info);
+  }catch(Exception){if(!closing)MessageBox.Show(L("prompt_error"),"Ember Video");}
+  finally{promptBusy=false;}
  }
  void ApproveConnection(){
   if(closing)return;

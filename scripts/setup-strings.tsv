@@ -256,3 +256,7 @@ uninstall_removing	Removing files. This can take a few minutes…	Удалени
 uninstall_done	Ember Video has been uninstalled.	Ember Video удалена.
 uninstall_left	Kept in:	Сохранено в:
 uninstall_invalid	No Ember Video installation was found here:	Здесь не найдена установка Ember Video:
+prompt_copy	Copy instructions for an AI chat	Скопировать инструкцию для чата с ИИ
+prompt_copied	Copied	Скопировано
+prompt_copied_note	Paste the text into any AI chat. It explains how to work with Ember through the Spark script.	Вставьте текст в любой чат с ИИ. В нём описана работа с Ember через скрипт Spark.
+prompt_error	The instructions could not be prepared. If Ember is being installed or updated, try again when it has finished.	Не удалось подготовить инструкцию. Если Ember сейчас устанавливается или обновляется, повторите позже.
