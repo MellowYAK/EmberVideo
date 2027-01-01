@@ -3968,5 +3968,6 @@
   "server.video.upload_state_guide": "כל פרויקט יכול להיות שייך ליעדים כמו יוטיוב או טיקטוק, ולכל יעד מסומן אם הסרטון עלה. העלאות דרך Ember מסומנות לפי יומן הפרסום. שיוך ליעד אינו פרסום, וסימון לא מפרסם דבר.",
   "server.video.my_videos_tool": "רשימת הפרויקטים עם הסרטונים שלהם, לאן כל אחד שייך והאם הוא עלה לשם. אפשר לסנן לפי state, platform או כותרת. state=earlier מציג העלאות שהפרויקט שלהן כבר לא במחשב.",
   "server.video.destinations_tool": "קביעה לאן פרויקט שייך. destinations מחליף את כל הרשימה: שורות של platform (youtube, tiktok, instagram, facebook, brand, other), name ו-channel_id אופציונלי. שמור שורות קיימות שעדיין נכונות. שום דבר לא מתפרסם.",
-  "server.video.upload_mark_tool": "רישום שהאדם העלה סרטון מחוץ ל-Ember, או שהסרטון לא עלה (uploaded=false). רק לפי מה שהאדם אמר. בלי video_job_id הכוונה לסרטון המאושר או החדש ביותר. זה לא משנה דבר בפלטפורמה."
+  "server.video.upload_mark_tool": "רישום שהאדם העלה סרטון מחוץ ל-Ember, או שהסרטון לא עלה (uploaded=false). רק לפי מה שהאדם אמר. בלי video_job_id הכוונה לסרטון המאושר או החדש ביותר. זה לא משנה דבר בפלטפורמה.",
+  "server.video.project_id_mismatch": "בפרויקט מופיע המזהה {inner}, אבל project_id הוא {outer}. יש להשתמש במזהה אחד של הפרויקט שרוצים לעדכן, או להסיר את המזהה מהפרויקט."
 }
