@@ -1,5 +1,6 @@
-## Next — sort voices and prepare them for sharing
+## 0.3.440-rc47 — Hebrew recording fix, sort voices and prepare them for sharing
 
+- Fixed: Hebrew recordings with Phonikud niqqud failed on an installed copy. Phonikud asked the internet for its tokenizer while the voice service works offline. It now uses the installed file, as Dicta does.
 - A new "Sort voices" page goes through your own voices one at a time: name, short line, description, uses, tags, language, gender, settings and profiles. It shows what is still missing.
 - A prepared voice now carries all of this, together with its engine, settings and shared profiles. Another person gets a voice that is ready to use, and is told when its engine is not installed.
 - Several voices can be prepared at once, with one catalog file. Nothing is uploaded by this step.

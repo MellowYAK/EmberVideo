@@ -52,28 +52,35 @@ def model_file(home,part,name):
     return folder(home,'he-pronunciation',part)/name
 
 def available(name,home):
-    if name=='phonikud':return model_file(home,'phonikud',PHONIKUD_MODEL).is_file()
-    return model_file(home,'dicta',DICTA_MODEL).is_file() and model_file(home,'tokenizer','tokenizer.json').is_file()
+    part,file=('phonikud',PHONIKUD_MODEL) if name=='phonikud' else ('dicta',DICTA_MODEL)
+    return model_file(home,part,file).is_file() and model_file(home,'tokenizer','tokenizer.json').is_file()
 
-def dicta(home):
-    from dicta_onnx import Dicta
-    weights=str(model_file(home,'dicta',DICTA_MODEL));local=model_file(home,'tokenizer','tokenizer.json')
-    if not local.is_file():return Dicta(weights)
+def with_local_tokenizer(home,package,build):
+    """Dicta and Phonikud use the same tokenizer and ask the Hub for it by name. Give them the installed file."""
+    local=model_file(home,'tokenizer','tokenizer.json')
+    if not local.is_file():return build()
     import importlib
     from unittest.mock import patch
     from tokenizers import Tokenizer
     class LocalTokenizer:
         @staticmethod
         def from_pretrained(name):return Tokenizer.from_file(str(local))
-    # The package has no tokenizer path option; the voice service runs offline.
-    with patch.object(importlib.import_module('dicta_onnx.model'),'Tokenizer',LocalTokenizer):
-        return Dicta(weights)
+    # The packages have no tokenizer path option; the voice service runs offline.
+    with patch.object(importlib.import_module(package+'.model'),'Tokenizer',LocalTokenizer):
+        return build()
+
+def dicta(home):
+    from dicta_onnx import Dicta
+    return with_local_tokenizer(home,'dicta_onnx',lambda:Dicta(str(model_file(home,'dicta',DICTA_MODEL))))
+
+def phonikud(home):
+    return with_local_tokenizer(home,'phonikud_onnx',lambda:PhonikudAdapter(model_file(home,'phonikud',PHONIKUD_MODEL)))
 
 def frontend(name,home):
     if name not in ('dicta','phonikud'):raise ValueError('hebrew_frontend_invalid')
     key=(name,str(home))
     if key not in _MODELS:
-        if name=='phonikud':model=PhonikudAdapter(model_file(home,'phonikud',PHONIKUD_MODEL))
+        if name=='phonikud':model=phonikud(home)
         else:model=dicta(home)
         _MODELS[key]=PronunciationFrontend(model)
     return _MODELS[key]

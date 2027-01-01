@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc46",
+  "version": "0.3.440-rc47",
   "channel": "rc",
   "ready": true,
-  "notes": "Natural connected Hebrew reading by default, and a repaired voice library with tags."
+  "notes": "Fixes Hebrew recordings that failed in rc46, and adds a page to sort your voices."
 }
