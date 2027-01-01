@@ -1,0 +1,16 @@
+{
+  "id": "spark",
+  "version": "next",
+  "kind": "new",
+  "order": 1,
+  "title": {
+    "en": "Spark: control Ember without an MCP connection",
+    "ru": "Spark: управление Ember без подключения MCP",
+    "he": "Spark: שליטה ב-Ember בלי חיבור MCP"
+  },
+  "text": {
+    "en": "Any AI that can run commands on this computer can now use every MCP tool and the actions of the interface through the Spark script. Right-click Ember beside the clock, choose \"Copy instructions for an AI chat\" and paste the text into the chat.",
+    "ru": "Любой ИИ, который может выполнять команды на этом компьютере, теперь может использовать все инструменты MCP и действия интерфейса через скрипт Spark. Нажмите правой кнопкой значок Ember у часов, скопируйте инструкции для ИИ-чата и вставьте их в чат.",
+    "he": "כל AI שיכול להריץ פקודות במחשב הזה יכול עכשיו להשתמש בכל כלי ה-MCP ובפעולות הממשק דרך הסקריפט Spark. לוחצים לחיצה ימנית על Ember ליד השעון, מעתיקים את ההוראות לצ'אט AI ומדביקים אותן בצ'אט."
+  }
+}
