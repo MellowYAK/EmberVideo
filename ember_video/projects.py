@@ -117,6 +117,14 @@ class Project(BaseModel):
     language: Literal['he','ru','en'] = 'he'
     output: OutputSettings=Field(default_factory=OutputSettings)
 
+class SavedProject(Project):
+    """A project as Ember returned it, so it can be changed and sent back whole."""
+    id: str = ''
+    monitor_url: str = ''
+
+    def content(self):
+        return Project(**self.model_dump(exclude={'id', 'monitor_url'}))
+
 def path(pid):
     if len(pid) != 32 or any(c not in '0123456789abcdef' for c in pid):
         raise HTTPException(404, t('project_missing'))
@@ -195,8 +203,10 @@ def archive_selected(body: ArchiveSelection):
         return {'archived': list(body.revisions)}
 
 @router.post('/{pid}')
-def update(pid: str, project: Project):
-    return save(pid, project)
+def update(pid: str, project: SavedProject):
+    if project.id and project.id != pid:
+        raise HTTPException(400, t('project_id_mismatch').format(inner=project.id, outer=pid))
+    return save(pid, project.content())
 
 @router.get('/{pid}')
 def read(pid: str):

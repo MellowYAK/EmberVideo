@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from ember_video.config import HOME,PUBLIC,t
+from ember_video.i18n import CATALOGS
 from ember_video import auth,audio_client
 from fastapi import FastAPI,Request,HTTPException
 from fastapi.responses import HTMLResponse,RedirectResponse,Response,JSONResponse
@@ -21,7 +22,10 @@ STDIO = os.environ.get("EMBER_MCP_TRANSPORT") == "stdio"
 READ=ToolAnnotations(readOnlyHint=True,destructiveHint=False,openWorldHint=False)
 WRITE=ToolAnnotations(readOnlyHint=False,destructiveHint=False,openWorldHint=False)
 EXTERNAL_WRITE=ToolAnnotations(readOnlyHint=False,destructiveHint=False,openWorldHint=True)
-mcp=ObservedFastMCP('Ember Video',instructions=t('avoid_guide')+'\n\n'+t('recovery_guide')+'\n\n'+t('activity_tool')+'\n\n'+t('download_guide')+'\n\n'+t('social_guide')+'\n\n'+t('stock_guide')+'\n\n'+t('scene_image_workflow')+'\n\n'+t('project_video_workflow')+'\n\n'+t('video_template_guide')+'\n\n'+t('upload_state_guide')+'\n\n'+t('instructions'),stateless_http=True,json_response=True,
+# What an assistant reads is English and written for any AI client, whatever the interface language is.
+def english(key):return CATALOGS['en']['server.video.'+key]
+GUIDE=('instructions','project_video_workflow','scene_image_workflow','video_template_guide','upload_state_guide','avoid_guide','stock_guide','download_guide','social_guide','activity_tool','recovery_guide')
+mcp=ObservedFastMCP('Ember Video',instructions='\n\n'.join(map(english,GUIDE)),stateless_http=True,json_response=True,
     auth_server_provider=None if STDIO else auth.provider,
     auth=None if STDIO else AuthSettings(issuer_url=PUBLIC,resource_server_url=PUBLIC+'/mcp',validate_token_resource=True,required_scopes=['audio'],client_registration_options=ClientRegistrationOptions(enabled=True,valid_scopes=['audio'],default_scopes=['audio']),revocation_options=RevocationOptions(enabled=True)),
     transport_security=TransportSecuritySettings(allowed_hosts=[urlsplit(PUBLIC).netloc,'127.0.0.1:8893','testserver'],allowed_origins=[PUBLIC]))
@@ -37,13 +41,13 @@ def signing_key():
     return shared_key(HOME)
 def signature(jid,expires):return hmac.new(signing_key(),f'{jid}:{expires}'.encode(),hashlib.sha256).hexdigest()
 
-@mcp.tool(description=t('capabilities'),annotations=READ)
+@mcp.tool(description=english('capabilities'),annotations=READ)
 def get_media_capabilities()->dict:
     from scripts.speech_director import STYLES
     guide=dict(supported_tags=list(STYLES),pause_seconds=dict(min=0,max=2),syntax=t('delivery'),writing=t('writing'),pronunciation=t('pronunciation'),limitations=t('acting_limits'),examples={lang:t('example_'+lang) for lang in ('he','ru','en')})
     guide['transcription']=t('transcribe_tool')
     guide['dubbing']=dict(capabilities=audio_client.request('/dubbing/capabilities'),workflow=t('dub_create_tool'),editing=t('dub_edit_tool'),export=t('dub_action_tool'))
-    return dict(scene_transitions=['dissolve','page_turn'],scene_transitions_guide=t('page_turn_guide'),audio_batch_guide=t('audio_batch_tool'),voice_engine_control=audio_client.request('/engines/control'),voice_engine_control_guide=t('engine_control_tool'),dubbing=guide['dubbing'],tiktok_downloads=True,source_platforms=['youtube','tiktok'],image_to_video=audio_client.request("/image-video/capabilities"),music_timeline=True,music_timeline_guide=t('music_timeline_tool'),animation_guide=t('animation_guide'),youtube_downloads=True,youtube_download_guide=t('download_guide'),stock_videos=True,stock_visual_review=True,stock_video_guide=t('stock_guide'),scene_image_workflow=t("scene_image_workflow"),project_video_workflow=t("project_video_workflow"),audio=True,images=True,image_generation=audio_client.request("/text-image/capabilities"),video=True,music=True,sound_effects=True,sound_effects_guide=t("sfx_guide"),youtube=any(row.get("connected") and row.get("platform")=="youtube" for row in audio_client.request("/social/connections")),social=audio_client.request('/social/connections'),formats=audio_client.request('/media/formats'),music_guide=t('music_guide'),social_guide=t('social_guide'),media_guide=t('media_guide'),languages=['he','ru','en'],models=audio_client.request('/models'),model_guidance=t('model_guidance'),voice_script_guide=t('voice_script_guide'),dialogue_guide=t('dialogue_guide'),instructions=t('instructions'),delivery=t('delivery'),speech_guide=guide,processing=audio_client.request('/processing'))
+    return dict(scene_transitions=['dissolve','page_turn'],scene_transitions_guide=t('page_turn_guide'),audio_batch_guide=t('audio_batch_tool'),voice_engine_control=audio_client.request('/engines/control'),voice_engine_control_guide=t('engine_control_tool'),dubbing=guide['dubbing'],tiktok_downloads=True,source_platforms=['youtube','tiktok'],image_to_video=audio_client.request("/image-video/capabilities"),music_timeline=True,music_timeline_guide=t('music_timeline_tool'),animation_guide=t('animation_guide'),youtube_downloads=True,youtube_download_guide=english('download_guide'),stock_videos=True,stock_visual_review=True,stock_video_guide=english('stock_guide'),scene_image_workflow=english('scene_image_workflow'),project_video_workflow=english('project_video_workflow'),audio=True,images=True,image_generation=audio_client.request("/text-image/capabilities"),video=True,music=True,sound_effects=True,sound_effects_guide=t("sfx_guide"),youtube=any(row.get("connected") and row.get("platform")=="youtube" for row in audio_client.request("/social/connections")),social=audio_client.request('/social/connections'),formats=audio_client.request('/media/formats'),music_guide=t('music_guide'),social_guide=english('social_guide'),media_guide=english('media_guide'),languages=['he','ru','en'],models=audio_client.request('/models'),model_guidance=t('model_guidance'),voice_script_guide=t('voice_script_guide'),dialogue_guide=t('dialogue_guide'),instructions=english('instructions'),delivery=t('delivery'),speech_guide=guide,processing=audio_client.request('/processing'))
 
 @mcp.tool(description=t('engine_control_tool'),annotations=WRITE)
 def control_voice_engine(action:Literal['status','load','select','release','configure']='status',model:Literal['chatterbox','espeech_ru','cosyvoice3','qwen3_1_7b']|None=None,keep_warm:bool|None=None,voice_id:str|None=None,language:Literal['he','ru','en']='he',allow_multiple:bool|None=None)->dict:
@@ -199,7 +203,7 @@ def activity_link(project_id=''):
     expires=int(time.time())+3600
     return PUBLIC+f'/activity?expires={expires}&signature={signature("activity",expires)}'+('&view=projects&project_id='+media_id(project_id) if project_id else '')
 
-@mcp.tool(description=t('activity_tool'),annotations=READ)
+@mcp.tool(description=english('activity_tool'),annotations=READ)
 def get_activity_monitor(limit:int=20,project_id:str='')->dict:
     if not 1<=limit<=50:raise ValueError(t('invalid'))
     expires=int(time.time())+3600
@@ -213,7 +217,7 @@ def get_activity_monitor(limit:int=20,project_id:str='')->dict:
             if row['source']=='dubbing':row['result']['url']=dubbing_links({'id':row['id'],'output_run':True})['video_url']
             else:row['result']['url']=PUBLIC+f'/activity-file/{row["source"]}/{row["id"]}?expires={expires}&signature={sig}'
     sign_project_results(result,expires,sig)
-    return dict(result,monitor_url=activity_link(project_id),expires_at=expires,guide=t('activity_tool'))
+    return dict(result,monitor_url=activity_link(project_id),expires_at=expires,guide=english('activity_tool'))
 
 def sign_project_results(result,expires,sig):
     for project in result.get('projects',[]):
@@ -224,7 +228,7 @@ def sign_project_results(result,expires,sig):
 def get_project_tracking(project_id:str)->dict:
     return dict(audio_client.request('/projects/'+media_id(project_id)+'/tracking'),monitor_url=activity_link(project_id))
 
-@mcp.tool(description=t('avoid_guide'),annotations=READ)
+@mcp.tool(description=english('avoid_guide'),annotations=READ)
 def get_word_avoidance()->dict:
     return audio_client.request('/word-avoidance/policy')
 
@@ -238,7 +242,7 @@ def save_word_avoidance(revision:int,rules:list[dict],enabled:bool=True)->dict:
 def preview_word_avoidance(text:str,language:Literal['ru','he','en','ar']='ru')->dict:
     return audio_client.request('/word-avoidance/preview',dict(text=text,language=language))
 
-@mcp.tool(description=t('recovery_guide'),annotations=READ)
+@mcp.tool(description=english('recovery_guide'),annotations=READ)
 def get_chat_recovery(channel:str='',series:str='',project_id:str='',offset:int=0,limit:int=20)->dict:
     from urllib.parse import urlencode
     if offset<0 or not 1<=limit<=50 or len(channel)>120 or len(series)>120:raise ValueError(t('invalid'))
@@ -331,7 +335,7 @@ def create_voice_variant(source_voice_id:str,name:str,settings:dict|None=None,pr
 def list_media_workspace(offset:int=0,limit:int=20,query:str='')->dict:
     from ember_video.mcp_workspace import compact_workspace
     if offset<0 or not 1<=limit<=50:raise ValueError(t('invalid'))
-    return compact_workspace(dict(workflow=t('project_video_workflow'),projects=audio_client.request('/projects'),images=audio_client.request('/media/assets'),audio=audio_client.request('/jobs'),videos=audio_client.request('/media/renders')),offset,limit,query)
+    return compact_workspace(dict(workflow=english('project_video_workflow'),projects=audio_client.request('/projects'),images=audio_client.request('/media/assets'),audio=audio_client.request('/jobs'),videos=audio_client.request('/media/renders')),offset,limit,query)
 
 @mcp.tool(description=t('project_workspace_tool'),annotations=READ)
 def get_media_project(project_id:str,history_offset:int=0,history_limit:int=20,version_revision:int|None=None)->dict:
@@ -345,7 +349,7 @@ def get_media_project(project_id:str,history_offset:int=0,history_limit:int=20,v
 def list_my_videos(state:Literal['','uploaded','not_uploaded','no_video','earlier']='',platform:Literal['','youtube','tiktok','instagram','facebook','brand','other']='',query:str='',offset:int=0,limit:int=20)->dict:
     from urllib.parse import urlencode
     if offset<0 or not 1<=limit<=50 or len(query)>200:raise ValueError(t('invalid'))
-    return dict(audio_client.request('/my-videos/data?'+urlencode(dict(state=state,platform=platform,query=query,offset=offset,limit=limit))),guide=t('upload_state_guide'))
+    return dict(audio_client.request('/my-videos/data?'+urlencode(dict(state=state,platform=platform,query=query,offset=offset,limit=limit))),guide=english('upload_state_guide'))
 
 @mcp.tool(description=t('destinations_tool'),annotations=WRITE)
 def set_project_destinations(project_id:str,destinations:list[dict])->dict:
@@ -361,7 +365,7 @@ def mark_video_uploaded(project_id:str,platform:Literal['youtube','tiktok','inst
 @mcp.tool(description=t('video_template_list_tool'),annotations=READ)
 def list_video_templates(query:str='',archived:bool=False)->dict:
     from urllib.parse import urlencode
-    return dict(audio_client.request('/video-templates/data?'+urlencode(dict(query=query[:500],archived=str(archived).lower()))),guide=t('video_template_guide'))
+    return dict(audio_client.request('/video-templates/data?'+urlencode(dict(query=query[:500],archived=str(archived).lower()))),guide=english('video_template_guide'))
 
 @mcp.tool(description=t('video_template_save_tool'),annotations=WRITE)
 def save_video_template(name:str,project_id:str='',video_job_id:str='',notes:str='')->dict:
@@ -471,7 +475,7 @@ def restore_media_project(project_id:str,version:int,current_revision:int)->dict
 def attach_project_media(project_id:str,kind:Literal['image','audio','clip','download','music'],asset_id:str)->dict:
     return audio_client.request('/projects/'+media_id(project_id)+'/assets',dict(kind=kind,asset_id=asset_id))
 
-@mcp.tool(description=t('media_import'),annotations=ToolAnnotations(readOnlyHint=False,destructiveHint=False,openWorldHint=True))
+@mcp.tool(description=english('media_import'),annotations=ToolAnnotations(readOnlyHint=False,destructiveHint=False,openWorldHint=True))
 def import_storyboard_image(download_url:str,name:str,project_id:str='')->dict:
     if project_id:audio_client.request('/projects/'+media_id(project_id))
     result=audio_client.request('/media/assets/import',dict(url=download_url,name=name))
@@ -660,7 +664,7 @@ def import_chat_voice(file:ChatImageFile,name:str,language:Literal['he','ru','en
         result=audio_client.request('/voice-designer/chat-file',dict(download_url=file.download_url,name=name,language=language,gender=gender),timeout=120)
         auth.put(c,'chat_voice_import',key,result);return result
 
-@mcp.tool(description=t('chat_image_import_tool'),annotations=EXTERNAL_WRITE,meta={'openai/fileParams':['file']})
+@mcp.tool(description=english('chat_image_import_tool'),annotations=EXTERNAL_WRITE,meta={'openai/fileParams':['file']})
 def import_chat_image(project_id:str,file:ChatImageFile)->dict:
     project_id=media_id(project_id)
     audio_client.request('/projects/'+project_id)
@@ -675,12 +679,15 @@ def import_chat_image(project_id:str,file:ChatImageFile)->dict:
         auth.put(connection,'chat_image_import',key,result)
     return result
 
-@mcp.tool(description=t('media_save'),annotations=WRITE)
+@mcp.tool(description=english('media_save'),annotations=WRITE)
 def save_storyboard(project:dict,project_id:str|None=None)->dict:
-    from ember_video.projects import Project
+    from ember_video.projects import SavedProject
     import re
+    saved=SavedProject(**project)
+    if project_id and saved.id and saved.id!=project_id:raise ValueError(english('project_id_mismatch').format(inner=saved.id,outer=project_id))
+    project_id=project_id or saved.id
     if project_id and not re.fullmatch('[a-f0-9]{32}',project_id):raise ValueError(t('invalid'))
-    result=audio_client.request('/projects'+('/'+project_id if project_id else ''),Project(**project).model_dump())
+    result=audio_client.request('/projects'+('/'+project_id if project_id else ''),saved.content().model_dump())
     return dict(result,monitor_url=activity_link(result['id']))
 
 def media_request(request_id,path,body):
@@ -776,7 +783,7 @@ def get_subtitle_groups(alignment_id:str,mode:Literal['word','phrase']='phrase')
 def save_subtitle_words(alignment_id:str,revision:int,words:list[dict])->dict:
     return audio_client.request('/media/jobs/'+media_id(alignment_id)+'/words',dict(revision=revision,words=words))
 
-@mcp.tool(description=t('media_render'),annotations=WRITE)
+@mcp.tool(description=english('media_render'),annotations=WRITE)
 def render_storyboard(request_id:str,alignment_id:str,words_revision:int,subtitles:Literal['word','phrase','none']|None=None,position:Literal['top','middle','bottom']|None=None,orientation:Literal['landscape','portrait','square']|None=None,font_size:int|None=None,margin:int|None=None,settings:dict|None=None,project_id:str='')->dict:
     from ember_video.media_options import OutputSettings
     extra=OutputSettings(**(settings or {})).model_dump(exclude_unset=True)
@@ -824,7 +831,7 @@ def archive_music(music_id:str,revision:int,archived:bool=True)->dict:
 @mcp.tool(description=t('social_read'),annotations=READ)
 def get_social_workspace(project_id:str='')->dict:
     from urllib.parse import urlencode
-    return dict(connections=audio_client.request('/social/connections'),publications=audio_client.request('/social/publications?'+urlencode(dict(project_id=project_id))),guide=t('social_guide'))
+    return dict(connections=audio_client.request('/social/connections'),publications=audio_client.request('/social/publications?'+urlencode(dict(project_id=project_id))),guide=english('social_guide'))
 
 @mcp.tool(description=t('channel_history_guide'),annotations=READ)
 def list_channel_projects(channel_id:str='',platform:str='',query:str='',language:str='',offset:int=0,limit:int=50)->dict:
@@ -916,7 +923,7 @@ def get_video_job(job_id:str)->dict:
         kinds=('video',) if result.get('kind')=='import_video' else ('video','srt','vtt','audio') if result.get('kind')=='render' else ('srt','vtt','audio') if result.get('kind')=='transcribe' else ('audio',)
         result['files']={kind:PUBLIC+f'/media-file/{ident}/{kind}?expires={expires}&signature={media_signature(ident,kind,expires)}' for kind in kinds}
         if result.get('kind') in ('render','import_video'):
-            result.update(storage='ember',video_job_id=ident,workflow=t('project_video_workflow'))
+            result.update(storage='ember',video_job_id=ident,workflow=english('project_video_workflow'))
             result.update(download_url=result['files']['video'],preview_url=result['files']['video']+'&download=false',expires_at=expires,delivery_instruction=t('media_deliver'))
     result['monitor_url']=activity_link()
     return result

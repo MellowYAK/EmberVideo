@@ -49,7 +49,7 @@ def test_ready_video_delivers_server_identity(isolated,monkeypatch):
     monkeypatch.setattr(gateway.audio_client,'request',lambda *args:dict(status='ready',kind='render',project_id='b'*32))
     result=gateway.get_video_job('a'*32)
     assert result['storage']=='ember' and result['video_job_id']=='a'*32
-    assert result['project_id']=='b'*32 and 'libfile_' in result['workflow']
+    assert result['project_id']=='b'*32 and 'is not a video_job_id' in result['workflow']
     assert 'approve_project_video' in result['workflow']
 
 def test_oauth_approval_single_use_and_revocation(isolated):
