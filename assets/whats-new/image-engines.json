@@ -1,17 +1,18 @@
 {
- "id": "image-engines",
- "version": "next",
- "kind": "new",
- "order": 1,
- "title": {
-  "en": "Choose the engine for your pictures",
-  "ru": "Выбор движка для изображений",
-  "he": "בוחרים את המנוע לתמונות"
- },
- "text": {
-  "en": "Create pictures on your computer with Z-Image or the more detailed Qwen-Image, choose the graphics card, or connect another image program you already use. Every engine is optional and is added only when you ask.",
-  "ru": "Создавайте изображения на своём компьютере с Z-Image или более детальным Qwen-Image, выбирайте видеокарту или подключите другую программу. Каждый движок необязателен и добавляется только по вашему желанию.",
-  "he": "יוצרים תמונות במחשב שלכם עם Z-Image או עם Qwen-Image המפורט יותר, בוחרים כרטיס מסך, או מחברים תוכנת תמונות אחרת שכבר פועלת אצלכם. כל מנוע הוא לבחירתכם ונוסף רק כשמבקשים."
- },
- "link": "/text-image"
+  "id": "image-engines",
+  "version": "0.3.440-rc51",
+  "kind": "new",
+  "order": 1,
+  "title": {
+    "en": "Choose the engine for your pictures",
+    "ru": "Выбор движка для изображений",
+    "he": "בוחרים את המנוע לתמונות"
+  },
+  "text": {
+    "en": "Create pictures on your computer with Z-Image or the more detailed Qwen-Image, choose the graphics card, or connect another image program you already use. Every engine is optional and is added only when you ask.",
+    "ru": "Создавайте изображения на своём компьютере с Z-Image или более детальным Qwen-Image, выбирайте видеокарту или подключите другую программу. Каждый движок необязателен и добавляется только по вашему желанию.",
+    "he": "יוצרים תמונות במחשב שלכם עם Z-Image או עם Qwen-Image המפורט יותר, בוחרים כרטיס מסך, או מחברים תוכנת תמונות אחרת שכבר פועלת אצלכם. כל מנוע הוא לבחירתכם ונוסף רק כשמבקשים."
+  },
+  "link": "/text-image",
+  "date": "2027-01-01"
 }

@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc50",
+  "version": "0.3.440-rc51",
   "channel": "rc",
   "ready": true,
-  "notes": "Captions follow the script and the scene, and assistants get a clearer guide."
+  "notes": "Choose the image and video engine and its graphics card, and put voice folders inside folders."
 }
