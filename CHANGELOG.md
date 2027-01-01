@@ -1,3 +1,8 @@
+## Next — small layout fixes
+
+- On a low screen the update sign no longer covers the chosen page in the menu.
+- Hebrew variation names on voice cards use the same font as the rest of the page.
+
 ## 0.3.440-rc49 — what is new, with pictures, and a clear Delete
 
 - "What's new and versions" shows each version with its new features, improvements and fixes, with a picture and a short text in three languages, back to RC39. Older notes stay below.

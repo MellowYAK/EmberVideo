@@ -106,7 +106,9 @@ function files(root=document){
   input.showFiles=show;input.addEventListener('change',show);input.form?.addEventListener('reset',()=>setTimeout(show));show();
  }
 }
-function sync(){draw();document.body.classList.remove('shell-open');toggle.setAttribute('aria-expanded','false');}
+// On a low screen the update sign stays at the bottom of the menu, so the chosen page is moved above it.
+function showCurrent(){const link=side.querySelector('[aria-current=page]'),sign=side.querySelector('.shell-update');if(!link)return;const under=link.getBoundingClientRect().bottom+12-(sign?sign.getBoundingClientRect().top:side.getBoundingClientRect().bottom);if(under>0)side.scrollTop+=under;}
+function sync(){draw();requestAnimationFrame(showCurrent);document.body.classList.remove('shell-open');toggle.setAttribute('aria-expanded','false');}
 // The page can change language while an earlier request is still open: only the newest answer counts.
 async function load(){
  const mine=++turn;
@@ -115,7 +117,7 @@ async function load(){
   if(mine!==turn)return;
   await new Promise(r=>setTimeout(r,400*(attempt+1)));if(mine!==turn)return;
  }
- draw();for(const tabs of all)tabs.label();files();for(const input of pickers)input.showFiles();
+ draw();requestAnimationFrame(showCurrent);for(const tabs of all)tabs.label();files();for(const input of pickers)input.showFiles();
 }
 // Sub-tabs: each entry is [label key, elements]. Only a class is used, so scripts that hide a card still work.
 const all=[];
