@@ -1,0 +1,16 @@
+{
+  "id": "caption-words",
+  "version": "next",
+  "kind": "better",
+  "order": 21,
+  "title": {
+    "en": "Captions use the words of your script",
+    "ru": "Субтитры берут слова из вашего сценария",
+    "he": "הכתוביות לוקחות את המילים מהתסריט"
+  },
+  "text": {
+    "en": "When Ember records the narration from your script, a word that was misheard is corrected from that script in new captions. Captions of audio you upload stay as they were heard.",
+    "ru": "Если Ember озвучил ваш сценарий, неверно распознанное слово в новых субтитрах исправляется по этому сценарию. Субтитры загруженного звука остаются такими, как распознаны.",
+    "he": "כש-Ember מקליט את הקריינות מהתסריט שלך, מילה שזוהתה לא נכון מתוקנת לפי התסריט בכתוביות חדשות. כתוביות של הקלטה שהעלית נשארות כמו שזוהו."
+  }
+}

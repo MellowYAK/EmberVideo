@@ -137,6 +137,8 @@ class Word(BaseModel):
     end: float = Field(gt=0,allow_inf_nan=False)
     probability: float = Field(default=1,ge=0,le=1,allow_inf_nan=False)
     caption: CaptionOverride=Field(default_factory=CaptionOverride)
+    recognized_text: str|None=Field(default=None,max_length=200)
+    spelling_source: Literal['script','script_pronunciation']|None=None
     @model_validator(mode='after')
     def duration(self):
         if self.end<=self.start: raise ValueError(t('invalid'))
@@ -360,7 +362,7 @@ def edit_words(ident: str, body: WordEdit):
         for word in body.words:
             if word.start<previous or word.end>data['duration']+.001: raise HTTPException(400,t('invalid'))
             previous=word.end
-        data.update(words=[w.model_dump() for w in body.words],revision=data['revision']+1,reviewed=True,low_confidence=sum(w.probability<.7 for w in body.words))
+        data.update(words=[{k:v for k,v in w.model_dump().items() if v is not None} for w in body.words],revision=data['revision']+1,reviewed=True,low_confidence=sum(w.probability<.7 for w in body.words))
         write(item('jobs',ident)/'alignment.json',data)
         spec=json.loads((item('jobs',ident)/'spec.json').read_text(encoding='utf-8'))
         if spec.get('kind')=='transcribe':
