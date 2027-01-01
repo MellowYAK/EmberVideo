@@ -1,6 +1,8 @@
 """Natural Hebrew reading comes with the Hebrew engine and cannot be left out."""
 from pathlib import Path
-from scripts import online_setup as setup
+import sys
+sys.path[:0]=[str(Path(__file__).resolve().parents[1]),str(Path(__file__).resolve().parents[1]/"scripts")]
+import online_setup as setup
 ROOT=Path(__file__).resolve().parents[1]
 
 def test_hebrew_models_come_with_the_engine():

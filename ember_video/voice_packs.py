@@ -10,7 +10,7 @@ from fastapi import APIRouter,HTTPException,UploadFile,File
 from fastapi.responses import FileResponse
 from pydantic import BaseModel,ConfigDict
 from .config import ROOT,t
-from . import voice_meta
+from . import voice_groups,voice_meta
 from .i18n import translate
 from .library_paths import training_dir,voices_dir
 from .voice_job_io import read_json,write_json
@@ -50,7 +50,7 @@ def search(rows,query='',language='all',gender='all',kind='all',model=None):
         engines=row.get('compatible_models') or row.get('engines') or []
         if language!='all' and row.get('language')!=language or gender!='all' and (row.get('gender') or 'unknown')!=gender:continue
         if kind!='all' and row.get('kind')!=kind or model and model not in engines:continue
-        details=[row.get(k) or '' for k in ('name','id','category','accent')]+list(row.get('selection_aliases') or [])+list(row.get('tags') or [])+list((row.get('description') or {}).values())+list((row.get('tagline') or {}).values())+list(row.get('uses') or [])
+        details=[row.get(k) or '' for k in ('name','id','category','accent','group','variation')]+list(row.get('selection_aliases') or [])+list(row.get('tags') or [])+list((row.get('description') or {}).values())+list((row.get('tagline') or {}).values())+list(row.get('uses') or [])
         exact=set(' '.join(WORDS.get(row.get(k) or 'unknown','') for k in ('language','gender','kind')).split())
         text=' '.join(details+[NAMES.get(e,'')+' '+e for e in engines]).casefold()
         if all(w in exact or w in text or w[:1] in 'בהול' and w[1:] in exact for w in words):result.append({'summary':describe(row),**row})
@@ -113,6 +113,9 @@ def unpack(archive,row,base):
             settings=json.loads(z.read('settings.json').decode('utf-8')) if 'settings.json' in names else {'quality':'quality'}
             save(base,row['id'],Processing(**{**settings,'model':row['best_engine']}).model_dump())
         allowed=('id','name','category','language','gender','accent','training_id','training_engine','training_review','reference_seconds','source_seconds','source_count','mode','analyzed_segments')
+        try:place={k:voice_groups.clean(k,value[k]) for k in voice_groups.LIMITS if value.get(k)}
+        except ValueError:place={}
+        if place:voice_groups.assign(base,row['id'],**place)
         # The JSON is written last: a voice appears only when all its files are in place.
         write_json(target,{**{k:value[k] for k in allowed if k in value},**voice_meta.clean(value),'downloaded':True})
         adopt(base,row['id'],extra)
@@ -235,7 +238,7 @@ def export(base,ident,output,description=None,private=False):
     engine=value.get('training_engine') if trained else effective(base,ident)['model']
     if not private and value.get('gender') not in ('male','female'):raise ValueError('Set the gender of this voice first')
     clean={k:value[k] for k in ('id','name','category','language','gender','training_id','training_engine','training_review','reference_seconds') if k in value}
-    clean.update(voice_meta.clean(value))
+    place={k:v for k,v in voice_groups.merge(base,[value])[0].items() if k in voice_groups.LIMITS};clean.update(voice_meta.clean(value));clean.update(place)
     settings=effective(base,ident);active=dict(settings)
     if not private:
         for key in ('instructions','voice_script','pronunciations','letter_rules'):settings.pop(key,None)
@@ -250,7 +253,7 @@ def export(base,ident,output,description=None,private=False):
         if trained:
             for name in ('adapter.pt','receipt.json'):z.write(training_dir(base)/value['training_id']/name,name)
     row=dict(id=ident,name=value['name'],kind='fine_tuned' if trained else 'sample',language=value['language'],gender=value.get('gender') or 'unknown',profiles=[p['name'] for p in chosen],engines=[engine],best_engine=engine,
-             category=value.get('category','general'),**{**voice_meta.clean(value),'description':description or value.get('description') or {}},recommended_profile=next((p['name'] for p in chosen if p['settings']==active),''),
+             category=value.get('category','general'),**place,**{**voice_meta.clean(value),'description':description or value.get('description') or {}},recommended_profile=next((p['name'] for p in chosen if p['settings']==active),''),
              hebrew_profile=('B' if settings['phrasing']=='narrative' else 'A') if value['language']=='he' and engine=='chatterbox' else '',url=RELEASES+'voices/'+path.name,size=path.stat().st_size,sha256=hashlib.sha256(path.read_bytes()).hexdigest())
     if not valid(row):raise ValueError('Voice cannot be offered with these details')
     return row

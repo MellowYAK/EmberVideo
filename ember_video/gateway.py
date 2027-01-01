@@ -176,15 +176,24 @@ def set_voice_favorite(voice_id:str,favorite:bool)->dict:
     return audio_client.request('/voice-designer/favorites/'+voice_id,dict(favorite=favorite))
 
 @mcp.tool(description=t('voice_details_tool')+' '+t('voice_describe_tool'),annotations=WRITE)
-def edit_voice_details(voice_id:str,name:str|None=None,category:str|None=None,language:Literal['he','ru','en']|None=None,gender:Literal['male','female','unknown']|None=None,tags:list[str]|None=None,add_tags:list[str]|None=None,remove_tags:list[str]|None=None,uses:list[Literal['story','podcast','ads','character','dialogue','learning','news','calm']]|None=None,tagline:dict[str,str]|None=None,description:dict[str,str]|None=None)->dict:
+def edit_voice_details(voice_id:str,name:str|None=None,category:str|None=None,language:Literal['he','ru','en']|None=None,gender:Literal['male','female','unknown']|None=None,tags:list[str]|None=None,add_tags:list[str]|None=None,remove_tags:list[str]|None=None,uses:list[Literal['story','podcast','ads','character','dialogue','learning','news','calm']]|None=None,tagline:dict[str,str]|None=None,description:dict[str,str]|None=None,folder:str|None=None,variation:str|None=None)->dict:
     voice=next((v for v in audio_client.request('/voices') if v['id']==voice_id),None)
     if not voice:raise ValueError(t('missing'))
-    changes={k:v for k,v in dict(name=name,category=category,language=language,gender=gender,tags=tags,uses=uses,tagline=tagline,description=description).items() if v is not None}
+    changes={k:v for k,v in dict(name=name,category=category,language=language,gender=gender,tags=tags,uses=uses,tagline=tagline,description=description,group=folder,variation=variation).items() if v is not None}
     if add_tags or remove_tags:
         drop={' '.join(x.split()).casefold() for x in remove_tags or []}
         changes['tags']=[x for x in (changes.get('tags',voice.get('tags')) or []) if x.casefold() not in drop]+list(add_tags or [])
     if not changes:raise ValueError(t('invalid'))
     return audio_client.request('/voices/'+voice_id+'/details',changes)
+
+@mcp.tool(description=t('voice_folder_tool'),annotations=WRITE)
+def put_voices_in_folder(folder:str,voice_ids:list[str],variations:dict[str,str]|None=None,rename_to:str='')->dict:
+    folder=' '.join(folder.split());rows=audio_client.request('/voices');chosen=list(dict.fromkeys(voice_ids));old=next((v['group'] for v in rows if v.get('group','').casefold()==folder.casefold()),'')
+    if rename_to:
+        if not old:raise ValueError(t('missing'))
+        chosen=list(dict.fromkeys([v['id'] for v in rows if v.get('group')==old]+chosen))
+    if not chosen:raise ValueError(t('invalid'))
+    return audio_client.request('/voice-folders',dict(name=rename_to or folder,previous=old if rename_to else '',voices=[dict(id=i,variation=(variations or {}).get(i)) for i in chosen]))
 
 def activity_link(project_id=''):
     expires=int(time.time())+3600

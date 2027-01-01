@@ -14,11 +14,14 @@ let noticeTimer;function notice(value){const el=$('#status');el.textContent=valu
 function renderVoices(){
  const select=$('#voice'),previous=select.value,language=$('#create').elements.namedItem('language').value;
  select.replaceChildren();
- for(const v of voices.filter(v=>(select.form.elements.mode.value==='convert'||!v.language||v.language===language||$('#cross-language').checked)&&($('#create-gender').value==='all'||voiceGender(v)===$('#create-gender').value)))select.append(option(v.id,(voiceLabel(v))+' \u00b7 '+(catalog['ui.voice.'+v.category]||'')));
+ const folders=new Map();
+ for(const v of voices.filter(v=>(select.form.elements.mode.value==='convert'||!v.language||v.language===language||$('#cross-language').checked)&&($('#create-gender').value==='all'||voiceGender(v)===$('#create-gender').value))){let place=select;if(v.group){place=folders.get(v.group);if(!place){place=document.createElement('optgroup');place.label=v.group;folders.set(v.group,place);select.append(place);}}place.append(option(v.id,(v.variation?variationName(v)+' \u00b7 ':'')+(voiceLabel(v))+' \u00b7 '+(catalog['ui.voice.'+v.category]||'')));}
  if([...select.options].some(v=>v.value===previous))select.value=previous;
  previewVoice();
  $('#create button[type=submit]').disabled=!select.options.length;
 }
+// Known moods are shown in the interface language; other variation names stay as written.
+function variationName(v){return catalog['ui.local_voice.cosy_style_'+(v.variation||'').toLowerCase()]||v.variation||'';}
 function voiceGender(v){return v.gender||(['adult_female','young_female','elder_female'].includes(v.category)?'female':['adult_male','young_male','elder_male'].includes(v.category)?'male':'unknown');}
 // Stored names end with a language mark (ru, en, heb, with f for a trained voice). It is shown apart, never removed.
 function voiceTitle(target,v){

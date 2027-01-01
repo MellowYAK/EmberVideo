@@ -1,5 +1,7 @@
-## Next — a clear update notice
+## Next — voice folders and a clear update notice
 
+- Voices of one person can be kept in one folder in the Voice library, each with its own variation, such as angry, sad or sarcastic. The voice list on Create audio is grouped in the same way. Voice files and IDs do not change.
+- MCP: `put_voices_in_folder` collects variations of one voice; `edit_voice_details` also takes a folder and a variation.
 - A new version is shown in red in the menu of every page, on the dashboard and on the tray icon. Green means up to date. Grey means that Ember could not check, for example without internet.
 - Ember checks when it opens and then every two hours while it stays open. After a failed check it tries again in ten minutes.
 - Setup: the Hebrew niqqud models are now always installed together with Chatterbox, so natural Hebrew reading (the default) works right after installation.

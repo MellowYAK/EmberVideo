@@ -73,3 +73,13 @@ def test_text_in_one_language_keeps_the_others(client):
 def test_catalog_says_what_is_missing(client):
     row=next(v for v in client.get('/voice-catalog').json()['voices'] if v['id']==MINE)
     assert row['missing']==['tagline','description','uses','tags','gender']
+
+def test_folder_is_kept_outside_the_voice_file(client):
+    from ember_video import voice_server as s
+    before=(s.voices_dir(s.HOME)/(MINE+'.json')).read_text(encoding='utf-8')
+    row=edit(client,MINE,group='Mike',variation='angry').json()
+    assert (row['group'],row['variation'])==('Mike','angry')
+    made=client.post('/voice-folders',headers={'x-ember-request':'1'},json=dict(name='Mike B',previous='Mike',voices=[dict(id=MINE)]))
+    assert made.status_code==200 and made.json()['voices'][0]['group']=='Mike B'
+    data=json.loads((s.voices_dir(s.HOME)/(MINE+'.json')).read_text(encoding='utf-8'))
+    assert 'group' not in data and data==json.loads(before)

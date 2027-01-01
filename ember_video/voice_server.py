@@ -8,7 +8,7 @@ sys.path.insert(0,str(ROOT/'scripts'))
 from voice_engine import Engine,HOME,profiles,enroll,resolve_voice
 from ember_video.voice_job_io import read_json,write_json
 from ember_video.library_paths import voices_dir
-from ember_video import voice_meta
+from ember_video import voice_groups,voice_meta
 from voice_processing import Processing,effective,read as read_processing,save as save_processing,with_training_models
 from fastapi import FastAPI,Request,UploadFile,File,Form,HTTPException
 from fastapi.responses import FileResponse,JSONResponse
@@ -235,8 +235,10 @@ def localized_names(rows):
         result.append(row)
     return result
 
+def listed():return voice_groups.merge(HOME,localized_names(profiles()))
+
 @app.get('/voices')
-def voices():return localized_names(profiles())
+def voices():return listed()
 
 @app.get('/voice-catalog')
 def voice_catalog():
@@ -246,9 +248,9 @@ def voice_catalog():
     installed=models()
     chosen=read_processing(HOME).get('voices',{})
     settings=with_training_models(HOME,read_processing(HOME))
-    fields=('id','name','tags','uses','tagline','description','share_permission','label_key','language','gender','category','source_voice_id','source_name','reference_revision','selection_aliases','training_engine','training_review','accent','favorite','mode','source_seconds','reference_seconds','source_count','analyzed_segments','license')
+    fields=('id','name','group','variation','tags','uses','tagline','description','share_permission','label_key','language','gender','category','source_voice_id','source_name','reference_revision','selection_aliases','training_engine','training_review','accent','favorite','mode','source_seconds','reference_seconds','source_count','analyzed_segments','license')
     rows=[]
-    for voice in localized_names(profiles()):
+    for voice in listed():
         row={k:voice[k] for k in fields if k in voice}
         row['name']=row.get('name') or text(row.get('label_key',row['id']))
         try:
@@ -343,6 +345,9 @@ class VoiceDetails(BaseModel):
     tagline:dict[str,str]|None=None
     description:dict[str,str]|None=None
     share_permission:bool|None=None
+    # Folder of the voice and what is different in this one. Empty text removes it.
+    group:str|None=Field(default=None,max_length=60)
+    variation:str|None=Field(default=None,max_length=40)
 
     @field_validator('name')
     @classmethod
@@ -379,6 +384,8 @@ def edit_voice_details(vid:str,body:VoiceDetails):
     with voice_edit_lock:
         if vid not in {v['id'] for v in profiles()}:raise HTTPException(404,text('ui.local_voice.voice_missing'))
         if vid=='general' and changes.get('language','he')!='he':raise HTTPException(400,text('ui.local_voice.error'))
+        place={k:changes.pop(k) for k in ('group','variation') if k in changes}
+        if place:voice_groups.assign(HOME,vid,**place)
         before=next(v for v in profiles() if v['id']==vid)
         for key in ('tagline','description'):
             if key in changes:changes[key]={k:v for k,v in {**(before.get(key) or {}),**changes[key]}.items() if v}
@@ -387,7 +394,34 @@ def edit_voice_details(vid:str,body:VoiceDetails):
         else:
             p=HOME/'library-overrides.json';saved=read_json(p) if p.exists() else {}
             saved.setdefault(vid,{}).update(changes);write_json(p,saved)
-        return next(v for v in localized_names(profiles()) if v['id']==vid)
+        return next(v for v in listed() if v['id']==vid)
+
+class FolderVoice(BaseModel):
+    id:str
+    variation:str|None=Field(default=None,max_length=40)
+
+class VoiceFolder(BaseModel):
+    name:str=Field(min_length=1,max_length=60)
+    previous:str=Field(default='',max_length=60)
+    voices:list[FolderVoice]=Field(min_length=1,max_length=500)
+
+@app.post('/voice-folders')
+def save_voice_folder(body:VoiceFolder):
+    with voice_edit_lock:
+        known={v['id'] for v in profiles()}
+        if any(v.id not in known for v in body.voices):raise HTTPException(404,text('ui.local_voice.voice_missing'))
+        try:name=voice_groups.save(HOME,body.name,[v.model_dump() for v in body.voices],body.previous)
+        except ValueError:raise HTTPException(400,text('ui.local_voice.error'))
+        return dict(name=name,voices=[v for v in listed() if v.get('group','').casefold()==name.casefold()])
+
+class VoiceFolderName(BaseModel):
+    name:str=Field(min_length=1,max_length=60)
+
+@app.post('/voice-folders/remove')
+def remove_voice_folder(body:VoiceFolderName):
+    """Only the folder goes. Its voices stay in the library."""
+    with voice_edit_lock:voice_groups.remove(HOME,body.name)
+    return dict(removed=True)
 
 class VoiceVariant(BaseModel):
     name:str=Field(min_length=1,max_length=100)

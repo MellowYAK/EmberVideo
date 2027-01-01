@@ -22,6 +22,7 @@ def base(tmp_path,monkeypatch):
 def test_voice_is_ready_to_use_on_another_computer(base,tmp_path):
     vp.save(base,MINE,{**vp.Processing().model_dump(),**vp.HEBREW_READING,'speed':1.1,'instructions':'private'})
     settings=vp.effective(base,MINE);profiles.create(base,MINE,'Story',shared=True);profiles.create(base,MINE,'Draft')
+    packs.voice_groups.assign(base,MINE,group='Mike',variation='calm')
     made=packs.share_many(packs.ShareMany(permission=True))
     assert [r['id'] for r in made['ready']]==[MINE] and made['uploaded'] is False
     row=json.loads((base/'shared-voices'/'voice-catalog.json').read_text(encoding='utf-8'))['voices'][0]
@@ -29,6 +30,7 @@ def test_voice_is_ready_to_use_on_another_computer(base,tmp_path):
     target=tmp_path/'two';packs.unpack(base/'shared-voices'/(MINE+'.zip'),row,target)
     got=json.loads((target/'voices'/(MINE+'.json')).read_text(encoding='utf-8'))
     for key in ('tagline','description','uses','tags'):assert got[key]==FULL[key]
+    assert row['group']=='Mike' and packs.voice_groups.load(target)[MINE]=={'group':'Mike','variation':'calm'}
     assert 'share_permission' not in got and 'source_names' not in got
     expected={**settings,'instructions':''}
     assert vp.effective(target,MINE)==expected

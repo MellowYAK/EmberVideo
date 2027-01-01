@@ -6,7 +6,7 @@ root.innerHTML='<div class="sort-layout"><div class="card sort-side"><label><spa
 const form=$('#sort-form'),own=()=>voices.filter(v=>v.id.startsWith('voice_'));
 let current=null,dirty=false,busy=false;
 const gaps=v=>voiceDetails[v.id]?.missing||[];
-function rows(){const state=$('#sort-filter').value,query=$('#sort-search').value.trim().toLocaleLowerCase();return own().filter(v=>(state==='all'||(state==='ready')===!gaps(v).length)&&(!query||[voiceLabel(v),...(v.tags||[])].join(' ').toLocaleLowerCase().includes(query)));}
+function rows(){const state=$('#sort-filter').value,query=$('#sort-search').value.trim().toLocaleLowerCase();return own().filter(v=>(state==='all'||(state==='ready')===!gaps(v).length)&&(!query||[voiceLabel(v),v.group,v.variation,...(v.tags||[])].join(' ').toLocaleLowerCase().includes(query)));}
 function drawList(){
  const list=rows(),all=own();$('#sort-count').textContent=t('sort_count').replace('{ready}',all.filter(v=>!gaps(v).length).length).replace('{all}',all.length);
  $('#sort-list').replaceChildren(...list.map(v=>{const b=make('button','sort-row'),name=make('span'),state=make('small');b.type='button';voiceTitle(name,v);const left=gaps(v);state.textContent=left.length?t('sort_left').replace('{count}',left.length):'✓';b.classList.toggle('done',!left.length);if(v.id===current?.id)b.setAttribute('aria-current','true');b.append(name,state);b.onclick=()=>pick(v);return b;}));
@@ -23,6 +23,7 @@ function drawForm(){
  const head=make('div','sort-head'),play=make('button'),title=make('h2'),kind=make('span','voice-kind '+voiceKind(v));play.type='button';play.textContent='▶ '+t('sort_listen');play.onclick=()=>{document.querySelector('[data-view=sort]').append(player);playVoice(v);};voiceTitle(title,v);kind.textContent=t('kind_'+voiceKind(v));head.append(play,title,kind);
  const need=make('p','sort-need');need.textContent=gaps(v).length?t('sort_missing')+' '+gaps(v).map(x=>t('sort_need_'+x)).join(', '):t('sort_complete');
  const name=make('input');name.name='name';name.maxLength=100;name.required=true;name.value=v.name||'';
+ const folder=make('input'),variation=make('input'),names=make('datalist');folder.name='group';folder.maxLength=60;folder.value=v.group||'';names.id='sort-folders';names.append(...folderNames().map(g=>option(g,g)));folder.setAttribute('list','sort-folders');variation.name='variation';variation.maxLength=40;variation.value=v.variation||'';const place=make('div','field-grid');place.append(field('folder',folder,'folder_field_help'),field('variation',variation,'variation_help'),names);
  const line=make('input');line.name='tagline';line.maxLength=120;line.value=local(v.tagline);line.placeholder=other(v.tagline)||t('sort_tagline_example');
  const text=make('textarea');text.name='description';text.maxLength=1000;text.rows=4;text.value=local(v.description);text.placeholder=other(v.description)||t('sort_description_example');
  const uses=make('fieldset');uses.append(make('legend','','sort_uses'),chips('uses',USES,v.uses||[],x=>t('use_'+x)));
@@ -35,7 +36,7 @@ function drawForm(){
  const permit=make('label','check'),box=make('input');box.type='checkbox';box.name='share_permission';box.checked=!!v.share_permission;permit.append(box,make('span','','sort_permission'));
  const bar=make('div','hub-actions'),save=make('button','primary','sort_save_next'),only=make('button','','sort_save'),skip=make('button','','sort_skip');save.type='submit';only.type='button';skip.type='button';
  only.onclick=()=>store().catch(e=>notice(e.message));skip.onclick=()=>{dirty=false;next();};bar.append(save,only,skip);
- form.append(head,need,field('name',name),field('sort_tagline',line,'sort_tagline_help'),field('sort_description',text,'sort_language_help'),uses,field('voice_tags',tags,'voice_tags_help'),hints,facts,setup,permit,bar);
+ form.append(head,need,field('name',name),place,field('sort_tagline',line,'sort_tagline_help'),field('sort_description',text,'sort_language_help'),uses,field('voice_tags',tags,'voice_tags_help'),hints,facts,setup,permit,bar);
  drawProfiles().catch(e=>notice(e.message));
 }
 const values=v=>({...processingDefaults,...processingData.global,...processingData.voices?.[v.id]});
@@ -58,7 +59,7 @@ async function drawProfiles(){
 }
 function changes(){
  const v=current,f=form.elements,out={},put=(key,value,before)=>{if(JSON.stringify(value)!==JSON.stringify(before))out[key]=value;};
- put('name',f.name.value.trim(),v.name||'');for(const key of ['tagline','description'])if(f[key].value.trim()!==local(v[key]))out[key]={[uiLanguage]:f[key].value.trim()};
+ put('name',f.name.value.trim(),v.name||'');put('group',f.group.value.trim(),v.group||'');put('variation',f.variation.value.trim(),v.variation||'');for(const key of ['tagline','description'])if(f[key].value.trim()!==local(v[key]))out[key]={[uiLanguage]:f[key].value.trim()};
  put('uses',[...form.querySelectorAll('[name=uses]:checked')].map(x=>x.value),v.uses||[]);put('tags',splitTags(f.tags.value),v.tags||[]);
  put('language',f.language.value,v.language||'he');put('gender',f.gender.value,v.gender||'unknown');put('category',f.category.value,v.category||'general');put('share_permission',f.share_permission.checked,!!v.share_permission);return out;
 }

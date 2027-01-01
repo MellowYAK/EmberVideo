@@ -86,7 +86,7 @@ const voiceFilters=['library-language','library-gender','voice-category-filter',
 function fillFilter(id,rows){const select=$('#'+id),previous=select.value;select.replaceChildren(option('',t('all')),...rows.map(([value,label])=>option(value,label)));if(rows.some(r=>r[0]===previous))select.value=previous;}
 function filteredVoices(){
  const [language,gender,category,kind,tag]=voiceFilters.map(id=>$('#'+id).value),query=$('#voice-search').value.trim().toLocaleLowerCase(),favorite=$('#favorite-only')?.checked;
- return voices.filter(v=>(language==='all'||v.language===language)&&(gender==='all'||voiceGender(v)===gender)&&(!category||v.category===category)&&(!kind||voiceKind(v)===kind)&&(!tag||(v.tags||[]).includes(tag))&&(!favorite||v.favorite)&&(!query||[voiceLabel(v),...(v.tags||[])].join(' ').toLocaleLowerCase().includes(query)));
+ return voices.filter(v=>(language==='all'||v.language===language)&&(gender==='all'||voiceGender(v)===gender)&&(!category||v.category===category)&&(!kind||voiceKind(v)===kind)&&(!tag||(v.tags||[]).includes(tag))&&(!favorite||v.favorite)&&(!query||[voiceLabel(v),v.group,v.variation,variationName(v),...(v.tags||[])].join(' ').toLocaleLowerCase().includes(query)));
 }
 async function saveVoiceDetails(v,changes){await api('/voices/'+v.id+'/details',changes);await loadVoices();notice(t('saved'));}
 function voiceMenu(v){
@@ -97,6 +97,8 @@ function voiceMenu(v){
  const move=document.createElement('label'),words=document.createElement('span'),select=document.createElement('select');words.textContent=t('card_move');
  select.append(...[...$('#edit-category').options].map(o=>option(o.value,o.textContent)));select.value=v.category||'general';
  select.onchange=async()=>{try{await saveVoiceDetails(v,{category:select.value});}catch(e){notice(e.message);select.value=v.category||'general';}};move.append(words,select);actions.append(move);
+ const place=document.createElement('label'),placeName=document.createElement('span'),folder=document.createElement('select');placeName.textContent=t('folder');folder.append(option('',t('folder_none')),...folderNames().map(g=>option(g,g)),option(' new',t('folder_new')));folder.value=v.group||'';
+ folder.onchange=async()=>{if(folder.value===' new'){folder.value=v.group||'';actions.open=false;openFolder('',[v.id]);return;}try{await saveVoiceDetails(v,{group:folder.value});}catch(e){notice(e.message);folder.value=v.group||'';}};place.append(placeName,folder);actions.append(place);
  item('nav_processing',()=>{$('#processing-scope').value=v.id;$('#processing-scope').dispatchEvent(new Event('change'));showView('processing');});
  if(v.id.startsWith('voice_')){
   item('card_file',()=>{location.href='/voice-packs/file/'+v.id;});
@@ -111,7 +113,7 @@ function voiceCard(v){
  const button=(text,label,action)=>{const b=document.createElement('button');b.type='button';b.textContent=text;if(label){b.title=label;b.setAttribute('aria-label',label+' '+voiceLabel(v));}b.onclick=action;return b;};
  const star=button(v.favorite?'★':'☆',t('favorite'),async()=>{try{await api('/voice-designer/favorites/'+v.id,{favorite:!v.favorite});await loadVoices();}catch(e){notice(e.message);}});star.setAttribute('aria-pressed',String(!!v.favorite));
  const play=button('▶',t('live_play'),()=>playVoice(v));play.className='voice-play';
- voiceTitle(title,v);meta.textContent=[t(v.language||'all_languages'),t('gender_'+voiceGender(v)),catalog['ui.voice.'+v.category]].filter(Boolean).join(' \u00b7 ');
+ voiceTitle(title,v);if(v.variation){const what=document.createElement('strong');what.className='voice-variation';what.textContent=variationName(v);title.prepend(what);}meta.textContent=[t(v.language||'all_languages'),t('gender_'+voiceGender(v)),catalog['ui.voice.'+v.category]].filter(Boolean).join(' \u00b7 ');
  const line=document.createElement('p'),words=inLanguage(v.tagline);line.className='voice-line';line.textContent=words;line.title=inLanguage(v.description);
  const choose=button(t(chosen?'shell_chosen':'choose_voice'),'',()=>{$('#create').elements.namedItem('language').value=v.language||'he';$('#create-gender').value='all';renderVoices();$('#voice').value=v.id;previewVoice();showView('studio');});
  const tags=document.createElement('div'),kind=document.createElement('span'),facts=voiceDetails[v.id];tags.className='voice-tags';kind.className='voice-kind '+voiceKind(v);kind.textContent=t('kind_'+voiceKind(v));
@@ -119,14 +121,57 @@ function voiceCard(v){
  for(const tag of v.tags||[]){const chip=button(tag,t('voice_tag'),()=>{$('#voice-tag-filter').value=tag;renderLibrary();});chip.className='voice-tag';tags.append(chip);}
  card.append(star,title,meta,play,choose);if(words)card.append(line);card.append(tags,voiceMenu(v));return card;
 }
+// Folders: one person, several variations. Only names are kept; voice files never move.
+let openedFolder='';
+const folderNames=()=>[...new Set(voices.map(v=>v.group).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+const folderBar=document.createElement('div');folderBar.id='folder-bar';$('#voice-cards').before(folderBar);
+const folderDialog=document.createElement('dialog');folderDialog.id='folder-dialog';
+folderDialog.innerHTML='<form method="dialog"><h2 data-t="folder_edit"></h2><p data-t="folder_help"></p><label><span data-t="folder_name"></span><input id="folder-name" maxlength="60" required></label><label><span data-t="voice_search"></span><input id="folder-search" type="search"></label><div id="folder-voices"></div><p id="folder-state" role="status"></p><div class="hub-actions"><button type="submit" class="primary" data-t="sort_save"></button><button type="button" id="folder-cancel" data-t="word_close"></button><button type="button" id="folder-delete" data-t="folder_delete"></button></div></form>';
+document.body.append(folderDialog);
+let editedFolder='';
+function openFolder(name,extra=[]){
+ editedFolder=name;$('#folder-name').value=name;$('#folder-search').value='';$('#folder-state').textContent='';$('#folder-delete').hidden=!name;folderDialog.querySelector('h2').textContent=t(name?'folder_edit':'folder_new');
+ const mine=v=>!!name&&v.group===name||extra.includes(v.id);
+ $('#folder-voices').replaceChildren(...[...voices].sort((a,b)=>mine(b)-mine(a)).map(v=>{
+  const row=document.createElement('div'),label=document.createElement('label'),check=document.createElement('input'),title=document.createElement('span'),what=document.createElement('input');row.className='folder-row';row.dataset.words=[voiceLabel(v),v.group,v.variation].join(' ').toLocaleLowerCase();
+  check.type='checkbox';check.value=v.id;check.checked=mine(v);voiceTitle(title,v);if(v.group&&v.group!==name){const now=document.createElement('small');now.textContent=' 📁 '+v.group;title.append(now);}
+  what.maxLength=40;what.value=v.variation||'';what.placeholder=t('variation');what.setAttribute('aria-label',t('variation')+' '+voiceLabel(v));what.hidden=!check.checked;check.onchange=()=>what.hidden=!check.checked;label.append(check,title);row.append(label,what);return row;}));
+ folderDialog.showModal();
+}
+$('#folder-search').oninput=()=>{const q=$('#folder-search').value.trim().toLocaleLowerCase();for(const row of folderDialog.querySelectorAll('.folder-row'))row.hidden=!!q&&!row.dataset.words.includes(q);};
+$('#folder-search').onkeydown=e=>{if(e.key==='Enter')e.preventDefault();};
+$('#folder-cancel').onclick=()=>folderDialog.close();
+folderDialog.querySelector('form').onsubmit=async e=>{
+ e.preventDefault();const name=$('#folder-name').value.trim(),rows=[...folderDialog.querySelectorAll('.folder-row')].filter(r=>r.querySelector('[type=checkbox]').checked).map(r=>({id:r.querySelector('[type=checkbox]').value,variation:r.querySelector('input:not([type=checkbox])').value.trim()}));
+ if(!rows.length){$('#folder-state').textContent=t('folder_pick');return;}
+ try{const made=await api('/voice-folders',{name,previous:editedFolder,voices:rows});openedFolder=made.voices[0]?.group||made.name;folderDialog.close();await loadVoices();notice(t('saved'));}catch(err){$('#folder-state').textContent=err.message;}
+};
+$('#folder-delete').onclick=async()=>{if(!confirm(t('folder_delete_confirm').replace('{name}',editedFolder)))return;try{await api('/voice-folders/remove',{name:editedFolder});openedFolder='';folderDialog.close();await loadVoices();notice(t('saved'));}catch(e){$('#folder-state').textContent=e.message;}};
+function folderCard(name,rows){
+ const card=document.createElement('article'),icon=document.createElement('span'),title=document.createElement('h3'),meta=document.createElement('p'),tags=document.createElement('div'),open=document.createElement('button'),edit=document.createElement('button');card.className='voice-folder';card.dataset.folder=name;
+ icon.className='folder-icon';icon.textContent='📁';icon.setAttribute('aria-hidden','true');title.textContent=name;meta.textContent=[t('folder_count').replace('{count}',rows.length),[...new Set(rows.map(v=>v.language).filter(Boolean))].map(t).join(', ')].join(' \u00b7 ');
+ const enter=()=>{openedFolder=name;voiceLimit=24;renderLibrary();folderBar.scrollIntoView({block:'nearest'});};
+ open.type='button';open.textContent=t('folder_open');open.setAttribute('aria-label',t('folder_open')+' '+name);open.onclick=enter;edit.type='button';edit.className='folder-edit';edit.textContent='✎';edit.title=t('folder_edit');edit.setAttribute('aria-label',t('folder_edit')+' '+name);edit.onclick=()=>openFolder(name);
+ tags.className='voice-tags';const names=[...new Set(rows.map(variationName).filter(Boolean))];for(const x of names.slice(0,5)){const chip=document.createElement('span');chip.className='folder-chip';chip.textContent=x;tags.append(chip);}if(names.length>5){const more=document.createElement('span');more.className='folder-chip';more.textContent='+'+(names.length-5);tags.append(more);}
+ card.append(edit,icon,title,meta,open);if(names.length)card.append(tags);return card;
+}
+function paintFolderBar(all){
+ folderBar.replaceChildren();const button=(key,action,cls)=>{const b=document.createElement('button');b.type='button';b.textContent=t(key);if(cls)b.className=cls;b.onclick=action;folderBar.append(b);};
+ if(!openedFolder){button('folder_new',()=>openFolder(''));return;}
+ button('folder_back',()=>{openedFolder='';renderLibrary();});const title=document.createElement('h2');title.textContent='📁 '+openedFolder;folderBar.append(title);button('folder_edit',()=>openFolder(openedFolder));
+}
 globalThis.paintLibrary=function(){
+ if(openedFolder&&!voices.some(v=>v.group===openedFolder))openedFolder='';
  fillFilter('voice-category-filter',[...new Set(voices.map(v=>v.category))].filter(Boolean).map(c=>[c,catalog['ui.voice.'+c]||c]));
  fillFilter('voice-kind-filter',['fine_tuned','sample','engine'].map(k=>[k,t('kind_'+k)]));
  fillFilter('voice-tag-filter',[...new Set(voices.flatMap(v=>v.tags||[]))].sort((a,b)=>a.localeCompare(b)).map(x=>[x,x]));
- const rows=filteredVoices(),cards=$('#voice-cards');cards.replaceChildren(...rows.slice(0,voiceLimit).map(voiceCard));markPlaying();
+ const found=filteredVoices(),rows=openedFolder?found.filter(v=>v.group===openedFolder):found,cards=$('#voice-cards'),seen=new Set();paintFolderBar();
+ const items=[];if(!openedFolder)for(const v of rows)if(v.group&&!seen.has(v.group)){seen.add(v.group);items.push(()=>folderCard(v.group,rows.filter(x=>x.group===v.group)));}
+ for(const v of rows)if(openedFolder||!v.group)items.push(()=>voiceCard(v));
+ cards.replaceChildren(...items.slice(0,voiceLimit).map(make=>make()));markPlaying();
  $('#library-count').textContent=t('library_count').replace('{count}',rows.length);
  if(!rows.length){const empty=document.createElement('p');empty.textContent=t('no_voices');cards.append(empty);}
- if(rows.length>voiceLimit){const more=document.createElement('button');more.type='button';more.className='show-more';more.textContent=t('shell_more');more.onclick=()=>{voiceLimit+=24;renderLibrary();};cards.append(more);}
+ if(items.length>voiceLimit){const more=document.createElement('button');more.type='button';more.className='show-more';more.textContent=t('shell_more');more.onclick=()=>{voiceLimit+=24;renderLibrary();};cards.append(more);}
  document.dispatchEvent(new Event('ember-voices'));
  if(voices.length&&!detailsLoaded&&!detailsAsked){detailsAsked=true;loadVoiceDetails().catch(()=>{});}
 };
