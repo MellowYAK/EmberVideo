@@ -10,11 +10,11 @@ voiceEditor.addEventListener('close',()=>voiceEditor.querySelectorAll('audio').f
 const filters=document.createElement('div');filters.className='row voice-filters';
 filters.innerHTML='<label><span data-t="voice_search"></span><input id="voice-search" type="search"></label><label><span data-t="category"></span><select id="voice-category-filter"></select></label><label><span data-t="voice_kind"></span><select id="voice-kind-filter"></select></label><label><span data-t="voice_tag"></span><select id="voice-tag-filter"></select></label>';
 $('#voice-library').prepend(filters);
-let voiceDetails={},engineNames={},detailsLoaded=false,detailsAsked=false;
+let voiceDetails={},engineNames={},engineReady={},detailsLoaded=false,detailsAsked=false;
 // What each voice is and which engine it belongs to, so nobody has to guess from its name.
 async function loadVoiceDetails(){
  const data=await api('/voice-catalog');voiceDetails=Object.fromEntries(data.voices.map(v=>[v.id,v]));
- engineNames=Object.fromEntries(data.models.map(m=>[m.id,m.label_key]));detailsLoaded=true;renderLibrary();
+ engineNames=Object.fromEntries(data.models.map(m=>[m.id,m.label_key]));engineReady=Object.fromEntries(data.models.map(m=>[m.id,m.available]));detailsLoaded=true;renderLibrary();
 }
 const engineName=id=>catalog[engineNames[id]]||id;
 function voiceFacts(v){
@@ -37,11 +37,13 @@ async function loadPacks(){
   for(const v of data.voices){
    const card=document.createElement('article'),title=document.createElement('h3'),meta=document.createElement('p'),get=document.createElement('button');
    title.textContent=v.name;meta.textContent=[t(v.language),t('gender_'+v.gender),Math.max(1,Math.round(v.size/1048576))+' MB'].join(' \u00b7 ');
-   const note=document.createElement('p');note.textContent=v.description?.[uiLanguage]||'';
+   const note=document.createElement('p');note.textContent=[inLanguage(v.tagline),inLanguage(v.description)].filter(Boolean).join(' — ');
+   const uses=document.createElement('p');uses.textContent=[(v.uses||[]).map(x=>t('use_'+x)).join(', '),(v.tags||[]).join(', '),v.hebrew_profile?t('hebrew_profile_'+v.hebrew_profile.toLowerCase()):'',v.recommended_profile].filter(Boolean).join(' \u00b7 ');
    const busy=v.job?.status==='running';running=running||busy;
    get.type='button';get.disabled=v.installed||busy;get.textContent=v.installed?t('pack_installed'):busy?t('pack_downloading')+' '+v.job.progress+'%':t('pack_download');
    get.onclick=async()=>{get.disabled=true;try{await api('/voice-packs/'+v.id,{});}catch(e){notice(e.message);}await loadPacks();};
-   card.append(title,meta,voiceFacts(v),note,get);
+   card.append(title,meta,note,uses,voiceFacts(v),get);
+   if(engineReady[v.best_engine]===false){const warn=document.createElement('p'),link=document.createElement('a');warn.className='voice-warning';link.href='http://127.0.0.1:8892/';link.textContent=t('pack_engine_install');warn.append(t('pack_engine_missing')+' '+engineName(v.best_engine)+'. ',link);card.append(warn);}
    if(v.job?.status==='failed'){const bad=document.createElement('p');bad.className='voice-warning';bad.textContent=v.job.error;card.append(bad);}
    list.append(card);
   }
@@ -77,6 +79,8 @@ async function refreshVoiceSamples(id){
  }
  $('#voice-updated-reference').src='/voices/'+id+'/reference?v='+Date.now();
 }
+// Text written in one language is better than none in another.
+const inLanguage=map=>map?.[uiLanguage]||map?.en||Object.values(map||{}).find(Boolean)||'';
 const voiceKind=v=>voiceDetails[v.id]?.kind||(v.id==='general'?'engine':v.training_id||v.training_engine?'fine_tuned':'sample');
 const voiceFilters=['library-language','library-gender','voice-category-filter','voice-kind-filter','voice-tag-filter'];
 function fillFilter(id,rows){const select=$('#'+id),previous=select.value;select.replaceChildren(option('',t('all')),...rows.map(([value,label])=>option(value,label)));if(rows.some(r=>r[0]===previous))select.value=previous;}
@@ -89,6 +93,7 @@ function voiceMenu(v){
  const actions=document.createElement('details'),menu=document.createElement('summary');actions.className='voice-card-actions';menu.textContent='⋯';menu.title=t('shell_actions');menu.setAttribute('aria-label',t('shell_actions')+' '+voiceLabel(v));actions.append(menu);
  const item=(key,action)=>{const b=document.createElement('button');b.type='button';b.textContent=t(key);b.onclick=async()=>{actions.open=false;try{await action();}catch(e){notice(e.message);}};actions.append(b);};
  item('card_edit',()=>openVoiceEditor(v));
+ if(v.id.startsWith('voice_'))item('sort_open',()=>sortVoice(v));
  const move=document.createElement('label'),words=document.createElement('span'),select=document.createElement('select');words.textContent=t('card_move');
  select.append(...[...$('#edit-category').options].map(o=>option(o.value,o.textContent)));select.value=v.category||'general';
  select.onchange=async()=>{try{await saveVoiceDetails(v,{category:select.value});}catch(e){notice(e.message);select.value=v.category||'general';}};move.append(words,select);actions.append(move);
@@ -107,11 +112,12 @@ function voiceCard(v){
  const star=button(v.favorite?'★':'☆',t('favorite'),async()=>{try{await api('/voice-designer/favorites/'+v.id,{favorite:!v.favorite});await loadVoices();}catch(e){notice(e.message);}});star.setAttribute('aria-pressed',String(!!v.favorite));
  const play=button('▶',t('live_play'),()=>playVoice(v));play.className='voice-play';
  voiceTitle(title,v);meta.textContent=[t(v.language||'all_languages'),t('gender_'+voiceGender(v)),catalog['ui.voice.'+v.category]].filter(Boolean).join(' \u00b7 ');
+ const line=document.createElement('p'),words=inLanguage(v.tagline);line.className='voice-line';line.textContent=words;line.title=inLanguage(v.description);
  const choose=button(t(chosen?'shell_chosen':'choose_voice'),'',()=>{$('#create').elements.namedItem('language').value=v.language||'he';$('#create-gender').value='all';renderVoices();$('#voice').value=v.id;previewVoice();showView('studio');});
  const tags=document.createElement('div'),kind=document.createElement('span'),facts=voiceDetails[v.id];tags.className='voice-tags';kind.className='voice-kind '+voiceKind(v);kind.textContent=t('kind_'+voiceKind(v));
  kind.title=[t('kind_'+voiceKind(v)+'_help'),facts?.best_engine?engineName(facts.best_engine):''].filter(Boolean).join(' ');tags.append(kind);
  for(const tag of v.tags||[]){const chip=button(tag,t('voice_tag'),()=>{$('#voice-tag-filter').value=tag;renderLibrary();});chip.className='voice-tag';tags.append(chip);}
- card.append(star,title,meta,play,choose,tags,voiceMenu(v));return card;
+ card.append(star,title,meta,play,choose);if(words)card.append(line);card.append(tags,voiceMenu(v));return card;
 }
 globalThis.paintLibrary=function(){
  fillFilter('voice-category-filter',[...new Set(voices.map(v=>v.category))].filter(Boolean).map(c=>[c,catalog['ui.voice.'+c]||c]));
@@ -121,6 +127,7 @@ globalThis.paintLibrary=function(){
  $('#library-count').textContent=t('library_count').replace('{count}',rows.length);
  if(!rows.length){const empty=document.createElement('p');empty.textContent=t('no_voices');cards.append(empty);}
  if(rows.length>voiceLimit){const more=document.createElement('button');more.type='button';more.className='show-more';more.textContent=t('shell_more');more.onclick=()=>{voiceLimit+=24;renderLibrary();};cards.append(more);}
+ document.dispatchEvent(new Event('ember-voices'));
  if(voices.length&&!detailsLoaded&&!detailsAsked){detailsAsked=true;loadVoiceDetails().catch(()=>{});}
 };
 for(const id of voiceFilters)$('#'+id).onchange=()=>renderLibrary();

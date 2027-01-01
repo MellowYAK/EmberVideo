@@ -3,7 +3,7 @@
 const STUDIO='http://127.0.0.1:8890',HUB='http://127.0.0.1:8892',onHub=location.port==='8892';
 const GROUPS=[
  {key:'home',icon:'⌂',href:'/#home'},
- {key:'voice',icon:'◉',items:[['nav_studio','/#studio'],['nav_library','/#library','/#clone'],['enhance_studio_title','/enhance'],['nav_processing','/#processing','/word-avoidance']]},
+ {key:'voice',icon:'◉',items:[['nav_studio','/#studio'],['nav_library','/#library','/#clone'],['sort_title','/#sort'],['enhance_studio_title','/enhance'],['nav_processing','/#processing','/word-avoidance']]},
  {key:'video',icon:'▷',items:[['shell_projects','/#scenes'],['shell_editor','/scene-builder'],['shell_produce','/#video'],['dub_title','/dubbing-studio']]},
  {key:'images',icon:'▧',items:[['t2i_title','/text-image'],['i2v_title','/image-video']]},
  {key:'sound',icon:'♫',items:[['music_library','/#music'],['sfx_library','/#sounds']]},

@@ -1,3 +1,11 @@
+## Next — sort voices and prepare them for sharing
+
+- A new "Sort voices" page goes through your own voices one at a time: name, short line, description, uses, tags, language, gender, settings and profiles. It shows what is still missing.
+- A prepared voice now carries all of this, together with its engine, settings and shared profiles. Another person gets a voice that is ready to use, and is told when its engine is not installed.
+- Several voices can be prepared at once, with one catalog file. Nothing is uploaded by this step.
+- A voice whose samples were edited is prepared with its newest recording. Before, the old one was used.
+- MCP: `edit_voice_details` also takes the short line, description and uses; `prepare_voices_for_sharing` prepares several voices.
+
 ## 0.3.440-rc46 — natural Hebrew reading and voice library
 
 - Hebrew voices without their own settings now use Phonikud niqqud, connected sentences and quality mode. Before, every sentence was generated alone and joined with a short gap, which restarted the melody each time. This applies to new installations too.

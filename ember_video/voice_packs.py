@@ -10,6 +10,8 @@ from fastapi import APIRouter,HTTPException,UploadFile,File
 from fastapi.responses import FileResponse
 from pydantic import BaseModel,ConfigDict
 from .config import ROOT,t
+from . import voice_meta
+from .i18n import translate
 from .library_paths import training_dir,voices_dir
 from .voice_job_io import read_json,write_json
 
@@ -48,7 +50,7 @@ def search(rows,query='',language='all',gender='all',kind='all',model=None):
         engines=row.get('compatible_models') or row.get('engines') or []
         if language!='all' and row.get('language')!=language or gender!='all' and (row.get('gender') or 'unknown')!=gender:continue
         if kind!='all' and row.get('kind')!=kind or model and model not in engines:continue
-        details=[row.get(k) or '' for k in ('name','id','category','accent')]+list(row.get('selection_aliases') or [])+list(row.get('tags') or [])+list((row.get('description') or {}).values())
+        details=[row.get(k) or '' for k in ('name','id','category','accent')]+list(row.get('selection_aliases') or [])+list(row.get('tags') or [])+list((row.get('description') or {}).values())+list((row.get('tagline') or {}).values())+list(row.get('uses') or [])
         exact=set(' '.join(WORDS.get(row.get(k) or 'unknown','') for k in ('language','gender','kind')).split())
         text=' '.join(details+[NAMES.get(e,'')+' '+e for e in engines]).casefold()
         if all(w in exact or w in text or w[:1] in 'בהול' and w[1:] in exact for w in words):result.append({'summary':describe(row),**row})
@@ -74,7 +76,7 @@ def catalog():
         with httpx.Client(timeout=8,trust_env=False) as client:
             reply=client.get(LIVE);reply.raise_for_status();data=reply.json();live=True
     except Exception:data=json.loads(CATALOG.read_text(encoding='utf-8'))
-    rows=[row for row in data.get('voices',[]) if valid(row)] if isinstance(data,dict) else []
+    rows=[{**{k:v for k,v in row.items() if k not in voice_meta.FIELDS},**voice_meta.clean(row)} for row in data.get('voices',[]) if valid(row)] if isinstance(data,dict) else []
     cache.update(at=time.time(),rows=rows,live=live)
     return rows,live
 
@@ -112,7 +114,7 @@ def unpack(archive,row,base):
             save(base,row['id'],Processing(**{**settings,'model':row['best_engine']}).model_dump())
         allowed=('id','name','category','language','gender','accent','training_id','training_engine','training_review','reference_seconds','source_seconds','source_count','mode','analyzed_segments')
         # The JSON is written last: a voice appears only when all its files are in place.
-        write_json(target,{**{k:value[k] for k in allowed if k in value},'downloaded':True})
+        write_json(target,{**{k:value[k] for k in allowed if k in value},**voice_meta.clean(value),'downloaded':True})
         adopt(base,row['id'],extra)
 
 def download(row):
@@ -172,11 +174,37 @@ def share(ident:str,body:Share):
     """Prepare files for the voice repository on this computer. Nothing is sent anywhere."""
     if not re.fullmatch(r'voice_[a-f0-9]{24}',ident) or not (voices_dir(home())/(ident+'.json')).is_file():raise HTTPException(404,t('missing'))
     if not body.permission:raise HTTPException(400,t('voice_share_permission'))
+    gaps=voice_meta.missing(read_json(voices_dir(home())/(ident+'.json')))
+    if gaps:raise HTTPException(400,t('voice_share_missing')+' '+', '.join(translate('ui.local_voice.sort_need_'+g) for g in gaps))
     folder=home()/'shared-voices'
     try:row=export(home(),ident,folder)
     except (OSError,KeyError,ValueError):raise HTTPException(400,t('voice_share_failed'))
     write_json(folder/(ident+'.json'),row)
     return dict(folder=str(folder),files=[ident+'.zip',ident+'.json'],entry=row)
+
+class ShareMany(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    permission:bool=False
+    voices:list[str]|None=None
+
+@router.post('/share-many')
+def share_many(body:ShareMany):
+    """Prepare every chosen voice and one catalog for all of them. Without a list: voices marked as permitted."""
+    if not body.permission:raise HTTPException(400,t('voice_share_permission'))
+    base=home();folder=base/'shared-voices';ready=[];skipped=[];rows=[]
+    for path in sorted(voices_dir(base).glob('voice_*.json')):
+        value=read_json(path)
+        if value.get('hidden') or (value['id'] not in body.voices if body.voices is not None else not value.get('share_permission')):continue
+        rows.append(value)
+    for ident in set(body.voices or [])-{v['id'] for v in rows}:skipped.append(dict(id=ident,name=ident,missing=[],error=t('missing')))
+    for value in rows:
+        gaps=voice_meta.missing(value)
+        if gaps:skipped.append(dict(id=value['id'],name=value['name'],missing=gaps,error=''));continue
+        try:row=export(base,value['id'],folder)
+        except (OSError,KeyError,ValueError):skipped.append(dict(id=value['id'],name=value['name'],missing=[],error=t('voice_share_failed')));continue
+        write_json(folder/(value['id']+'.json'),row);ready.append(row)
+    if ready:write_json(folder/'voice-catalog.json',dict(schema=1,voices=ready))
+    return dict(folder=str(folder),ready=ready,skipped=skipped,uploaded=False)
 
 @router.post('/{ident}')
 def install(ident:str):
@@ -187,6 +215,14 @@ def install(ident:str):
             jobs[ident]=dict(status='running',progress=0)
             threading.Thread(target=download,args=(row,),daemon=True).start()
     return jobs[ident]
+
+def current_reference(base,value):
+    folder=voices_dir(base);seen=set()
+    while value.get('reference_revision') or value.get('source_voice_id'):
+        ident=value.get('reference_revision') or value['source_voice_id']
+        if ident in seen or not re.fullmatch(r'voice_[a-f0-9]{24}',ident):raise ValueError('reference')
+        seen.add(ident);value=read_json(folder/(ident+'.json'))
+    return folder/(value['id']+'.wav')
 
 def export(base,ident,output,description=None,private=False):
     """Prepare a pack and its catalog row. Recordings, transcripts and source names are left out.
@@ -199,7 +235,8 @@ def export(base,ident,output,description=None,private=False):
     engine=value.get('training_engine') if trained else effective(base,ident)['model']
     if not private and value.get('gender') not in ('male','female'):raise ValueError('Set the gender of this voice first')
     clean={k:value[k] for k in ('id','name','category','language','gender','training_id','training_engine','training_review','reference_seconds') if k in value}
-    settings=effective(base,ident)
+    clean.update(voice_meta.clean(value))
+    settings=effective(base,ident);active=dict(settings)
     if not private:
         for key in ('instructions','voice_script','pronunciations','letter_rules'):settings.pop(key,None)
     from .voice_settings_profiles import load as saved_profiles
@@ -208,10 +245,12 @@ def export(base,ident,output,description=None,private=False):
     with zipfile.ZipFile(path,'w',zipfile.ZIP_DEFLATED) as z:
         z.writestr('voice.json',json.dumps(clean,ensure_ascii=False));z.writestr('settings.json',json.dumps(settings,ensure_ascii=False))
         if chosen:z.writestr('profiles.json',json.dumps(chosen,ensure_ascii=False))
-        z.write(voices_dir(base)/(ident+'.wav'),'reference.wav')
+        # An edited voice speaks from its newest recording, a copy from the recording of its source.
+        z.write(current_reference(base,value),'reference.wav')
         if trained:
             for name in ('adapter.pt','receipt.json'):z.write(training_dir(base)/value['training_id']/name,name)
     row=dict(id=ident,name=value['name'],kind='fine_tuned' if trained else 'sample',language=value['language'],gender=value.get('gender') or 'unknown',profiles=[p['name'] for p in chosen],engines=[engine],best_engine=engine,
-             description=description or {},url=RELEASES+'voices/'+path.name,size=path.stat().st_size,sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+             category=value.get('category','general'),**{**voice_meta.clean(value),'description':description or value.get('description') or {}},recommended_profile=next((p['name'] for p in chosen if p['settings']==active),''),
+             hebrew_profile=('B' if settings['phrasing']=='narrative' else 'A') if value['language']=='he' and engine=='chatterbox' else '',url=RELEASES+'voices/'+path.name,size=path.stat().st_size,sha256=hashlib.sha256(path.read_bytes()).hexdigest())
     if not valid(row):raise ValueError('Voice cannot be offered with these details')
     return row

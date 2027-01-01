@@ -63,3 +63,13 @@ def test_mcp_edits_tags_and_category(monkeypatch):
     assert calls==[('/voices/'+MINE+'/details',dict(category='narrator',tags=['calm','new']))]
     with pytest.raises(ValueError):gateway.edit_voice_details(MINE)
     with pytest.raises(ValueError):gateway.edit_voice_details('missing',name='x')
+
+def test_text_in_one_language_keeps_the_others(client):
+    edit(client,MINE,tagline={'en':'Calm','he':'רגוע'})
+    assert edit(client,MINE,tagline={'en':'Warm'}).json()['tagline']=={'en':'Warm','he':'רגוע'}
+    assert edit(client,MINE,tagline={'he':''}).json()['tagline']=={'en':'Warm'}
+    assert edit(client,MINE,uses=['wrong']).status_code in (400,422)
+
+def test_catalog_says_what_is_missing(client):
+    row=next(v for v in client.get('/voice-catalog').json()['voices'] if v['id']==MINE)
+    assert row['missing']==['tagline','description','uses','tags','gender']

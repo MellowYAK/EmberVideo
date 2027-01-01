@@ -8,6 +8,7 @@ sys.path.insert(0,str(ROOT/'scripts'))
 from voice_engine import Engine,HOME,profiles,enroll,resolve_voice
 from ember_video.voice_job_io import read_json,write_json
 from ember_video.library_paths import voices_dir
+from ember_video import voice_meta
 from voice_processing import Processing,effective,read as read_processing,save as save_processing,with_training_models
 from fastapi import FastAPI,Request,UploadFile,File,Form,HTTPException
 from fastapi.responses import FileResponse,JSONResponse
@@ -236,7 +237,7 @@ def voice_catalog():
     installed=models()
     chosen=read_processing(HOME).get('voices',{})
     settings=with_training_models(HOME,read_processing(HOME))
-    fields=('id','name','tags','label_key','language','gender','category','source_voice_id','source_name','reference_revision','selection_aliases','training_engine','training_review','accent','favorite','mode','source_seconds','reference_seconds','source_count','analyzed_segments','license')
+    fields=('id','name','tags','uses','tagline','description','share_permission','label_key','language','gender','category','source_voice_id','source_name','reference_revision','selection_aliases','training_engine','training_review','accent','favorite','mode','source_seconds','reference_seconds','source_count','analyzed_segments','license')
     rows=[]
     for voice in localized_names(profiles()):
         row={k:voice[k] for k in fields if k in voice}
@@ -259,6 +260,7 @@ def voice_catalog():
         # What the voice is: trained for one engine, a recording any engine imitates, or an engine's own voice.
         kind='fine_tuned' if voice.get('training_id') else 'sample' if has_reference else 'engine'
         best=voice.get('training_engine') if kind=='fine_tuned' else chosen.get(row['id'],{}).get('model') if kind=='sample' else 'chatterbox'
+        row['missing']=voice_meta.missing(row)
         row.update(kind=kind,best_engine=best if best in compatible else None,engine_chosen=bool(best),downloaded=bool(voice.get('downloaded')),
                    reference_audio=has_reference,compatible_models=compatible,available_models=available,
                    saved_quality=saved.get('quality','quality'),saved_model=saved.get('model','chatterbox'),
@@ -327,6 +329,11 @@ class VoiceDetails(BaseModel):
     language:Literal['he','ru','en']|None=None
     gender:Literal['male','female','unknown']|None=None
     tags:list[str]|None=Field(default=None,max_length=40)
+    uses:list[str]|None=None
+    # Text by language. Languages that are not sent stay as they are.
+    tagline:dict[str,str]|None=None
+    description:dict[str,str]|None=None
+    share_permission:bool|None=None
 
     @field_validator('name')
     @classmethod
@@ -343,14 +350,19 @@ class VoiceDetails(BaseModel):
 
     @field_validator('tags')
     @classmethod
-    def plain_tags(cls,value):
-        found={}
-        for tag in value or []:
-            tag=' '.join(tag.split())
-            if len(tag)>30:raise ValueError('tags')
-            if tag:found.setdefault(tag.casefold(),tag)
-        if len(found)>12:raise ValueError('tags')
-        return list(found.values()) if value is not None else None
+    def plain_tags(cls,value):return value if value is None else voice_meta.clean_tags(value)
+
+    @field_validator('uses')
+    @classmethod
+    def known_uses(cls,value):return value if value is None else voice_meta.clean_uses(value)
+
+    @field_validator('tagline')
+    @classmethod
+    def short_line(cls,value):return value if value is None else voice_meta.clean_text('tagline',value)
+
+    @field_validator('description')
+    @classmethod
+    def full_text(cls,value):return value if value is None else voice_meta.clean_text('description',value)
 
 @app.post('/voices/{vid}/details')
 def edit_voice_details(vid:str,body:VoiceDetails):
@@ -358,6 +370,9 @@ def edit_voice_details(vid:str,body:VoiceDetails):
     with voice_edit_lock:
         if vid not in {v['id'] for v in profiles()}:raise HTTPException(404,text('ui.local_voice.voice_missing'))
         if vid=='general' and changes.get('language','he')!='he':raise HTTPException(400,text('ui.local_voice.error'))
+        before=next(v for v in profiles() if v['id']==vid)
+        for key in ('tagline','description'):
+            if key in changes:changes[key]={k:v for k,v in {**(before.get(key) or {}),**changes[key]}.items() if v}
         if vid.startswith('voice_'):
             p=voices_dir(HOME)/(vid+'.json');data=read_json(p);data.update(changes);write_json(p,data)
         else:
@@ -496,6 +511,9 @@ def archive_voice(vid:str):
 
 @app.get('/processing')
 def processing():return with_training_models(HOME,read_processing(HOME))
+
+@app.get('/voice-sort.js')
+def voice_sort_js():return FileResponse(ROOT/'ember_video/voice-sort.js')
 
 @app.get('/voice-library.js')
 def voice_library_js():return FileResponse(ROOT/'ember_video/voice-library.js')

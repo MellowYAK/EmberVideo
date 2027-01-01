@@ -94,6 +94,11 @@ def prepare_voice_for_sharing(voice_id:str,owner_permission_confirmed:bool)->dic
     if voice_id not in {v['id'] for v in audio_client.request('/voices')}:raise ValueError(t('missing'))
     return audio_client.request('/voice-packs/share/'+voice_id,dict(permission=owner_permission_confirmed))
 
+@mcp.tool(description=t('voice_share_many_tool'),annotations=WRITE)
+def prepare_voices_for_sharing(voice_ids:list[str],owner_permission_confirmed:bool)->dict:
+    if not 1<=len(voice_ids)<=100:raise ValueError(t('invalid'))
+    return audio_client.request('/voice-packs/share-many',dict(permission=owner_permission_confirmed,voices=voice_ids))
+
 @mcp.tool(description=t('create')+' '+t('hebrew_profile_tool'),annotations=WRITE)
 def create_audio(request_id:str,text:str,voice_id:str,language:Literal['he','ru','en'],use_saved:bool=True,quality:Literal['quality','fast','super_fast','ultra_fast']='quality',speed:float|None=None,expression:float=.5,pronunciations:dict[str,str]|None=None,delivery_settings:dict|None=None,model:Literal['chatterbox','qwen3_1_7b','espeech_ru','cosyvoice3']|None=None,letter_rules:dict[str,str]|None=None,voice_script:str|None=None,cleanup:Literal['off','resemble']|None=None,project_id:str='',hebrew_profile:Literal['A','B']|None=None)->dict:
     import re
@@ -170,11 +175,11 @@ def set_voice_favorite(voice_id:str,favorite:bool)->dict:
     if voice_id not in {v['id'] for v in audio_client.request('/voices')}:raise ValueError(t('missing'))
     return audio_client.request('/voice-designer/favorites/'+voice_id,dict(favorite=favorite))
 
-@mcp.tool(description=t('voice_details_tool'),annotations=WRITE)
-def edit_voice_details(voice_id:str,name:str|None=None,category:str|None=None,language:Literal['he','ru','en']|None=None,gender:Literal['male','female','unknown']|None=None,tags:list[str]|None=None,add_tags:list[str]|None=None,remove_tags:list[str]|None=None)->dict:
+@mcp.tool(description=t('voice_details_tool')+' '+t('voice_describe_tool'),annotations=WRITE)
+def edit_voice_details(voice_id:str,name:str|None=None,category:str|None=None,language:Literal['he','ru','en']|None=None,gender:Literal['male','female','unknown']|None=None,tags:list[str]|None=None,add_tags:list[str]|None=None,remove_tags:list[str]|None=None,uses:list[Literal['story','podcast','ads','character','dialogue','learning','news','calm']]|None=None,tagline:dict[str,str]|None=None,description:dict[str,str]|None=None)->dict:
     voice=next((v for v in audio_client.request('/voices') if v['id']==voice_id),None)
     if not voice:raise ValueError(t('missing'))
-    changes={k:v for k,v in dict(name=name,category=category,language=language,gender=gender,tags=tags).items() if v is not None}
+    changes={k:v for k,v in dict(name=name,category=category,language=language,gender=gender,tags=tags,uses=uses,tagline=tagline,description=description).items() if v is not None}
     if add_tags or remove_tags:
         drop={' '.join(x.split()).casefold() for x in remove_tags or []}
         changes['tags']=[x for x in (changes.get('tags',voice.get('tags')) or []) if x.casefold() not in drop]+list(add_tags or [])
