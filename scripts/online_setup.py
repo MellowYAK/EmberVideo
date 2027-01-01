@@ -13,7 +13,11 @@ VOICE=TOOLS/'voice'
 MODELS=VOICE/'models'
 LOCKS=ROOT/'requirements-windows'
 OPTIONS=('audio','dubbing','image','video','training')
-MODEL_OPTIONS=('chatterbox','espeech','qwen','cosyvoice','enhance','he-pronunciation','whisper','hebrew-turbo','hebrew-full','zimage','ltx')
+MODEL_OPTIONS=('chatterbox','espeech','qwen','cosyvoice','enhance','he-pronunciation','whisper','hebrew-turbo','hebrew-full','zimage','ltx','qwen-image','wan-video')
+# Large image and video models. 'all' never includes them: they are installed only when named.
+NAMED_ONLY={'qwen-image','wan-video'}
+IMAGE_MODELS={'zimage','qwen-image'}
+VIDEO_MODELS={'ltx','wan-video'}
 PACK_OPTIONS=('music','sounds','voices-en','voices-he','voices-ru')
 STATE=TOOLS/'setup'
 import component_state as cs
@@ -558,8 +562,35 @@ def image(compute):
         for f in candidates[0].parent.iterdir():
             if f.is_file() and (not (binary_dir/f.name).exists() or cs.digest(f)!=cs.digest(binary_dir/f.name)):shutil.copy2(f,binary_dir/f.name)
     (runtime/'installed.json').write_text(json.dumps({'executable':str(exe),'release':'master-1025-8ee08e3','backend':'cuda' if compute=='cuda' else 'vulkan','validated':False},indent=2),encoding='utf-8')
+def visual_module():
+    # Focused repair runs the code of this installer, not the one of the older installation.
+    import importlib.util
+    spec=importlib.util.spec_from_file_location('visual_download',Path(__file__).absolute().parents[1]/'ember_video/visual_download.py')
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module
+
+def visual_receipt(name):
+    """True while the files setup recorded are still where they were."""
+    vd=visual_module();data=cs.read(cs.VISUAL/(name+'.json'));model=cs.VISUAL_MODELS[name]
+    try:folder,program=Path(data['folder']),Path(data['program'])
+    except (KeyError,TypeError):return False
+    return program.is_file() and all(vd.present(folder/f['path'],f) for f in vd.catalog()['models'][model]['files'])
+
+def visual(name):
+    """Same pinned downloader and catalog as the Download button in Ember. Matching files on this computer are reused."""
+    vd=visual_module();last=[0.0,'']
+    chosen=cs.read(TOOLS/'ember-video/visual-engines.json').get('folder');common=cs.read(VOICE/'library-paths.json').get('engines')
+    def progress(file,done,total):
+        if file!=last[1]:print('EMBER_OPERATION: Downloading '+file,flush=True);last[1]=file
+        if time.monotonic()-last[0]>=5:print(f'EMBER_DOWNLOAD: {done}|{total}',flush=True);last[0]=time.monotonic()
+    print('EMBER_OPERATION: Checking files that are already on this computer',flush=True)
+    folder,program=vd.install(cs.VISUAL_MODELS[name],cs.VISUAL,vd.search_roots(chosen,common),progress,check_cancel)
+    print('EMBER_TRANSFER: 1|1|closed',flush=True)
+    atomic(cs.VISUAL/(name+'.json'),dict(model=cs.VISUAL_MODELS[name],folder=str(folder),program=str(program)))
+    event('visual_model_ready',component=name,folder=str(folder))
+
 def selection(value,options):
-    result=set(options if value=='all' else [] if value in ('none','core','') else value.split(','))
+    result=set(x for x in options if x not in NAMED_ONLY) if value=='all' else set([] if value in ('none','core','') else value.split(','))
     if not result<=set(options):raise ValueError('Unknown options: '+str(result-set(options)))
     return result
 
@@ -638,28 +669,30 @@ def main():
     if a.compute!='cuda':
         for item in ('video','training'):
             if item in selected:selected.remove(item);omitted[item]='CUDA-only engine: no compatible NVIDIA adapter detected'
-        if FOCUSED and 'ltx' in models:omitted['ltx']='CUDA required'
-        models.discard('ltx')
+        for item in ('ltx','qwen-image','wan-video'):
+            if item not in models:continue
+            if FOCUSED or item!='ltx':omitted[item]='CUDA required'
+            models.discard(item)
     if a.compute=='cpu':
         if 'image' in selected:selected.remove('image');omitted['image']='CPU profile: external AI image provider remains available'
         if FOCUSED and 'zimage' in models:omitted['zimage']='GPU required'
         models.discard('zimage')
     if FOCUSED:
         for component,reason in omitted.items():print('EMBER_FAILURE: '+component+' / '+reason,flush=True)
-        if 'image' in selected:models.add('zimage')
-        if 'video' in selected:models.add('ltx')
+        if 'image' in selected and not models&IMAGE_MODELS:models.add('zimage')
+        if 'video' in selected and not models&VIDEO_MODELS:models.add('ltx')
         if 'dubbing' in selected:models.add('whisper')
-        if models-{'zimage','he-pronunciation'} or 'training' in selected:selected.add('audio')
+        if models-{'zimage','he-pronunciation'}-NAMED_ONLY or 'training' in selected:selected.add('audio')
     else:
         if 'training' in selected:selected.add('audio')
         if 'audio' not in selected:models-=set(('chatterbox','espeech','qwen','cosyvoice','enhance','he-pronunciation'))
         if 'dubbing' not in selected:models-=set(('hebrew-turbo','hebrew-full'))
         if 'dubbing' in selected:models.add('whisper')
-        if 'image' not in selected:models.discard('zimage')
-        if 'video' not in selected:models.discard('ltx')
+        if 'image' not in selected:models-=IMAGE_MODELS
+        if 'video' not in selected:models-=VIDEO_MODELS
     models|=inseparable(models)
-    if 'image' in selected and 'zimage' not in models:print('Local image weights not selected; existing weights preserved.',flush=True)
-    if 'video' in selected and 'ltx' not in models:print('Local video weights not selected; existing weights preserved.',flush=True)
+    if 'image' in selected and not models&IMAGE_MODELS:print('Local image weights not selected; existing weights preserved.',flush=True)
+    if 'video' in selected and not models&VIDEO_MODELS:print('Local video weights not selected; existing weights preserved.',flush=True)
     if not FOCUSED:data_home.attach(ROOT,event)
     for key,path in {'HF_HOME':MODELS,'TORCH_HOME':TOOLS/'cache/torch','XDG_CACHE_HOME':TOOLS/'cache','EMBER_VOICE_HOME':VOICE,'EMBER_VIDEO_HOME':TOOLS/'ember-video'}.items():
         if not FOCUSED:path.mkdir(parents=True,exist_ok=True)
@@ -701,7 +734,7 @@ def main():
             if pending:pip(exe,*pending)
             if missing_pins(exe,pins):raise ValueError('Media tools verification failed')
         add('media-tools',media_tools)
-    if selected&{'audio','dubbing','video'} or 'whisper' in models:
+    if selected&{'audio','dubbing'} or models&{'ltx','whisper'}:
         add('shared-audio',lambda:base_audio(a.compute=='cuda',models))
     if 'chatterbox' in models and not own:add('model-chatterbox',lambda:provision_pinned_snapshot(py,'model-chatterbox',inventory),True)
     if 'he-pronunciation' in models and not own:add('model-he-pronunciation',hebrew_pronunciation,True)
@@ -721,6 +754,8 @@ def main():
     if 'hebrew-full' in models and not own:add('model-hebrew-full',lambda:run(py,ROOT/'scripts/install_hebrew_asr.py','--full'),True)
     if 'zimage' in models:add('image',lambda:image(a.compute),True)
     if 'ltx' in models:add('video',lambda:run(py,ROOT/'ember_video/install_image_video.py'),True)
+    for name in ('qwen-image','wan-video'):
+        if name in models:add('visual-'+name,lambda name='visual-'+name:visual(name),True)
     if 'training' in selected:
         print('Training is part of compatible installed voice engines; no separate model installer.',flush=True)
     if 'music' in packs:add('pack-music',lambda:install_music(ROOT),True)
@@ -763,6 +798,7 @@ def main():
                 record=dict(base,files={k:v for k,v in base['files'].items() if k.startswith(prefix)},
                             recipe=cs.recipe(name,a.compute,models))
                 return inventory.ready(name,record)
+        if name in cs.VISUAL_MODELS and not visual_receipt(name):return False
         if name.startswith('voice-ref-'):
             for entry in references:
                 if name=='voice-ref-'+entry['id']:
@@ -820,7 +856,7 @@ def main():
         if name.startswith('voice-ref-'):return 'voices'
         if name.startswith('voice-') or name in ('model-chatterbox','model-he-pronunciation','model-ru-stress'):return 'audio_models'
         if name.startswith('model-') or name=='dubbing':return 'speech_recognition'
-        if name in ('image','video'):return 'image_video'
+        if name in ('image','video') or name in cs.VISUAL_MODELS:return 'image_video'
         if name.startswith('pack-'):return 'media'
         return 'system'
     total=len(plan)

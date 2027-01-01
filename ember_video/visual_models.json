@@ -28,14 +28,25 @@
    "license": "apache-2.0",
    "min_vram_mb": 7100,
    "full_vram_mb": 11800,
-   "steps": 8,
+   "recommended": {
+    "steps": 8,
+    "cfg": 1,
+    "sampler": "euler",
+    "quality": "quality"
+   },
+   "limits": {
+    "steps": [
+     1,
+     30,
+     1
+    ],
+    "cfg": [
+     1,
+     5,
+     0.1
+    ]
+   },
    "arguments": [
-    "--steps",
-    "8",
-    "--cfg-scale",
-    "1",
-    "--sampling-method",
-    "euler",
     "--vae-tiling",
     "--disable-image-metadata"
    ],
@@ -109,16 +120,37 @@
    "license": "apache-2.0",
    "min_vram_mb": 15300,
    "full_vram_mb": 24000,
-   "steps": 4,
+   "recommended": {
+    "steps": 4,
+    "cfg": 1,
+    "flow_shift": 3,
+    "lora": 1,
+    "sampler": "euler",
+    "quality": "quality"
+   },
+   "limits": {
+    "steps": [
+     1,
+     50,
+     1
+    ],
+    "cfg": [
+     1,
+     8,
+     0.1
+    ],
+    "flow_shift": [
+     1,
+     10,
+     0.1
+    ],
+    "lora": [
+     0,
+     1.5,
+     0.05
+    ]
+   },
    "arguments": [
-    "--steps",
-    "4",
-    "--cfg-scale",
-    "1",
-    "--sampling-method",
-    "euler",
-    "--flow-shift",
-    "3",
     "--vae-tiling",
     "--disable-image-metadata"
    ],
@@ -210,18 +242,37 @@
    "full_vram_mb": 24000,
    "estimate": true,
    "timeout": 7200,
-   "steps": 4,
+   "recommended": {
+    "steps": 4,
+    "cfg": 1,
+    "flow_shift": 5,
+    "lora": 1,
+    "sampler": "euler",
+    "frames": 33
+   },
+   "limits": {
+    "steps": [
+     2,
+     40,
+     2
+    ],
+    "cfg": [
+     1,
+     8,
+     0.1
+    ],
+    "flow_shift": [
+     1,
+     12,
+     0.1
+    ],
+    "lora": [
+     0,
+     1.5,
+     0.05
+    ]
+   },
    "arguments": [
-    "--steps",
-    "2",
-    "--high-noise-steps",
-    "2",
-    "--cfg-scale",
-    "1",
-    "--sampling-method",
-    "euler",
-    "--flow-shift",
-    "5",
     "--vae-tiling"
    ],
    "sizes": {

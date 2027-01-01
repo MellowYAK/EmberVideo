@@ -34,20 +34,25 @@ def commands(spec,output):
 
 @app.post('/jobs')
 def submit(body:ti.Generate):
+    from ember_video.visual_profiles import settle
     try:
         model=engines.resolve('image',body.model)
-        if model in engines.MODELS:engines.size_of(model,body.quality,body.orientation);engines.choose_card(model)
-    except engines.EngineError as error:raise HTTPException(409,t(error.key))
+        given={k:v for k,v in dict(orientation=body.orientation,quality=body.quality,seed=body.seed).items() if v not in ('',None)}
+        chosen=settle(model,body.profile,{**given,**body.settings})
+        if model in engines.MODELS:engines.size_of(model,chosen['values']['quality'],chosen['values']['orientation']);engines.choose_card(model)
+    except engines.EngineError as error:raise HTTPException(409,error.text())
+    asked=body.model_dump()
     if body.project_id:projects.read(body.project_id)
     ident=uuid.uuid5(uuid.NAMESPACE_URL,'ember-t2i:'+body.request_id).hex;p=ti.folder(ident)
     with ti.lock:
         if (p/'spec.json').exists():
-            # Jobs made before the model choice have no model field.
-            if {'model':'',**read_json(p/'spec.json')}!=body.model_dump():raise HTTPException(409,t('conflict'))
+            # Jobs made before the model and profile choice lack these fields.
+            saved={'model':'','profile':'','settings':{},**read_json(p/'spec.json')}
+            if saved.get('asked',{k:saved.get(k) for k in asked})!=asked:raise HTTPException(409,t('conflict'))
             return ti.status(ident)
         if sum(x['status'] in ('queued','running') for x in ti.listing())>=3:raise HTTPException(429,t('download_queue_full'))
-        p.mkdir(parents=True);write_json(p/'spec.json',body.model_dump())
-        write_json(p/'status.json',dict(id=ident,kind='text_image',status='queued',stage='t2i_waiting',created_at=time.time(),name=body.name,project_id=body.project_id,model=model))
+        p.mkdir(parents=True);write_json(p/'spec.json',dict(asked,**{k:chosen['values'][k] for k in ('orientation','quality','seed')},model=model,values=chosen['values'],profile_id=chosen['profile_id'],profile_name=chosen['profile_name'],changed=chosen['changed'],asked=asked))
+        write_json(p/'status.json',dict(id=ident,kind='text_image',status='queued',stage='t2i_waiting',created_at=time.time(),name=body.name,project_id=body.project_id,model=model,profile_id=chosen['profile_id'],profile_name=chosen['profile_name'],changed=bool(chosen['changed'])))
         pool.submit(run,ident)
         return ti.status(ident)
 
@@ -100,7 +105,7 @@ def finish(p,row,spec,output,save,check,model,elapsed):
     if model=='z-image-turbo-q5':source=dict(provider='local_z_image',model='z-image-turbo-q5_0',runtime_release=read_json(ti.RUNTIME/'installed.json')['release'])
     elif model.startswith('http:'):source=dict(provider='connected_engine',model=(engines.connection(model) or {}).get('model',''),engine_name=row.get('card',''))
     else:source=dict(provider='local_sdcpp',model=model,runtime_release=engines.CATALOG['runtime']['release'])
-    info.update(generation_job_id=p.name,prompt=spec['prompt'],seed=spec['seed'],**source)
+    info.update(generation_job_id=p.name,prompt=spec['prompt'],seed=spec['seed'],profile_name=spec.get('profile_name',''),settings=spec.get('values') or {},**source)
     write_json(path,info)
     if spec['project_id']:projects.attach_asset(spec['project_id'],projects.AssetReference(kind='image',asset_id=info['id']))
     save(status='ready',stage='t2i_ready',image_id=info['id'],elapsed=elapsed,width=info['width'],height=info['height'])

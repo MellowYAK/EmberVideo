@@ -12,6 +12,10 @@ VOICE=TOOLS/'voice'
 MODELS=VOICE/'models'
 VIDEO=TOOLS/'i2v'
 IMAGE=TOOLS/'t2i'
+VISUAL=TOOLS/'visual'
+# Setup component -> model in ember_video/visual_models.json. Downloaded only when chosen by name.
+VISUAL_MODELS={'visual-qwen-image':'qwen-image-2512','visual-wan-video':'wan2.2-i2v-a14b'}
+VISUAL_CATALOG=Path(__file__).absolute().parents[1]/'ember_video/visual_models.json'
 MUSIC=TOOLS/'ember-video/media/music'
 # Model files stay in folders the owner selects in Ember; setup installs programs only.
 OWN_FILES=False
@@ -95,6 +99,9 @@ def all_resources(name,compute):
     spec=snapshot_spec(name)
     if spec:return [snapshot_root(spec)]
     if name=='pack-sounds':return [ROOT/k for k in audio_manifest()]
+    if name in VISUAL_MODELS:
+        # Files used in place from another folder are recorded in the receipt and are not owned by setup.
+        return [VISUAL/(name+'.json')]+[p for p in (VISUAL/'models'/VISUAL_MODELS[name],VISUAL/'engines') if p.is_dir() and any(files(p))]
     if name=='image':
         entries=read_entries('text-image-manifest')
         if compute!='cuda':entries=read_entries('vulkan-image-manifest')+[x for x in entries if x['kind']=='model']
@@ -259,6 +266,7 @@ def recipe(name,compute,models,legacy=False):
             'model-hebrew-full': ('scripts/install_hebrew_asr.py','ember_video/transcription.py'),
             'pack-music': ('scripts/setup_media_packs.py',),
             'pack-sounds': ('requirements-windows/sounds.json',),
+            **{item: (VISUAL_CATALOG,) for item in VISUAL_MODELS},
         }.get(name, ())
         # Increment an individual recipe's revision when inline provisioning pins change.
         revisions = {'voice-enhance': ENHANCE_REVISION, 'voice-cosyvoice': '074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc','model-ru-stress': RU_STRESS_REVISION}

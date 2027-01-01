@@ -67,3 +67,21 @@ Adding an address or a key is possible only on the local page.
 ## Command safety
 
 `sd-cli` starts from an argument list without a shell. Model IDs must be in the catalog. Angle brackets and control characters are removed from prompts, so a prompt cannot load a LoRA, and it is always the value of `-p`, so it cannot add an option.
+
+## Profiles
+
+A profile is a named set of values for one model: size, shape, length, seed, and the values the model supports (steps, guidance, flow shift, sampler, LoRA strength). `ember_video/visual_profiles.py` holds the rules and `ember_video/visual-profiles.js` the controls that both pages share.
+
+- "Recommended" comes from `recommended` in `visual_models.json`. It cannot be renamed, changed or deleted. `limits` in the same file gives the lowest value, the highest value and the step of each number. The server checks every value and names the allowed range when it refuses one.
+- Saved profiles and the default of each model are in `visual-profiles.json` in the Ember data folder. Updates do not write there. A damaged file is reported and left as it is.
+- A job uses the recommended values, then the profile, then the values given for that job. Its `spec.json` keeps the profile name and the exact values. With "New every time" it keeps the seed that was really used, so "Use these settings again" gives the same picture.
+- A saved value that a later version no longer supports falls back to the recommended one.
+- Wan samples with two models, each for half of the steps, so its number of steps is even.
+- Tools: `list_visual_models` returns profiles and limits, `manage_visual_profiles` edits them, and the create tools take `profile` and `settings`. Deleting needs `confirm=true`; without it the tool returns the question to ask.
+- LTX 2B, the older Z-Image Q5 and connected servers have fixed steps and guidance, so their profiles hold only size, shape, length and seed.
+
+## Setup
+
+The installer has one page for these engines. Nothing on it is ticked in a new installation. Ticking an engine turns on its feature. Updates keep the saved choice and everything that is installed.
+
+Unattended: `--models qwen-image` or `--models wan-video`, together with the other model names. The word `all` does not include these two, because of their size. Stages are `visual-qwen-image` and `visual-wan-video`; each writes a receipt in `.tools/visual` with the folder it uses. A failed engine does not fail the setup.

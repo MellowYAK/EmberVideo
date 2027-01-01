@@ -32,7 +32,11 @@ lock=threading.RLock()
 
 class EngineError(RuntimeError):
     """key is a locale key that is safe to show."""
-    def __init__(self,key):super().__init__(key);self.key=key
+    def __init__(self,key,**values):super().__init__(key);self.key=key;self.values=values
+    def text(self):
+        text=t(self.key)
+        for name,value in self.values.items():text=text.replace('{'+name+'}',str(value))
+        return text
 
 # Settings ---------------------------------------------------------------------------------------
 def settings():
@@ -196,8 +200,15 @@ def sdcpp_command(model_id,spec,output,source=None,free_mb=None):
     width,height=size_of(model_id,spec['quality'],spec['orientation']);args=[str(exe)]
     for entry in model['files']:
         if entry['role']!='lora':args+=['--'+entry['role'],str(folder/entry['path'])]
-    tags=''.join(' <lora:'+('|high_noise|' if l.get('stage')=='high' else '')+l['name']+':'+str(l['strength'])+'>' for l in model.get('loras',[]))
+    # The values were checked when the job was created; older jobs have none and use the recommended ones.
+    value={**model['recommended'],**(spec.get('values') or {})};strength=value.get('lora',0)
+    tags=''.join(' <lora:'+('|high_noise|' if l.get('stage')=='high' else '')+l['name']+':'+format(l['strength']*strength,'g')+'>' for l in model.get('loras',[]) if strength)
     if tags:args+=['--lora-model-dir',str(folder/'loras')]
+    steps=int(value['steps'])
+    # Wan has two models, one for the rough and one for the fine half of the steps.
+    args+=['--steps',str(steps//2),'--high-noise-steps',str(steps-steps//2)] if model['kind']=='video' else ['--steps',str(steps)]
+    args+=['--cfg-scale',format(value['cfg'],'g'),'--sampling-method',value['sampler']]
+    if 'flow_shift' in value:args+=['--flow-shift',format(value['flow_shift'],'g')]
     args+=['-p',prompt+tags,'-W',str(width),'-H',str(height),'--seed',str(int(spec['seed'])),*model['arguments'],'-o',str(output)]
     if free_mb and free_mb<model.get('full_vram_mb',0):
         # Weights that do not fit wait in RAM. The driver needs about 0.4 GB beside this budget.
@@ -226,7 +237,7 @@ def run_sdcpp(model_id,spec,folder,output,check,update,source=None):
     card=choose_card(model_id);lease=acquire(timeout=900,check=check,lock=lease_path(card));process=None
     try:
         free=wait_for_memory(model_id,card,check)
-        command=sdcpp_command(model_id,spec,output,source,free);steps=MODELS[model_id]['steps'];log=Path(folder)/'worker.log'
+        command=sdcpp_command(model_id,spec,output,source,free);steps=int((spec.get('values') or {}).get('steps') or MODELS[model_id]['recommended']['steps']);log=Path(folder)/'worker.log'
         update(card=card['name'],total=steps,completed=0,stage='generating');started=time.monotonic();done=0
         with log.open('wb') as stream:
             process=subprocess.Popen(command,cwd=folder,stdin=subprocess.DEVNULL,stdout=stream,stderr=stream,env=child_env(card),creationflags=NO_WINDOW)
@@ -370,7 +381,7 @@ def download_state(model_id):
     if row.get('error_key'):result['error']=t(row['error_key'])
     return result
 
-def _error(error,code=409):return HTTPException(code,t(error.key))
+def _error(error,code=409):return HTTPException(code,error.text())
 
 class Defaults(BaseModel):
     model_config=ConfigDict(extra='forbid')
@@ -394,7 +405,12 @@ class Connection(BaseModel):
     keep_key:bool=False
 
 @router.get('/models')
-def models():return dict(models=listing(),defaults=defaults())
+def models():
+    from .visual_profiles import public
+    rows=listing()
+    for row in rows:
+        details=public(row['id']);row.update(settings=details['settings'],profiles=details['profiles'],tips=details['tips'])
+    return dict(models=rows,defaults=defaults())
 
 @router.get('/status')
 def status():

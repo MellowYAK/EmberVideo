@@ -18,11 +18,14 @@ class Generate(BaseModel):
     request_id:str=Field(min_length=1,max_length=120,pattern=r'^[\w.-]+$')
     name:str=Field(min_length=1,max_length=200)
     prompt:str=Field(min_length=3,max_length=3000)
-    orientation:Literal['square','portrait','landscape']='portrait'
-    quality:Literal['fast','quality']='fast'
-    seed:int=Field(default=42,ge=0,le=2147483647)
+    # Empty or missing values come from the profile of the model.
+    orientation:Literal['','square','portrait','landscape']='portrait'
+    quality:Literal['','fast','quality']='fast'
+    seed:int|None=Field(default=42,ge=0,le=2147483647)
     project_id:str=Field(default='',pattern=r'^([a-f0-9]{32})?$')
     model:str=Field(default='',max_length=80)
+    profile:str=Field(default='',max_length=100)
+    settings:dict=Field(default_factory=dict,max_length=20)
 
 def folder(ident):return media.item('text-image',ident)
 def installed():

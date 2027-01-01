@@ -1,6 +1,7 @@
 param(
- [string]$Components='all',
- [string]$Models='all',
+ [string]$Components='audio,dubbing,training',
+ # Image and video engines are optional: add zimage, qwen-image, ltx or wan-video with the image or video component.
+ [string]$Models='chatterbox,espeech,qwen,cosyvoice,enhance,he-pronunciation,whisper,hebrew-turbo,hebrew-full',
  [string]$Packs='all',
  [ValidateSet('all','required')][string]$Tools='all',
  [ValidateSet('auto','cuda','amd','intel','generic','cpu')][string]$Compute='auto',

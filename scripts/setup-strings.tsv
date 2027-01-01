@@ -7,7 +7,7 @@ welcome_body	Plan with AI, generate narration, edit scenes, add subtitles and ex
 hardware	Choose your hardware	Выберите оборудование
 hardware_body	Detected hardware is selected automatically. In a VM, you can explicitly test GPU package installation. No graphics drivers or CUDA Toolkit are installed.	Совместимое оборудование выбирается автоматически. В ВМ можно явно проверить установку пакетов GPU. Драйверы GPU и CUDA Toolkit не устанавливаются.
 components	Choose what to install	Выберите компоненты
-components_body	All compatible capabilities are selected by default. Existing components are retained; models are selected on the next screens.	По умолчанию выбраны все совместимые возможности. Установленные компоненты сохраняются; модели выбираются далее.
+components_body	Compatible capabilities are selected by default. Installed components are kept. Models, and the optional image and video engines, are chosen on the next screens.	По умолчанию выбраны совместимые возможности. Установленные компоненты сохраняются. Модели и необязательные движки изображений и видео выбираются далее.
 finish	Ready to install	Всё готово к установке
 finish_body	Check the destination, hardware and selected modules. Repair keeps compatible dependencies and your existing data. Start Ember Video will appear on the desktop and Start menu.	Проверьте папку, оборудование и модули. Восстановление сохраняет данные и совместимые зависимости. Ярлык Start Ember Video появится на рабочем столе и в меню Пуск.
 back	Back	Назад
@@ -116,7 +116,7 @@ bundled_tools	Required media tools in core; no system driver	Медиаинст�
 not_detected	Not detected	Не обнаружено
 engines	Voice models	Голосовые модели
 engines_body	Select individual speech models. Choosing CosyVoice does not download ESpeech weights; compatible shared dependencies are reused.	Выберите голосовые модели отдельно. CosyVoice не загружает веса ESpeech; общие зависимости используются повторно.
-other_models	Speech, image and video models	Модели речи, изображений и видео
+other_models	Speech recognition models	Модели распознавания речи
 other_models_body	Choose optional model weights. Multilingual Whisper is required for dubbing. CUDA-only models are disabled without supported NVIDIA.	Выберите веса моделей. Whisper необходим для дубляжа. CUDA-модели недоступны без совместимой NVIDIA.
 model_chatterbox	Chatterbox TTS	Chatterbox TTS
 model_espeech	ESpeech Russian TTS	ESpeech: русская речь
@@ -127,8 +127,8 @@ model_he-pronunciation	Hebrew pronunciation models	Модели произнош
 model_whisper	Faster Whisper Small (multilingual)	Faster Whisper Small (многоязычная)
 model_hebrew-turbo	Ivrit Hebrew ASR Turbo	Ivrit: распознавание иврита Turbo
 model_hebrew-full	Ivrit Hebrew ASR Full	Ivrit: распознавание иврита Full
-model_zimage	Z-Image local image generator	Z-Image: генератор изображений
-model_ltx	LTX local video generator	LTX: генератор видео
+model_zimage	Z-Image Turbo: fast pictures	Z-Image Turbo: быстрые изображения
+model_ltx	LTX 2B: quick short clips	LTX 2B: быстрые короткие видео
 media_packs	Music and sound library	Музыка и звуковая библиотека
 media_packs_body	Optional original starter music and licensed sound effects. Existing user media is never deleted.	Необязательная стартовая музыка и лицензированные звуки. Существующие медиа не удаляются.
 pack_music	Starter music	Стартовая музыка
@@ -262,3 +262,22 @@ prompt_copy	Copy instructions for an AI chat	Скопировать инстру
 prompt_copied	Copied	Скопировано
 prompt_copied_note	Paste the text into any AI chat. It explains how to work with Ember through the Spark script.	Вставьте текст в любой чат с ИИ. В нём описана работа с Ember через скрипт Spark.
 prompt_error	The instructions could not be prepared. If Ember is being installed or updated, try again when it has finished.	Не удалось подготовить инструкцию. Если Ember сейчас устанавливается или обновляется, повторите позже.
+visual_engines	Image and video engines	Изображения и видео
+visual_engines_body	Create pictures and short clips on this computer. These engines are large and need a stronger graphics card. Times were measured on a Tesla P40 (24 GB) unless noted.	Создание изображений и коротких видео на этом компьютере. Движки большие и требуют мощной видеокарты. Время измерено на Tesla P40 (24 ГБ), если не указано иное.
+visual_image_heading	Image engines	Движки изображений
+visual_video_heading	Video engines	Движки видео
+visual_optional	Optional. You can also add them later from the engines page in Ember.	Необязательно. Их можно добавить и позже на странице движков в Ember.
+model_qwen-image	Qwen-Image-2512: detailed pictures	Qwen-Image-2512: детальные изображения
+model_wan-video	Wan 2.2 A14B: higher quality clips	Wan 2.2 A14B: видео более высокого качества
+visual_about_zimage	Makes a picture from your description. Download 8.3 GB. Graphics card with 8 GB or more. About 1 minute per picture. License: Apache 2.0.	Создаёт изображение по вашему описанию. Загрузка 8,3 ГБ. Видеокарта с 8 ГБ или больше. Около 1 минуты на изображение. Лицензия: Apache 2.0.
+visual_about_qwen-image	Follows long descriptions closely and writes readable text in pictures. Download 25.5 GB. Graphics card with 16 GB or more, 24 GB is faster. About 3 to 7 minutes per picture. License: Apache 2.0.	Точно следует длинным описаниям и пишет читаемый текст на изображениях. Загрузка 25,5 ГБ. Видеокарта с 16 ГБ или больше, с 24 ГБ быстрее. Около 3–7 минут на изображение. Лицензия: Apache 2.0.
+visual_about_ltx	Turns a picture into a short clip. Download about 25.4 GB. Graphics card with 8 GB or more. About 3 minutes for 4 seconds, measured on an RTX 3050. License: LTX Video open weights, see its terms.	Превращает изображение в короткое видео. Загрузка около 25,4 ГБ. Видеокарта с 8 ГБ или больше. Около 3 минут на 4 секунды, измерено на RTX 3050. Лицензия: LTX Video open weights, см. её условия.
+visual_about_wan-video	Turns a picture into a short, natural clip without sound. Download 33.8 GB. Graphics card with 24 GB. About 3.5 minutes for 1 second, 21 minutes for 5. A long clip needs 32 GB of RAM and little else running. License: Apache 2.0.	Превращает изображение в короткое естественное видео без звука. Загрузка 33,8 ГБ. Видеокарта с 24 ГБ. Около 3,5 минуты на 1 секунду, 21 минуты на 5. Для длинного видео нужно 32 ГБ ОЗУ и почти никаких других программ. Лицензия: Apache 2.0.
+visual_too_small	Your card has {0} GB of memory. This engine needs at least {1} GB and cannot run here.	У вашей видеокарты {0} ГБ памяти. Этому движку нужно не меньше {1} ГБ, здесь он не запустится.
+visual_slow_card	Your card has {0} GB of memory. It can run this engine, but more slowly.	У вашей видеокарты {0} ГБ памяти. Движок будет работать, но медленнее.
+visual_needs_nvidia	Needs an NVIDIA graphics card. None was found.	Нужна видеокарта NVIDIA. Она не найдена.
+visual_needs_card	Needs a graphics card. None was found that can run it.	Нужна видеокарта. Подходящая не найдена.
+visual_space	Selected downloads: about {0} GB. Free on this drive: {1} GB.	Выбрано для загрузки: около {0} ГБ. Свободно на этом диске: {1} ГБ.
+visual_space_short	Not enough space. Selected downloads need about {0} GB plus working space, and this drive has {1} GB free.	Недостаточно места. Для загрузки нужно около {0} ГБ и место для работы, а на этом диске свободно {1} ГБ.
+stage_visual_qwen_image	Installing Qwen-Image	Установка Qwen-Image
+stage_visual_wan_video	Installing Wan 2.2 video	Установка видео Wan 2.2

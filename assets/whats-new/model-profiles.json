@@ -1,0 +1,17 @@
+{
+ "id": "model-profiles",
+ "version": "next",
+ "kind": "new",
+ "order": 3,
+ "title": {
+  "en": "Save your picture and video settings",
+  "ru": "Сохраняйте настройки картинок и видео",
+  "he": "שומרים את הגדרות התמונות והווידאו"
+ },
+ "text": {
+  "en": "Found settings that work? Save them as a profile, give it a name and make it the default. \"Recommended\" is always one click away, and any earlier picture or clip can bring its exact settings back.",
+  "ru": "Нашли удачные настройки? Сохраните их как профиль, дайте имя и сделайте основным. «Рекомендуемый» всегда рядом, а любая прежняя картинка или видео вернёт свои точные настройки.",
+  "he": "מצאתם הגדרות טובות? שומרים אותן כפרופיל, נותנים שם וקובעים כברירת מחדל. \"מומלץ\" תמיד במרחק לחיצה, ומכל תמונה או קליפ קודמים אפשר להחזיר את ההגדרות המדויקות."
+ },
+ "link": "/text-image"
+}

@@ -35,13 +35,15 @@ class Generate(BaseModel):
     source_id:str=Field(default='',pattern=r'^([a-f0-9]{32})?$')
     name:str=Field(min_length=1,max_length=200)
     prompt:str=Field(min_length=3,max_length=2000)
-    orientation:Literal['landscape','portrait','square']='landscape'
-    # Empty means the usual quality of the model.
+    # Empty or missing values come from the profile of the model.
+    orientation:Literal['','landscape','portrait','square']='landscape'
     quality:Literal['','standard','hd_fast','hd']='standard'
-    frames:int=Field(default=49,ge=1,le=400)
-    seed:int=Field(default=42,ge=0,le=2147483647)
+    frames:int=Field(default=49,ge=0,le=400)
+    seed:int|None=Field(default=42,ge=0,le=2147483647)
     project_id:str=Field(default='',pattern=r'^([a-f0-9]{32})?$')
     model:str=Field(default='',max_length=80)
+    profile:str=Field(default='',max_length=100)
+    settings:dict=Field(default_factory=dict,max_length=20)
     @model_validator(mode='after')
     def valid_source(self):
         if (self.source_kind=='image' and (not self.image_id or self.source_id)) or (self.source_kind!='image' and (not self.source_id or self.image_id)):
@@ -106,25 +108,27 @@ def fit(model,body):
     """Settings the model supports. A call that names no model may carry another model's values."""
     from . import visual_engines
     row=visual_engines.describe(model);sizes,frames=row['sizes'],row['frames'];quality,count=body.quality,body.frames
-    if not quality:quality='hd_fast' if 'hd_fast' in sizes else next(iter(sizes))
     if body.model:
-        if quality not in sizes or body.orientation not in sizes[quality]:raise visual_engines.EngineError('visual_size_unsupported')
-        if count not in frames:raise visual_engines.EngineError('visual_frames_unsupported')
+        if quality and quality not in sizes:raise visual_engines.EngineError('visual_size_unsupported')
+        if count and count not in frames:raise visual_engines.EngineError('visual_frames_unsupported')
     else:
-        if quality not in sizes:quality=next(iter(sizes))
-        if count not in frames:count=min(frames,key=lambda n:abs(n-count))
+        if quality and quality not in sizes:quality=next(iter(sizes))
+        if count and count not in frames:count=min(frames,key=lambda n:abs(n-count))
     return quality,count
 
 @router.post('/jobs')
 def create(body:Generate):
     from . import visual_engines
+    from .visual_profiles import settle
     state=capabilities()
     if not state['installed']:raise HTTPException(409,t('i2v_not_installed'))
     if not state['enabled']:raise HTTPException(409,t('i2v_disabled'))
     try:
         model=visual_engines.resolve('video',body.model);quality,count=fit(model,body)
+        given={k:v for k,v in dict(orientation=body.orientation,quality=quality,frames=count or None,seed=body.seed).items() if v not in ('',None)}
+        chosen=settle(model,body.profile,{**given,**body.settings});values=chosen['values']
         if model in visual_engines.MODELS:visual_engines.choose_card(model)
-    except visual_engines.EngineError as error:raise HTTPException(409,t(error.key))
+    except visual_engines.EngineError as error:raise HTTPException(409,error.text())
     source=media.item('assets',body.image_id)/'image.png' if body.source_kind=='image' else source_video(body.source_kind,body.source_id)
     if not source.exists():raise HTTPException(404,t('missing'))
     if body.project_id:projects.read(body.project_id)
@@ -132,10 +136,15 @@ def create(body:Generate):
         if sum(x['status'] in ('queued','running') for x in listing())>=3:raise HTTPException(429,t('download_queue_full'))
         jid=uuid.uuid4().hex;p=folder(jid);p.mkdir(parents=True)
         if body.source_kind=='image':shutil.copyfile(source,p/'input.png')
-        write_json(p/'spec.json',dict(body.model_dump(),model=model,quality=quality,frames=count))
-        write_json(p/'status.json',dict(id=jid,kind='image_video',status='queued',name=body.name,created_at=time.time(),project_id=body.project_id,model=model))
+        write_json(p/'spec.json',dict(body.model_dump(),model=model,**{k:values[k] for k in ('orientation','quality','frames','seed')},values=values,profile_id=chosen['profile_id'],profile_name=chosen['profile_name'],changed=chosen['changed']))
+        write_json(p/'status.json',dict(id=jid,kind='image_video',status='queued',name=body.name,created_at=time.time(),project_id=body.project_id,model=model,profile_id=chosen['profile_id'],profile_name=chosen['profile_name'],changed=bool(chosen['changed'])))
         pool.submit(run,jid)
     return status(jid)
+
+@router.get('/jobs/{jid}/spec')
+def specification(jid:str):
+    status(jid)
+    return read_json(folder(jid)/'spec.json')
 
 @router.post('/jobs/{jid}/cancel')
 def cancel(jid:str):
@@ -196,7 +205,7 @@ def generate(p,model):
     subprocess.run([exe,'-nostdin','-loglevel','error','-y','-i',str(out/'video.mp4'),'-frames:v','1','-q:v','3',str(out/'poster.jpg')],**options)
     info=dict(id=ident,name=spec['name'],provider='local_sdcpp',source_image_id=spec['image_id'],generation_job_id=p.name,prompt=spec['prompt'],seed=spec['seed'],duration=count/fps,width=width,height=height,
               quality=spec['quality'],upscale_method='none',generation_width=width,generation_height=height,orientation=spec['orientation'],model=model,runtime_release=engines.CATALOG['runtime']['release'],
-              source_kind=spec['source_kind'],source_id=spec['source_id'],continuation=continuation)
+              source_kind=spec['source_kind'],source_id=spec['source_id'],continuation=continuation,profile_name=spec.get('profile_name',''),settings=spec.get('values') or {})
     write_json(out/'meta.json',info);raw.unlink(missing_ok=True)
     write_json(p/'result.json',dict(clip_id=ident,quality=spec['quality'],width=width,height=height,duration=info['duration'],elapsed_seconds=round(time.monotonic()-started,2),generation_seconds=result['elapsed'],card=result['card'],video_url='/stock/clips/'+ident+'/video'))
 
