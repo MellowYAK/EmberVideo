@@ -12,14 +12,49 @@ Style=Literal['classic','karaoke','pop','fade','outline','minimal','bounce','sha
 Font=Literal['sans','serif','mono','impact']
 Weight=Literal['regular','bold']
 
-def caption_ranges(words,mode):
+CAPTION_WORDS=7
+
+def ends_sentence(text):return text.endswith(('.','?','!','…'))
+
+def scene_cuts(scenes):return [scene['start'] for scene in scenes or [] if scene.get('start',0)>0]
+
+def cut_between(previous,word,cuts):
+    """A scene change between two words, judged by where most of each word is heard."""
+    before=(previous['start']+previous['end'])/2;after=(word['start']+word['end'])/2
+    return any(before<cut<=after for cut in cuts)
+
+def balanced(words,first,last):
+    """Divide one long run evenly, at a comma when one is near, and never leave one word alone."""
+    count=last-first+1;parts=-(-count//CAPTION_WORDS)
+    if parts<2:return [[first,last]]
+    ideal=count/parts;best={(0,0):(0,[])}
+    for part in range(1,parts+1):
+        for stop in range(1,count+1):
+            options=[]
+            for size in range(2,CAPTION_WORDS+1):
+                known=best.get((part-1,stop-size))
+                if known is None:continue
+                comma=stop<count and words[first+stop-1]['text'].endswith((',',';',':'))
+                options.append((known[0]+(size-ideal)**2-(3 if comma else 0),known[1]+[[first+stop-size,first+stop-1]]))
+            if options:best[part,stop]=min(options)
+    return best[parts,count][1]
+
+def caption_ranges(words,mode,cuts=()):
+    """First and last word of every caption. `cuts` are the times where the picture changes scene."""
     if mode=='none':return []
-    groups=[]
+    if mode=='word':return [[i,i] for i in range(len(words))]
+    runs=[]
     for index,word in enumerate(words):
-        if mode=='word' or not groups or index-groups[-1][0]>=7 or word['start']-words[index-1]['end']>.45 or words[index-1]['text'].endswith(('.', '?','!','…')):
-            groups.append([index,index])
-        else:groups[-1][1]=index
-    return groups
+        previous=words[index-1] if index else None
+        cut=bool(index) and cut_between(previous,word,cuts)
+        if not index or ends_sentence(previous['text']) or word['start']-previous['end']>.45 or cut:runs.append([index,index,cut])
+        else:runs[-1][1]=index
+    joined=[]
+    for first,last,cut in runs:
+        # One word split off by a short breath or a scene change stays with its own sentence.
+        if joined and not ends_sentence(words[first-1]['text']) and words[first]['start']-words[first-1]['end']<=1 and (first==last or cut and joined[-1][0]==joined[-1][1]):joined[-1][1]=last
+        else:joined.append([first,last])
+    return [part for first,last in joined for part in balanced(words,first,last)]
 
 class CaptionOverride(BaseModel):
     model_config=ConfigDict(extra='forbid')

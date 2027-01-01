@@ -379,19 +379,19 @@ class CaptionEffect(BaseModel):
 
 @router.get('/jobs/{ident}/caption-groups')
 def caption_groups(ident:str,mode:Literal['word','phrase']='phrase'):
-    from .media_options import caption_ranges
+    from .media_options import caption_ranges,scene_cuts
     data=words(ident)
-    return dict(revision=data['revision'],groups=[dict(index=i,first_word=a,last_word=b,text=' '.join(w['text'] for w in data['words'][a:b+1])) for i,(a,b) in enumerate(caption_ranges(data['words'],mode))])
+    return dict(revision=data['revision'],groups=[dict(index=i,first_word=a,last_word=b,text=' '.join(w['text'] for w in data['words'][a:b+1])) for i,(a,b) in enumerate(caption_ranges(data['words'],mode,scene_cuts(data.get('scenes'))))])
 
 @router.post('/jobs/{ident}/caption-effect')
 def caption_effect(ident:str,body:CaptionEffect):
-    from .media_options import caption_ranges
+    from .media_options import caption_ranges,scene_cuts
     with lock:
         data=words(ident)
         if data['revision']!=body.revision:raise HTTPException(409,t('project_conflict'))
         if body.scope=='all':first,last=0,len(data['words'])-1
         elif body.scope=='caption':
-            groups=caption_ranges(data['words'],body.mode)
+            groups=caption_ranges(data['words'],body.mode,scene_cuts(data.get('scenes')))
             if body.index>=len(groups):raise HTTPException(400,t('invalid'))
             first,last=groups[body.index]
         else:first,last=body.index,body.end_index if body.scope=='range' and body.end_index is not None else body.index

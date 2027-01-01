@@ -1,0 +1,16 @@
+{
+  "id": "caption-timing",
+  "version": "next",
+  "kind": "fixed",
+  "order": 20,
+  "title": {
+    "en": "Captions that follow the sentence and the scene",
+    "ru": "Субтитры следуют за фразой и сценой",
+    "he": "כתוביות שמתאימות למשפט ולסצנה"
+  },
+  "text": {
+    "en": "A long sentence is now divided evenly, at a comma when possible, so its last word no longer appears alone. A caption also waits for its own scene and leaves before the picture changes.",
+    "ru": "Длинная фраза теперь делится поровну, по возможности на запятой, и последнее слово не остаётся одно. Субтитр появляется вместе со своей сценой и исчезает до смены картинки.",
+    "he": "משפט ארוך מתחלק עכשיו בצורה שווה, ואם אפשר בפסיק, כך שהמילה האחרונה לא נשארת לבד. כתובית מופיעה יחד עם הסצנה שלה, ונעלמת לפני שהתמונה מתחלפת."
+  }
+}

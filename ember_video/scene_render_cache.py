@@ -7,7 +7,7 @@ from .media import STORE,item,write
 
 def encode(folder,scenes,audio,alignment,options,progress,music=None):
     import av,soundfile as sf
-    from .media_worker import encode_full,RATE,FPS,cues,export_subtitles
+    from .media_worker import encode_full,RATE,FPS,timed_cues,export_subtitles
     from .media_mix import mix
     from .clip_audio import mix_clip_audio
     from .scene_visual import source_audio_scenes
@@ -20,7 +20,7 @@ def encode(folder,scenes,audio,alignment,options,progress,music=None):
     existing=options.get('resolved_sounds',[])
     mixed=overlay(mixed,[*existing,*layer_sounds(scenes,existing)])
     sf.write(folder/'timeline.wav',mixed,RATE,subtype='PCM_16')
-    export_subtitles(folder,cues(alignment['words'],options['subtitles']))
+    captions=timed_cues(alignment['words'],options['subtitles'],scenes);export_subtitles(folder,captions)
     cache=STORE/'scene-cache';cache.mkdir(parents=True,exist_ok=True)
     receipts=[];fingerprints={};files=[];previous_frame=None
     renderer_hash=hashlib.sha256(b''.join((__import__('pathlib').Path(__file__).parent/name).read_bytes() for name in ('media_worker.py','page_turn.py','scene_visual.py','animation.py','media_captions.py','scene_render_cache.py'))).hexdigest()
@@ -35,6 +35,7 @@ def encode(folder,scenes,audio,alignment,options,progress,music=None):
         # Keep words from the entire source region for word-stack phase continuity.
         offset=scene.get('region_offset',0)
         local_words=[dict(w,start=w['start']-start,end=w['end']-start) for w in alignment['words'] if w['end']>start-offset and w['start']<start-offset+scene['region_duration']]
+        local_cues=[dict(c,start=c['start']-start,end=c['end']-start,words=[dict(w,start=w['start']-start,end=w['end']-start) for w in c['words']]) for c in captions if c['end']>start and c['start']<start+original['duration']]
         visual_options={k:v for k,v in options.items() if not k.startswith(('music','narration','ducking')) and k not in ('sound_effects','resolved_sounds','alignment_id','words_revision','project_id')}
         visual_options.update(resolved_sounds=[],sound_effects=[],narration_gain=0,_frame_offset=first/FPS-start)
         refs=[]
@@ -48,14 +49,14 @@ def encode(folder,scenes,audio,alignment,options,progress,music=None):
         # Text/notes/audio identity do not invalidate visual frames; actual aligned words do.
         visual_scene={k:v for k,v in scene.items() if k not in ('script','editorial_notes','title','audio_job_id','audio_start','audio_end','music_id','music_gain','id')}
         transition_hash=hashlib.sha256(previous_frame.tobytes()).hexdigest() if previous_frame is not None and scene.get('transition_in',0)>0 else None
-        key=hashlib.sha256(json.dumps(dict(renderer=renderer_hash,transition=transition_hash,scene=visual_scene,words=local_words,options=visual_options,refs=refs),sort_keys=True).encode()).hexdigest()
+        key=hashlib.sha256(json.dumps(dict(renderer=renderer_hash,transition=transition_hash,scene=visual_scene,words=local_words,cues=local_cues,options=visual_options,refs=refs),sort_keys=True).encode()).hexdigest()
         target=cache/(key+'.mp4');hit=target.is_file()
         if not hit:
             scratch=cache/('build-'+uuid.uuid4().hex);scratch.mkdir()
             try:
                 if transition_hash:
                     previous_frame.save(scratch/'transition.png');visual_options['_transition_image']=str(scratch/'transition.png')
-                encode_full(scratch,[scene],np.zeros(round(frames/FPS*RATE),dtype=np.float32),dict(words=local_words),visual_options,lambda **v:progress(stage='rendering',scene_index=number+1,scene_count=len(scenes),**{k:x for k,x in v.items() if k!='stage'}))
+                encode_full(scratch,[scene],np.zeros(round(frames/FPS*RATE),dtype=np.float32),dict(words=local_words,cues=local_cues),visual_options,lambda **v:progress(stage='rendering',scene_index=number+1,scene_count=len(scenes),**{k:x for k,x in v.items() if k!='stage'}))
                 (scratch/'output.mp4').replace(target)
             finally:
                 # Only files created inside this exact scratch folder are disposable.
