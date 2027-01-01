@@ -56,10 +56,24 @@ def timeline(project):
 from .transcription import recognize, model_settings
 
 
-def cues(words,mode):
-    from .media_options import caption_ranges
-    groups=[words[first:last+1] for first,last in caption_ranges(words,mode)]
-    return [dict(start=g[0]['start'],end=g[-1]['end'],text=' '.join(w['text'] for w in g)) for g in groups]
+def cues(words,mode,scenes=()):
+    """Captions with their display times. A caption waits for its own scene and leaves before the next one."""
+    from .media_options import caption_ranges,scene_cuts
+    result=[];cuts=scene_cuts(scenes);turns={scene['start'] for scene in scenes or [] if scene.get('transition_in',0)>0}
+    for first,last in caption_ranges(words,mode,cuts):
+        group=words[first:last+1];start,end=group[0]['start'],group[-1]['end']
+        for cut in cuts:
+            if start<cut<=(group[0]['start']+group[0]['end'])/2:start=cut
+            # A transition blends the last frame of the old scene, so that frame must be free of captions.
+            leave=cut-1.5/FPS if cut in turns else cut
+            if (group[-1]['start']+group[-1]['end'])/2<cut and leave<end and leave-start>=.1:end=leave
+        result.append(dict(start=start,end=end,text=' '.join(w['text'] for w in group)))
+    return result
+
+def timed_cues(words,mode,scenes=()):
+    """Captions together with their own words, for drawing."""
+    from .media_options import caption_ranges,scene_cuts
+    return [dict(cue,words=words[a:b+1]) for cue,(a,b) in zip(cues(words,mode,scenes),caption_ranges(words,mode,scene_cuts(scenes)))]
 
 def stamp(seconds,separator):
     n=round(seconds*1000)
@@ -130,12 +144,8 @@ def encode_full(folder,scenes,audio,alignment,options,progress,music=None):
     existing=options.get('resolved_sounds',[])
     audio=overlay(audio,[*existing,*layer_sounds(scenes,existing)])
     sf.write(folder/"timeline.wav",audio,RATE,subtype="PCM_16")
-    entries=[dict(c) for c in cues(alignment['words'],options['subtitles'])]
-    word_index=0
-    for cue in entries:
-        cue['words']=[]
-        while word_index<len(alignment['words']) and alignment['words'][word_index]['start']<cue['end']:
-            cue['words'].append(alignment['words'][word_index]);word_index+=1
+    # A single scene receives captions that were planned for the whole video.
+    entries=alignment['cues'] if 'cues' in alignment else timed_cues(alignment['words'],options['subtitles'],scenes)
     export_subtitles(folder,entries)
     duration=len(audio)/RATE
     total=math.ceil(duration*FPS)
