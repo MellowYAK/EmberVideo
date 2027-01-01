@@ -57,7 +57,8 @@ FAILED = {'failed', 'cancelled', 'interrupted', 'error'}
 ONLINE = [('*', r'/(stock/(search|import)|tools/youtube/(search|import)|social/youtube/(videos.*|connect)|social/tiktok/(connect|publications/.*))'),
           ('*', r'/(media/(assets|videos)/import|voice-designer/chat-file|update-(check|stage|install)|diagnostics|connection-diagnostics)'),
           ('*', r'/social/(inbox/(sync|reply)|publications/[^/]+/(publish|sync|reply))|/service/video_relay/start|/services/video_relay/start'),
-          ('GET', r'/voice-packs'), ('POST', r'/voice-packs/(?!file$)[^/]+')]
+          ('GET', r'/voice-packs'), ('POST', r'/voice-packs/(?!file$)[^/]+'),
+          ('POST', r'/visual-engines/(download/[^/]+|connections/[^/]+/check)')]
 # Online steps that only bring fresh text or stop something: no question first.
 ONLINE_QUIET = {'sync', 'cancel', 'status', 'update-check'}
 # Steps that remove, expose or overwrite something, wherever in Ember they are.

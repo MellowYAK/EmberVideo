@@ -4,6 +4,11 @@
 - Move a whole folder into another one or back to the main level, or move only what is inside it: its voices and subfolders. The window says where the voices will be, and the move can be undone.
 - Removing a folder lifts its voices and subfolders one level up. Voice files, names and settings never change.
 - The same is possible over MCP and in Spark with `move_voice_folder`; `put_voices_in_folder` accepts a path such as `Mike/Calm`.
+- Choose the model on the "Pictures from text" and "Image to video" pages: Z-Image Turbo, Qwen-Image-2512, LTX 2B or Wan 2.2. Sizes, clip lengths and speed notes follow the chosen model.
+- New "Image and video engines" page: default models, the graphics card of each model, the models folder, and downloads that show size, license and free space first, continue after a break and are checked with SHA-256. Model files that are already on the computer are used where they are.
+- Connect another image program with an OpenAI-compatible or AUTOMATIC1111 API. An optional key stays on this computer.
+- A job on a second graphics card no longer makes speech wait. If another program uses the card's memory, Ember says so and does not stop it.
+- MCP: `list_visual_models`, `set_visual_defaults`, and an optional `model` in `create_text_image`, `create_image_video` and `continue_image_video`. Earlier calls work as before.
 
 ## 0.3.440-rc50 — captions that follow the script, and a clearer guide for assistants
 

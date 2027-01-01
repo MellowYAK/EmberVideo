@@ -12,6 +12,7 @@ from ember_video.config import t
 from ember_video.i18n import locale_boundary
 from ember_video.voice_job_io import read_json,write_json
 from local_gpu_slot import acquire,release
+from ember_video import visual_engines as engines
 app=FastAPI(docs_url=None,redoc_url=None,openapi_url=None)
 app.middleware('http')(locale_boundary)
 pool=ThreadPoolExecutor(max_workers=1)
@@ -33,16 +34,20 @@ def commands(spec,output):
 
 @app.post('/jobs')
 def submit(body:ti.Generate):
-    if not ti.installed():raise HTTPException(409,t('t2i_not_installed'))
+    try:
+        model=engines.resolve('image',body.model)
+        if model in engines.MODELS:engines.size_of(model,body.quality,body.orientation);engines.choose_card(model)
+    except engines.EngineError as error:raise HTTPException(409,t(error.key))
     if body.project_id:projects.read(body.project_id)
     ident=uuid.uuid5(uuid.NAMESPACE_URL,'ember-t2i:'+body.request_id).hex;p=ti.folder(ident)
     with ti.lock:
         if (p/'spec.json').exists():
-            if read_json(p/'spec.json')!=body.model_dump():raise HTTPException(409,t('conflict'))
+            # Jobs made before the model choice have no model field.
+            if {'model':'',**read_json(p/'spec.json')}!=body.model_dump():raise HTTPException(409,t('conflict'))
             return ti.status(ident)
         if sum(x['status'] in ('queued','running') for x in ti.listing())>=3:raise HTTPException(429,t('download_queue_full'))
         p.mkdir(parents=True);write_json(p/'spec.json',body.model_dump())
-        write_json(p/'status.json',dict(id=ident,kind='text_image',status='queued',stage='t2i_waiting',created_at=time.time(),name=body.name,project_id=body.project_id))
+        write_json(p/'status.json',dict(id=ident,kind='text_image',status='queued',stage='t2i_waiting',created_at=time.time(),name=body.name,project_id=body.project_id,model=model))
         pool.submit(run,ident)
         return ti.status(ident)
 
@@ -52,13 +57,21 @@ def run(ident):
         row.update(changes,updated_at=time.time());write_json(p/'status.json',row)
     def check():
         if (p/'cancel').exists():raise RuntimeError('t2i_cancelled')
+    model=row.get('model') or 'z-image-turbo-q5';output=p/'output.png'
+    def update(**changes):
+        if changes.get('stage'):changes['stage']='t2i_'+changes['stage']
+        save(owner_pid=os.getpid(),**changes)
     try:
         check();save(status='running',stage='t2i_waiting')
-        lease=acquire(timeout=900,check=check);check()
-        output=p/'output.png';cmd=commands(spec,output);start=time.monotonic()
+        if model!='z-image-turbo-q5':
+            result=engines.run_http(model,spec,output,check,update) if model.startswith('http:') else engines.run_sdcpp(model,spec,p,output,check,update)
+            return finish(p,row,spec,output,save,check,model,result['elapsed'])
+        env,slot=engines.legacy_env(model)
+        lease=acquire(timeout=900,check=check,lock=slot);check()
+        cmd=commands(spec,output);start=time.monotonic()
         save(stage='t2i_generating',owner_pid=os.getpid())
         with (p/'worker.log').open('wb') as log:
-            process=subprocess.Popen(cmd,cwd=ti.RUNTIME,stdout=log,stderr=log,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+            process=subprocess.Popen(cmd,cwd=ti.RUNTIME,stdout=log,stderr=log,env=env,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
             import psutil
             save(worker_pid=process.pid,worker_created=psutil.Process(process.pid).create_time(),worker_command=cmd)
             while process.poll() is None:
@@ -68,14 +81,9 @@ def run(ident):
                 if progress and int(progress[-1])!=row.get('completed'):save(completed=int(progress[-1]),total=8)
                 time.sleep(.5)
             if process.returncode or not output.exists():raise RuntimeError('t2i_failed')
-        check();save(stage='t2i_saving')
-        info=media.asset(output.read_bytes(),spec['name']);path=media.item('assets',info['id'])/'meta.json'
-        info.update(provider='local_z_image',generation_job_id=ident,prompt=spec['prompt'],seed=spec['seed'],model='z-image-turbo-q5_0',runtime_release=read_json(ti.RUNTIME/'installed.json')['release'])
-        write_json(path,info)
-        if spec['project_id']:projects.attach_asset(spec['project_id'],projects.AssetReference(kind='image',asset_id=info['id']))
-        save(status='ready',stage='t2i_ready',image_id=info['id'],elapsed=round(time.monotonic()-start,1),width=info['width'],height=info['height'])
+        finish(p,row,spec,output,save,check,model,round(time.monotonic()-start,1))
     except Exception as exc:
-        key=str(exc) if str(exc) in ('t2i_cancelled','t2i_timeout','t2i_failed') else 't2i_failed'
+        key=exc.key if isinstance(exc,engines.EngineError) else str(exc) if str(exc) in ('t2i_cancelled','t2i_timeout','t2i_failed') else 't2i_failed'
         save(status='cancelled' if key=='t2i_cancelled' else 'failed',stage=key,error_key=key)
     finally:
         try:
@@ -85,6 +93,17 @@ def run(ident):
                 except subprocess.TimeoutExpired:process.kill();process.wait(timeout=10)
         finally:
             if lease:release(lease)
+
+def finish(p,row,spec,output,save,check,model,elapsed):
+    check();save(stage='t2i_saving')
+    info=media.asset(output.read_bytes(),spec['name']);path=media.item('assets',info['id'])/'meta.json'
+    if model=='z-image-turbo-q5':source=dict(provider='local_z_image',model='z-image-turbo-q5_0',runtime_release=read_json(ti.RUNTIME/'installed.json')['release'])
+    elif model.startswith('http:'):source=dict(provider='connected_engine',model=(engines.connection(model) or {}).get('model',''),engine_name=row.get('card',''))
+    else:source=dict(provider='local_sdcpp',model=model,runtime_release=engines.CATALOG['runtime']['release'])
+    info.update(generation_job_id=p.name,prompt=spec['prompt'],seed=spec['seed'],**source)
+    write_json(path,info)
+    if spec['project_id']:projects.attach_asset(spec['project_id'],projects.AssetReference(kind='image',asset_id=info['id']))
+    save(status='ready',stage='t2i_ready',image_id=info['id'],elapsed=elapsed,width=info['width'],height=info['height'])
 
 def recover():
     import psutil

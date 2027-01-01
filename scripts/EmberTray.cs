@@ -261,7 +261,7 @@ static class EmberUninstall {
   ".tools/voice/venv",".tools/voice/espeech-venv",".tools/voice/qwen-venv",".tools/voice/cosyvoice-venv",".tools/voice/enhance-venv",".tools/voice/dubbing-venv",
   ".tools/voice/cosyvoice-source",".tools/voice/resemble-source",".tools/voice/resemble-runtime",".tools/voice/source",".tools/voice/pip-cache",".tools/voice/cache",".tools/voice/tmp",
   ".tools/i2v/venv",".tools/i2v/source",".tools/cutout/venv"};
- static readonly string[] Models={".tools/voice/models",".tools/i2v",".tools/t2i",".tools/cutout"};
+ static readonly string[] Models={".tools/voice/models",".tools/i2v",".tools/t2i",".tools/visual",".tools/cutout"};
  static readonly string[] AppFolders={"app","assets","docs","ember_video","examples","requirements-windows","scripts","tests",".github"};
  // What the user can choose to delete. All also clears the rest of .tools.
  const int Voices=1,Training=2,Projects=4,Settings=8,ModelFiles=16,All=32|31;

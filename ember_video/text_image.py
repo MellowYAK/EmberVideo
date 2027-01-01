@@ -22,14 +22,13 @@ class Generate(BaseModel):
     quality:Literal['fast','quality']='fast'
     seed:int=Field(default=42,ge=0,le=2147483647)
     project_id:str=Field(default='',pattern=r'^([a-f0-9]{32})?$')
+    model:str=Field(default='',max_length=80)
 
 def folder(ident):return media.item('text-image',ident)
 def installed():
-    try:
-        config=read_json(RUNTIME/'installed.json')
-        required=('z_image_turbo-Q5_0.gguf','Qwen3-4B-Instruct-2507-Q4_K_M.gguf','ae.safetensors')
-        return __import__('pathlib').Path(config['executable']).is_file() and all((RUNTIME/name).is_file() for name in required)
-    except (OSError,ValueError,KeyError):return False
+    from . import visual_engines
+    try:return bool(visual_engines.resolve('image'))
+    except visual_engines.EngineError:return False
 
 def engine_request(path,data=None):
     import httpx
@@ -46,7 +45,10 @@ def engine_request(path,data=None):
 def capabilities():
     try:running=bool(engine_request('/health')['ok'])
     except HTTPException:running=False
-    return dict(installed=installed(),running=running,model='Z-Image Turbo Q5_0',sizes=SIZES,guide=t('t2i_guide'))
+    from . import visual_engines
+    chosen=visual_engines.defaults()['image'];models=visual_engines.listing('image')
+    row=next((m for m in models if m['id']==chosen),None)
+    return dict(installed=bool(chosen),running=running,model=row['name'] if row else '',default=chosen,models=models,sizes=row['sizes'] if row else SIZES,guide=t('t2i_guide'))
 
 @router.get('/jobs')
 def listing():

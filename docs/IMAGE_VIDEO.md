@@ -2,6 +2,8 @@
 
 Open Ember Video → Tools → Image to video (`http://127.0.0.1:8890/image-video`). Upload a PNG/JPEG/WebP or select an existing image, name the clip, describe motion in English, choose orientation and duration, then generate. The page polls persistent jobs every five seconds and keeps video players stable while polling. Ready results are normal library clips, downloadable as MP4 and available to Scene Builder. No existing scene is overwritten automatically.
 
+Other video models can be added on `/visual-engines`; see [VISUAL_ENGINES.md](VISUAL_ENGINES.md). Their sizes, frame counts and fps differ. This document describes LTX 2B.
+
 ## Chat workflow
 
 `get_media_capabilities` advertises `image_to_video.installed` and localized instructions. Use an existing `image_id` or existing image-upload tools. `create_image_video` accepts a stable `request_id`, name, English motion prompt, orientation, frames, seed, and optional project ID. ChatGPT can interpret Hebrew/Russian requests and compose the English prompt. This is not an additional paid prompt-translation service.
