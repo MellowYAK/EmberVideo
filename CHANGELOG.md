@@ -1,3 +1,16 @@
+## Next — Natural Hebrew reading
+
+- Hebrew voices without their own settings now use Phonikud niqqud, connected sentences and quality mode. Before, every sentence was generated alone and joined with a short gap, which restarted the melody each time. This applies to new installations too.
+- Settings saved for a voice are kept, and a changed general setting still wins. Dubbing into Hebrew and voices of other languages that speak Hebrew use the same default.
+- A visible Hebrew reading profile on Create audio and in the sound settings, with a short explanation: B, connected reading (default), and A, separate sentences. The MCP tools accept the same choice as `hebrew_profile`.
+
+### Voice library
+
+- Every filter now updates the list. The voice type filter used to redraw the cards with an older function, which ignored the filters and removed the menus and buttons.
+- Every card always shows Play, Choose, favourite, a voice type tag and a three-dots menu. The basic Hebrew voice has a sample and a menu too.
+- The menu edits a voice and its tags, moves it to another category, opens its sound settings, saves it to a file and deletes it. Tags can be searched and filtered.
+- Supplied voices are named in the chosen interface language, and the MCP tool `edit_voice_details` makes the same edits.
+
 ## 0.3.440-rc45 — for every AI assistant, and button fixes
 
 - The interface no longer reads as if Ember works only with ChatGPT. The MCP server is general, and all pages in English, Russian and Hebrew now speak about any AI assistant that supports MCP. ChatGPT is named only as an example.

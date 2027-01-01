@@ -94,14 +94,15 @@ def prepare_voice_for_sharing(voice_id:str,owner_permission_confirmed:bool)->dic
     if voice_id not in {v['id'] for v in audio_client.request('/voices')}:raise ValueError(t('missing'))
     return audio_client.request('/voice-packs/share/'+voice_id,dict(permission=owner_permission_confirmed))
 
-@mcp.tool(description=t('create'),annotations=WRITE)
-def create_audio(request_id:str,text:str,voice_id:str,language:Literal['he','ru','en'],use_saved:bool=True,quality:Literal['quality','fast','super_fast','ultra_fast']='quality',speed:float|None=None,expression:float=.5,pronunciations:dict[str,str]|None=None,delivery_settings:dict|None=None,model:Literal['chatterbox','qwen3_1_7b','espeech_ru','cosyvoice3']|None=None,letter_rules:dict[str,str]|None=None,voice_script:str|None=None,cleanup:Literal['off','resemble']|None=None,project_id:str='')->dict:
+@mcp.tool(description=t('create')+' '+t('hebrew_profile_tool'),annotations=WRITE)
+def create_audio(request_id:str,text:str,voice_id:str,language:Literal['he','ru','en'],use_saved:bool=True,quality:Literal['quality','fast','super_fast','ultra_fast']='quality',speed:float|None=None,expression:float=.5,pronunciations:dict[str,str]|None=None,delivery_settings:dict|None=None,model:Literal['chatterbox','qwen3_1_7b','espeech_ru','cosyvoice3']|None=None,letter_rules:dict[str,str]|None=None,voice_script:str|None=None,cleanup:Literal['off','resemble']|None=None,project_id:str='',hebrew_profile:Literal['A','B']|None=None)->dict:
     import re
     if not re.fullmatch('[a-zA-Z0-9_-]{8,100}',request_id) or not 1<=len(text)<=20000 or (speed is not None and not .7<=speed<=1.5) or not 0<=expression<=1:raise ValueError(t('invalid'))
     voice_id=selection_id(voice_id,language,model)
     spec=dict(mode='tts',text=text,voice=voice_id,language=language,use_saved=use_saved,quality=quality,speed=1 if speed is None else speed,expression=expression,pronunciations=pronunciations or {},letter_rules=letter_rules or {})
     if speed is not None:spec['speed_override']=speed
     if cleanup is not None:spec['cleanup_override']=cleanup
+    if hebrew_profile is not None and language=='he':spec['hebrew_profile']=hebrew_profile
     if delivery_settings is not None or model is not None or voice_script is not None:
         from ember_video.voice_processing import Processing
         delivery_settings=delivery_settings or {}
@@ -111,6 +112,11 @@ def create_audio(request_id:str,text:str,voice_id:str,language:Literal['he','ru'
         base={**saved.get('global',{}),**saved.get('voices',{}).get(voice_id,{})} if use_saved else {k:spec[k] for k in ('quality','speed','expression')}
         settings=Processing(**{**base,**delivery_settings,**({'model':model} if model is not None else {})}).model_dump()
         spec.update(settings,use_saved=False)
+        if language=='he' and settings['model']=='chatterbox':
+            # Leave out what was not chosen, so that the studio fills in the Hebrew profile.
+            factory=Processing().model_dump();own=voice_id in saved.get('voices',{})
+            for key in ('hebrew_frontend','phrasing')+(('quality',) if use_saved else ()):
+                if key not in delivery_settings and (hebrew_profile or not own and settings[key]==factory[key]):spec.pop(key,None)
         spec['pronunciations']={**settings['pronunciations'],**(pronunciations or {})}
         spec['letter_rules']={**settings['letter_rules'],**(letter_rules or {})}
         if voice_script is not None:
@@ -133,7 +139,7 @@ def create_audio(request_id:str,text:str,voice_id:str,language:Literal['he','ru'
     if project_id:attach_project_media(project_id,'audio',jid)
     return dict(job_id=jid,status='queued',project_id=project_id,monitor_url=activity_link(project_id))
 
-@mcp.tool(description=t('audio_batch_tool'),annotations=WRITE)
+@mcp.tool(description=t('audio_batch_tool')+' '+t('hebrew_profile_tool'),annotations=WRITE)
 def create_audio_batch(request_id:str,items:list[dict])->dict:
     result=audio_client.request('/jobs/batch',dict(request_id=request_id,items=items))
     for item in result['items']:
@@ -154,7 +160,7 @@ def get_audio_job(job_id:str)->dict:
 @mcp.tool(description=t('settings'),annotations=READ)
 def get_voice_settings()->dict:return audio_client.request('/processing')
 
-@mcp.tool(description=t('save_settings'),annotations=WRITE)
+@mcp.tool(description=t('save_settings')+' '+t('hebrew_profile_tool'),annotations=WRITE)
 def save_voice_settings(voice_id:str,settings:dict)->dict:
     if voice_id not in {v['id'] for v in audio_client.request('/voices')}:raise ValueError(t('missing'))
     return audio_client.request('/processing',dict(scope=voice_id,settings=settings))
@@ -163,6 +169,17 @@ def save_voice_settings(voice_id:str,settings:dict)->dict:
 def set_voice_favorite(voice_id:str,favorite:bool)->dict:
     if voice_id not in {v['id'] for v in audio_client.request('/voices')}:raise ValueError(t('missing'))
     return audio_client.request('/voice-designer/favorites/'+voice_id,dict(favorite=favorite))
+
+@mcp.tool(description=t('voice_details_tool'),annotations=WRITE)
+def edit_voice_details(voice_id:str,name:str|None=None,category:str|None=None,language:Literal['he','ru','en']|None=None,gender:Literal['male','female','unknown']|None=None,tags:list[str]|None=None,add_tags:list[str]|None=None,remove_tags:list[str]|None=None)->dict:
+    voice=next((v for v in audio_client.request('/voices') if v['id']==voice_id),None)
+    if not voice:raise ValueError(t('missing'))
+    changes={k:v for k,v in dict(name=name,category=category,language=language,gender=gender,tags=tags).items() if v is not None}
+    if add_tags or remove_tags:
+        drop={' '.join(x.split()).casefold() for x in remove_tags or []}
+        changes['tags']=[x for x in (changes.get('tags',voice.get('tags')) or []) if x.casefold() not in drop]+list(add_tags or [])
+    if not changes:raise ValueError(t('invalid'))
+    return audio_client.request('/voices/'+voice_id+'/details',changes)
 
 def activity_link(project_id=''):
     expires=int(time.time())+3600

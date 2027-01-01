@@ -51,6 +51,35 @@ def read(home):
     path=home/'processing.json'
     return json.loads(path.read_text(encoding='utf-8')) if path.exists() else {'global':{},'voices':{}}
 
+# Read connected sentences together. Separate short sentences restart the melody each time.
+HEBREW_READING={'hebrew_frontend':'phonikud','phrasing':'narrative','quality':'quality'}
+# A: every sentence is generated alone. B: the natural default.
+HEBREW_PROFILES={'A':{'hebrew_frontend':'dicta','phrasing':'legacy','quality':'fast'},'B':HEBREW_READING}
+
+def hebrew_profile(home,name):
+    from ember_video.voice_hebrew import available
+    values=dict(HEBREW_PROFILES[name])
+    if values['hebrew_frontend']=='phonikud' and not available('phonikud',home):values['hebrew_frontend']='dicta'
+    return values
+
+def hebrew_reading(home,common):
+    """Natural Hebrew values, except for those changed in the general settings."""
+    factory=Processing().model_dump()
+    return {k:v for k,v in hebrew_profile(home,'B').items() if common.get(k,factory[k])==factory[k]}
+
+def hebrew_voices(home):
+    """The base voice, the supplied Hebrew voices and the user's own Hebrew voices."""
+    from ember_video.library_paths import voices_dir
+    found=['general']
+    try:entries=json.loads((Path(__file__).resolve().parents[1]/'assets/local_voices/manifest.json').read_text(encoding='utf-8'))
+    except (OSError,ValueError):entries=[]
+    found+=[v['id'] for v in entries if v.get('language')=='he']
+    for path in voices_dir(home).glob('voice_*.json'):
+        try:
+            if json.loads(path.read_text(encoding='utf-8')).get('language')=='he':found.append(path.stem)
+        except (OSError,ValueError,AttributeError):continue
+    return found
+
 def with_training_models(home,saved):
     """A trained voice speaks only through its own engine. Use it when nothing was saved."""
     from ember_video.library_paths import voices_dir
@@ -60,11 +89,22 @@ def with_training_models(home,saved):
         try:engine=json.loads(path.read_text(encoding='utf-8')).get('training_engine')
         except (OSError,ValueError,AttributeError):continue
         if engine in known:rows[path.stem]=Processing(**{**saved.get('global',{}),'model':engine,'quality':'quality'}).model_dump()
+    natural=None
+    for ident in hebrew_voices(home):
+        if ident in saved.get('voices',{}):continue
+        row=rows.get(ident,saved.get('global',{}))
+        if row.get('model','chatterbox')!='chatterbox':continue
+        if natural is None:natural=hebrew_reading(home,saved.get('global',{}))
+        rows[ident]=Processing(**{**row,**natural}).model_dump()
     return {**saved,'voices':rows}
 
-def effective(home,voice):
-    saved=with_training_models(home,read(home))
-    return Processing(**{**saved.get('global',{}),**saved.get('voices',{}).get(voice,{})}).model_dump()
+def effective(home,voice,language=None):
+    own=read(home);saved=with_training_models(home,own)
+    values=Processing(**{**saved.get('global',{}),**saved.get('voices',{}).get(voice,{})}).model_dump()
+    # A voice of another language gets the same natural default when it speaks Hebrew.
+    if language=='he' and voice not in own.get('voices',{}) and values['model']=='chatterbox':
+        values.update(hebrew_reading(home,own.get('global',{})))
+    return values
 
 def save(home,scope,values):
     saved=read(home)

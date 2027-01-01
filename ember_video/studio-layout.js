@@ -22,7 +22,7 @@ function library(){
  packs.classList.add('packs');bar.append(go('packs_title',()=>{packs.open=!packs.open;}),create);heading.append(bar);
  const extra=[...first.querySelectorAll('button')];
  first.append(label('library-language'),label('favorite-only'));
- const group=make('div','field-grid');group.append(label('library-gender'),label('voice-category-filter'),label('voice-kind-filter'));const more=fold('shell_more_filters',group);more.className='more-filters';first.after(more);second.remove();
+ const group=make('div','field-grid');group.append(label('library-gender'),label('voice-category-filter'),label('voice-kind-filter'),label('voice-tag-filter'));const more=fold('shell_more_filters',group);more.className='more-filters';first.after(more);second.remove();
  return extra;
 }
 function clone(extra){
@@ -62,7 +62,7 @@ function processing(){
  const scope=make('div','card scope-bar');scope.append(scopeSelect.closest('label'));
  const general=make('details');general.append(words('summary','shell_how_voice'),...direct(card,'p'));scope.append(general);
  const sound=make('div','card'),pauses=make('div','card'),speech=make('div','card'),save=make('div','card save-bar');
- sound.append(group(field('model'),field('quality'),field('speed'),field('expression'),field('cleanup')),more('advanced',group(field('pitch'),field('gain'),field('echo'),field('seed')),note('take_number_note')),more('shell_engine_notes',note('model_note'),note('cosy_note')));
+ sound.append($('#processing-hebrew'),group(field('model'),field('quality'),field('speed'),field('expression'),field('cleanup')),more('advanced',group(field('pitch'),field('gain'),field('echo'),field('seed')),note('take_number_note')),more('shell_engine_notes',note('model_note'),note('cosy_note')));
  pauses.append(group(field('phrasing'),field('sentence_pause'),field('comma_pause'),field('paragraph_pause'),field('question_pause'),field('auto_pause_scale')),more('shell_how_pauses',note('phrasing_note'),note('automatic_delivery_note')));
  const script=more('voice_script');for(const e of [...form.children])if(e.matches('#script-example,#script-download,#script-preview,#script-preview-output,p[data-t="voice_script_help"]')||e.querySelector('[name=voice_script],#script-upload,#script-test-text'))script.append(e);
  const words1=rules(form.elements.pronunciations),avoid=make('div','link-line'),avoidLink=$('#processing a[href="/word-avoidance"]'),oldAvoid=avoidLink.closest('p');avoidLink.className='button';

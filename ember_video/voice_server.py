@@ -1,7 +1,7 @@
 """Loopback-only voice workbench with same-origin mutation protection."""
 from .windows_shell import powershell_executable
 from pathlib import Path
-import sys,os,json,time,secrets,threading,subprocess
+import sys,os,re,json,time,secrets,threading,subprocess
 from concurrent.futures import ThreadPoolExecutor,ProcessPoolExecutor
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
@@ -213,8 +213,20 @@ def studio_layout_js():return FileResponse(ROOT/'ember_video/studio-layout.js')
 def css():return FileResponse(ROOT/'ember_video/voice_panel.css')
 @app.get('/catalog')
 def catalog(lang: str = None):return media_catalog(lang)
+def localized_names(rows):
+    """An old edit stored the Russian default name of a supplied voice. Show that name in the chosen language."""
+    from ember_video.i18n import CATALOGS
+    result=[]
+    for row in rows:
+        name,key=row.get('name'),row.get('label_key')
+        if name and key:
+            plain=re.sub(r'(ru|en|heb)f?$','',name).strip().casefold()
+            if any(str(c.get(key,'')).strip().casefold() in (plain,name.casefold()) for c in CATALOGS.values()):row={k:v for k,v in row.items() if k!='name'}
+        result.append(row)
+    return result
+
 @app.get('/voices')
-def voices():return profiles()
+def voices():return localized_names(profiles())
 
 @app.get('/voice-catalog')
 def voice_catalog():
@@ -224,9 +236,9 @@ def voice_catalog():
     installed=models()
     chosen=read_processing(HOME).get('voices',{})
     settings=with_training_models(HOME,read_processing(HOME))
-    fields=('id','name','label_key','language','gender','category','source_voice_id','source_name','reference_revision','selection_aliases','training_engine','training_review','accent','favorite','mode','source_seconds','reference_seconds','source_count','analyzed_segments','license')
+    fields=('id','name','tags','label_key','language','gender','category','source_voice_id','source_name','reference_revision','selection_aliases','training_engine','training_review','accent','favorite','mode','source_seconds','reference_seconds','source_count','analyzed_segments','license')
     rows=[]
-    for voice in profiles():
+    for voice in localized_names(profiles()):
         row={k:voice[k] for k in fields if k in voice}
         row['name']=row.get('name') or text(row.get('label_key',row['id']))
         try:
@@ -263,6 +275,7 @@ def categories():
 @app.get('/voices/{vid}/reference')
 def voice_reference(vid:str):
     from voice_engine import reference
+    if vid=='general':return FileResponse(ROOT/'assets/local_voices/general_he.ogg',media_type='audio/ogg')  # A ready sample: this voice has no recording.
     try:path=reference(vid)
     except ValueError:raise HTTPException(404)
     if not path:raise HTTPException(404)
@@ -306,6 +319,51 @@ class EditVoice(BaseModel):
     category:str=Field(max_length=40)
     language:Literal['he','ru','en']='he'
     gender:Literal['male','female','unknown']='unknown'
+
+class VoiceDetails(BaseModel):
+    """Only the fields that are sent change."""
+    name:str|None=Field(default=None,min_length=1,max_length=100)
+    category:str|None=None
+    language:Literal['he','ru','en']|None=None
+    gender:Literal['male','female','unknown']|None=None
+    tags:list[str]|None=Field(default=None,max_length=40)
+
+    @field_validator('name')
+    @classmethod
+    def plain_name(cls,value):
+        if value is not None and not value.strip():raise ValueError('name')
+        return value.strip() if value else value
+
+    @field_validator('category')
+    @classmethod
+    def known_category(cls,value):
+        from voice_engine import CATEGORIES
+        if value is not None and value not in CATEGORIES:raise ValueError('category')
+        return value
+
+    @field_validator('tags')
+    @classmethod
+    def plain_tags(cls,value):
+        found={}
+        for tag in value or []:
+            tag=' '.join(tag.split())
+            if len(tag)>30:raise ValueError('tags')
+            if tag:found.setdefault(tag.casefold(),tag)
+        if len(found)>12:raise ValueError('tags')
+        return list(found.values()) if value is not None else None
+
+@app.post('/voices/{vid}/details')
+def edit_voice_details(vid:str,body:VoiceDetails):
+    changes={k:v for k,v in body.model_dump(exclude_unset=True).items() if v is not None}
+    with voice_edit_lock:
+        if vid not in {v['id'] for v in profiles()}:raise HTTPException(404,text('ui.local_voice.voice_missing'))
+        if vid=='general' and changes.get('language','he')!='he':raise HTTPException(400,text('ui.local_voice.error'))
+        if vid.startswith('voice_'):
+            p=voices_dir(HOME)/(vid+'.json');data=read_json(p);data.update(changes);write_json(p,data)
+        else:
+            p=HOME/'library-overrides.json';saved=read_json(p) if p.exists() else {}
+            saved.setdefault(vid,{}).update(changes);write_json(p,saved)
+        return next(v for v in localized_names(profiles()) if v['id']==vid)
 
 class VoiceVariant(BaseModel):
     name:str=Field(min_length=1,max_length=100)
@@ -544,7 +602,7 @@ def restore_processing_baseline():
 def update_processing(body:ProcessingUpdate):
     if body.scope!='global' and body.scope not in {v['id'] for v in profiles()}:raise HTTPException(400)
     if body.scope=='global' and body.settings is None:raise HTTPException(400)
-    return save_processing(HOME,body.scope,body.settings.model_dump() if body.settings else None)
+    return with_training_models(HOME,save_processing(HOME,body.scope,body.settings.model_dump() if body.settings else None))
 
 from ember_video.enhance_options import EnhanceOptions
 
@@ -552,6 +610,7 @@ class Job(Processing,EnhanceOptions):
     conversion_steps:int=Field(default=10,ge=1,le=128)
     speed_override: float|None=Field(default=None,ge=.7,le=1.5)
     cleanup_override: Literal['off','resemble']|None=None
+    hebrew_profile: Literal['A','B']|None=None
     mode:Literal['tts','transcribe','convert','edit','enhance']='tts'
     use_saved:bool=True
     text:str=Field(default='',max_length=100000)
@@ -631,8 +690,16 @@ def execute_cosy_batch(items):
                 state.update(status='cancelled' if (folder/'cancel.request').exists() else 'failed',error_key=key,error=text(key),error_type=type(error).__name__)
                 write_status(folder,state)
 
+def hebrew_reading_values(body):
+    """Values of the requested Hebrew profile; B fills what an explicit request left out."""
+    if body.mode!='tts' or body.language!='he' or (body.use_saved and not body.hebrew_profile):return {}
+    from ember_video.voice_processing import hebrew_profile
+    values=hebrew_profile(HOME,body.hebrew_profile or 'B')
+    return values if body.use_saved else {k:v for k,v in values.items() if k not in body.model_fields_set}
+
 def prepare_job(spec):
     body=Job.model_validate_json(spec)
+    reading=hebrew_reading_values(body)
     if body.mode=='enhance':
         # Recording restoration never inherits voice identity, speed or pitch.
         body.use_saved=False
@@ -644,13 +711,17 @@ def prepare_job(spec):
         try:body.voice=select_voice(body.voice,profiles(),None if body.mode=='convert' else body.language,None if body.use_saved or body.mode=='convert' else body.model)
         except ValueError:raise HTTPException(400,text('ui.local_voice.voice_missing'))
     from ember_video.voice_dialogue import plan
-    try:turns=plan(body.model_dump(),profiles(),lambda vid:effective(HOME,vid)) if body.mode=='tts' else None
+    try:turns=plan(body.model_dump(),profiles(),lambda vid:effective(HOME,vid,body.language)) if body.mode=='tts' else None
     except ValueError as error:raise HTTPException(400,text('ui.local_voice.'+str(error)))
     if body.use_saved:
-        saved=effective(HOME,resolve_voice(body.voice,body.language))
+        saved=effective(HOME,resolve_voice(body.voice,body.language),body.language)
         saved['pronunciations']={**saved['pronunciations'],**body.pronunciations}
         saved['letter_rules']={**saved['letter_rules'],**body.letter_rules}
         body=Job(**{**body.model_dump(),**saved})
+    if reading and body.model=='chatterbox':body=Job(**{**body.model_dump(),**reading})
+    if body.hebrew_profile:
+        for turn in turns or []:
+            if turn.get('model')=='chatterbox':turn.update(reading)
     if body.speed_override is not None:body.speed=body.speed_override
     if body.cleanup_override is not None:body.cleanup=body.cleanup_override
     if body.cleanup=='resemble' and body.mode!='transcribe':

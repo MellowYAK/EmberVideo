@@ -48,7 +48,7 @@ def search(rows,query='',language='all',gender='all',kind='all',model=None):
         engines=row.get('compatible_models') or row.get('engines') or []
         if language!='all' and row.get('language')!=language or gender!='all' and (row.get('gender') or 'unknown')!=gender:continue
         if kind!='all' and row.get('kind')!=kind or model and model not in engines:continue
-        details=[row.get(k) or '' for k in ('name','id','category','accent')]+list(row.get('selection_aliases') or [])+list((row.get('description') or {}).values())
+        details=[row.get(k) or '' for k in ('name','id','category','accent')]+list(row.get('selection_aliases') or [])+list(row.get('tags') or [])+list((row.get('description') or {}).values())
         exact=set(' '.join(WORDS.get(row.get(k) or 'unknown','') for k in ('language','gender','kind')).split())
         text=' '.join(details+[NAMES.get(e,'')+' '+e for e in engines]).casefold()
         if all(w in exact or w in text or w[:1] in 'בהול' and w[1:] in exact for w in words):result.append({'summary':describe(row),**row})

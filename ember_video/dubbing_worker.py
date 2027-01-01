@@ -193,7 +193,7 @@ def synthesize_batch(row,p):
   voice=voices[seg['speaker']]
   if voice not in available:raise ValueError('voice_missing')
   if available[voice].get('language') not in (row['target_language'],'all'):raise ValueError('voice_language')
-  settings=effective(media.AUDIO_HOME,voice);settings.update(voice_script='',cleanup='off')
+  settings=effective(media.AUDIO_HOME,voice,row['target_language']);settings.update(voice_script='',cleanup='off')
   key=cache_key(seg,voice,row['target_language'],settings);cache=p/'audio-cache'/key;cache.mkdir(parents=True,exist_ok=True)
   spec=dict(settings,mode='tts',voice=voice,text=seg['translation'],language=row['target_language'],use_saved=False,cleanup_override='off')
   pending.append((seg,cache,spec))

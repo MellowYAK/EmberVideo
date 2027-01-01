@@ -39,9 +39,9 @@ PRESETS={key:(0,1) for key in CATEGORIES}
 LIBRARY=ROOT/'assets/local_voices'
 
 def profiles(include_hidden=False):
-    values=[dict(id='general',label_key='ui.local_voice.base_he',language='he',category='general')]
     overrides=HOME/'library-overrides.json'
     saved=json.loads(overrides.read_text(encoding='utf-8')) if overrides.exists() else {}
+    values=[{'id':'general','label_key':'ui.local_voice.base_he','category':'general',**saved.get('general',{}),'language':'he','hidden':False}]
     for entry in json.loads((LIBRARY/'manifest.json').read_text(encoding='utf-8')):
         if not (LIBRARY/entry['file']).is_file():continue
         values.append({**entry,**saved.get(entry['id'],{}),'reference_audio':True})

@@ -8,15 +8,13 @@ $('#voice-editor-form').append($('#edit'));oldDetails.remove();$('#edit-voice').
 $('#voice-editor-close').onclick=()=>voiceEditor.close();
 voiceEditor.addEventListener('close',()=>voiceEditor.querySelectorAll('audio').forEach(a=>a.pause()));
 const filters=document.createElement('div');filters.className='row voice-filters';
-filters.innerHTML='<label><span data-t="voice_search"></span><input id="voice-search" type="search"></label><label><span data-t="category"></span><select id="voice-category-filter"></select></label><label><span data-t="voice_kind"></span><select id="voice-kind-filter"></select></label>';
+filters.innerHTML='<label><span data-t="voice_search"></span><input id="voice-search" type="search"></label><label><span data-t="category"></span><select id="voice-category-filter"></select></label><label><span data-t="voice_kind"></span><select id="voice-kind-filter"></select></label><label><span data-t="voice_tag"></span><select id="voice-tag-filter"></select></label>';
 $('#voice-library').prepend(filters);
-$('#voice-search').oninput=renderLibrary;
-$('#voice-category-filter').onchange=renderLibrary;$('#voice-kind-filter').onchange=renderLibrary;
-let voiceDetails={},engineNames={};
+let voiceDetails={},engineNames={},detailsLoaded=false,detailsAsked=false;
 // What each voice is and which engine it belongs to, so nobody has to guess from its name.
 async function loadVoiceDetails(){
  const data=await api('/voice-catalog');voiceDetails=Object.fromEntries(data.voices.map(v=>[v.id,v]));
- engineNames=Object.fromEntries(data.models.map(m=>[m.id,m.label_key]));renderLibrary();
+ engineNames=Object.fromEntries(data.models.map(m=>[m.id,m.label_key]));detailsLoaded=true;renderLibrary();
 }
 const engineName=id=>catalog[engineNames[id]]||id;
 function voiceFacts(v){
@@ -54,12 +52,13 @@ async function loadPacks(){
 $('#voice-packs').addEventListener('toggle',()=>{if($('#voice-packs').open)loadPacks();});
 let editingVoice=null,sampleRows=[],sampleBusy=false,voiceLimit=24;
 
+function fillVoiceForm(v){$('#edit-name').value=v.name||catalog[v.label_key]||'';$('#edit-category').value=v.category||'general';$('#edit-language').value=v.language||'he';$('#edit-gender').value=voiceGender(v);$('#edit-tags').value=(v.tags||[]).join(', ');}
 async function openVoiceEditor(v){
- editingVoice=v;$('#edit-voice').value=v.id;editSelection();
+ editingVoice=v;fillVoiceForm(v);voiceEditor.querySelector('section').hidden=v.id==='general';$('#edit-language').disabled=v.id==='general';
  $('#voice-sample-state').textContent='';$('#voice-preview-state').textContent='';
  $('#voice-generated-preview').hidden=true;$('#voice-sample-files').value='';
  $('#voice-preview-text').value=t('sample_'+(v.language||'en'));
- $('#voice-samples').replaceChildren();voiceEditor.showModal();
+ $('#voice-samples').replaceChildren();voiceEditor.showModal();if(v.id==='general')return;
  try{await refreshVoiceSamples(v.id);}catch(e){notice(e.message);}
 }
 async function refreshVoiceSamples(id){
@@ -78,43 +77,65 @@ async function refreshVoiceSamples(id){
  }
  $('#voice-updated-reference').src='/voices/'+id+'/reference?v='+Date.now();
 }
-const originalRenderLibrary=renderLibrary;
-renderLibrary=function(){
- const category=$('#voice-category-filter'),previous=category.value;
- category.replaceChildren(option('',t('all')),...[...new Set(voices.map(v=>v.category))].filter(Boolean).map(c=>option(c,catalog['ui.voice.'+c]||c)));
- if([...category.options].some(o=>o.value===previous))category.value=previous;
- const kinds=$('#voice-kind-filter'),kindBefore=kinds.value;
- kinds.replaceChildren(option('',t('all')),...['fine_tuned','sample','engine'].map(k=>option(k,t('kind_'+k))));kinds.value=kindBefore||'';
- originalRenderLibrary();
- const rows=voices.filter(v=>($('#library-language').value==='all'||v.language===$('#library-language').value)&&($('#library-gender').value==='all'||voiceGender(v)===$('#library-gender').value));
- let count=0;
- rows.forEach((v,i)=>{
-  const card=$('#voice-cards').children[i];if(!card)return;
-  const facts=voiceDetails[v.id];if(facts?.kind)card.querySelector('p').after(voiceFacts(facts));
-  card.hidden=!!((kinds.value&&facts?.kind!==kinds.value)||(category.value&&v.category!==category.value)||!voiceLabel(v).toLocaleLowerCase().includes($('#voice-search').value.trim().toLocaleLowerCase()));
-  if(!card.hidden&&++count>voiceLimit)card.hidden=true;
-  const star=document.createElement('button');star.type='button';star.textContent=v.favorite?'★':'☆';star.title=t('favorite');star.setAttribute('aria-label',t('favorite'));star.setAttribute('aria-pressed',String(!!v.favorite));star.onclick=async()=>{try{await api('/voice-designer/favorites/'+v.id,{favorite:!v.favorite});await loadVoices();}catch(e){notice(e.message);}};card.prepend(star);
-  if(v.id==='general')return;
-  const actions=document.createElement('details');actions.className='voice-card-actions';const menu=document.createElement('summary');menu.textContent='⋯';menu.setAttribute('aria-label',t('shell_actions'));menu.title=t('shell_actions');actions.append(menu);
-  const edit=document.createElement('button');edit.type='button';edit.textContent=t('edit');edit.onclick=()=>openVoiceEditor(v);
-  const remove=document.createElement('button');remove.type='button';remove.textContent=t('voice_delete');remove.onclick=async()=>{
-   if(!confirm(t('voice_delete_confirm').replace('{name}',voiceLabel(v))))return;
-   try{await api('/voices/'+v.id+'/archive',{});await loadVoices();notice(t('saved'));}catch(e){notice(e.message);}
-  };actions.append(edit,remove);
-  if(v.id.startsWith('voice_')){const share=document.createElement('button');share.type='button';share.textContent=t('share_prepare');share.onclick=async()=>{
-   if(!confirm(t('share_confirm').replace('{name}',voiceLabel(v))))return;
-   try{const made=await api('/voice-packs/share/'+v.id,{permission:true});notice(t('share_ready')+' '+made.folder);}catch(e){notice(e.message);}
-  };actions.append(share);}
-  card.append(actions);
- });
- $('#library-count').textContent=t('library_count').replace('{count}',count);
- if(count>voiceLimit){const more=document.createElement('button');more.type='button';more.className='show-more';more.textContent=t('shell_more');more.onclick=()=>{voiceLimit+=24;renderLibrary();};$('#voice-cards').append(more);}
+const voiceKind=v=>voiceDetails[v.id]?.kind||(v.id==='general'?'engine':v.training_id||v.training_engine?'fine_tuned':'sample');
+const voiceFilters=['library-language','library-gender','voice-category-filter','voice-kind-filter','voice-tag-filter'];
+function fillFilter(id,rows){const select=$('#'+id),previous=select.value;select.replaceChildren(option('',t('all')),...rows.map(([value,label])=>option(value,label)));if(rows.some(r=>r[0]===previous))select.value=previous;}
+function filteredVoices(){
+ const [language,gender,category,kind,tag]=voiceFilters.map(id=>$('#'+id).value),query=$('#voice-search').value.trim().toLocaleLowerCase(),favorite=$('#favorite-only')?.checked;
+ return voices.filter(v=>(language==='all'||v.language===language)&&(gender==='all'||voiceGender(v)===gender)&&(!category||v.category===category)&&(!kind||voiceKind(v)===kind)&&(!tag||(v.tags||[]).includes(tag))&&(!favorite||v.favorite)&&(!query||[voiceLabel(v),...(v.tags||[])].join(' ').toLocaleLowerCase().includes(query)));
+}
+async function saveVoiceDetails(v,changes){await api('/voices/'+v.id+'/details',changes);await loadVoices();notice(t('saved'));}
+function voiceMenu(v){
+ const actions=document.createElement('details'),menu=document.createElement('summary');actions.className='voice-card-actions';menu.textContent='⋯';menu.title=t('shell_actions');menu.setAttribute('aria-label',t('shell_actions')+' '+voiceLabel(v));actions.append(menu);
+ const item=(key,action)=>{const b=document.createElement('button');b.type='button';b.textContent=t(key);b.onclick=async()=>{actions.open=false;try{await action();}catch(e){notice(e.message);}};actions.append(b);};
+ item('card_edit',()=>openVoiceEditor(v));
+ const move=document.createElement('label'),words=document.createElement('span'),select=document.createElement('select');words.textContent=t('card_move');
+ select.append(...[...$('#edit-category').options].map(o=>option(o.value,o.textContent)));select.value=v.category||'general';
+ select.onchange=async()=>{try{await saveVoiceDetails(v,{category:select.value});}catch(e){notice(e.message);select.value=v.category||'general';}};move.append(words,select);actions.append(move);
+ item('nav_processing',()=>{$('#processing-scope').value=v.id;$('#processing-scope').dispatchEvent(new Event('change'));showView('processing');});
+ if(v.id.startsWith('voice_')){
+  item('card_file',()=>{location.href='/voice-packs/file/'+v.id;});
+  item('share_prepare',async()=>{if(!confirm(t('share_confirm').replace('{name}',voiceLabel(v))))return;const made=await api('/voice-packs/share/'+v.id,{permission:true});notice(t('share_ready')+' '+made.folder);});
+ }
+ if(v.id==='general'){const kept=document.createElement('p');kept.textContent=t('card_base_kept');actions.append(kept);}
+ else item('voice_delete',async()=>{if(!confirm(t('voice_delete_confirm').replace('{name}',voiceLabel(v))))return;await api('/voices/'+v.id+'/archive',{});await loadVoices();notice(t('saved'));});
+ return actions;
+}
+function voiceCard(v){
+ const card=document.createElement('article'),title=document.createElement('h3'),meta=document.createElement('p'),chosen=v.id===$('#voice').value;card.dataset.voice=v.id;card.classList.toggle('chosen',chosen);
+ const button=(text,label,action)=>{const b=document.createElement('button');b.type='button';b.textContent=text;if(label){b.title=label;b.setAttribute('aria-label',label+' '+voiceLabel(v));}b.onclick=action;return b;};
+ const star=button(v.favorite?'★':'☆',t('favorite'),async()=>{try{await api('/voice-designer/favorites/'+v.id,{favorite:!v.favorite});await loadVoices();}catch(e){notice(e.message);}});star.setAttribute('aria-pressed',String(!!v.favorite));
+ const play=button('▶',t('live_play'),()=>playVoice(v));play.className='voice-play';
+ voiceTitle(title,v);meta.textContent=[t(v.language||'all_languages'),t('gender_'+voiceGender(v)),catalog['ui.voice.'+v.category]].filter(Boolean).join(' \u00b7 ');
+ const choose=button(t(chosen?'shell_chosen':'choose_voice'),'',()=>{$('#create').elements.namedItem('language').value=v.language||'he';$('#create-gender').value='all';renderVoices();$('#voice').value=v.id;previewVoice();showView('studio');});
+ const tags=document.createElement('div'),kind=document.createElement('span'),facts=voiceDetails[v.id];tags.className='voice-tags';kind.className='voice-kind '+voiceKind(v);kind.textContent=t('kind_'+voiceKind(v));
+ kind.title=[t('kind_'+voiceKind(v)+'_help'),facts?.best_engine?engineName(facts.best_engine):''].filter(Boolean).join(' ');tags.append(kind);
+ for(const tag of v.tags||[]){const chip=button(tag,t('voice_tag'),()=>{$('#voice-tag-filter').value=tag;renderLibrary();});chip.className='voice-tag';tags.append(chip);}
+ card.append(star,title,meta,play,choose,tags,voiceMenu(v));return card;
+}
+globalThis.paintLibrary=function(){
+ fillFilter('voice-category-filter',[...new Set(voices.map(v=>v.category))].filter(Boolean).map(c=>[c,catalog['ui.voice.'+c]||c]));
+ fillFilter('voice-kind-filter',['fine_tuned','sample','engine'].map(k=>[k,t('kind_'+k)]));
+ fillFilter('voice-tag-filter',[...new Set(voices.flatMap(v=>v.tags||[]))].sort((a,b)=>a.localeCompare(b)).map(x=>[x,x]));
+ const rows=filteredVoices(),cards=$('#voice-cards');cards.replaceChildren(...rows.slice(0,voiceLimit).map(voiceCard));markPlaying();
+ $('#library-count').textContent=t('library_count').replace('{count}',rows.length);
+ if(!rows.length){const empty=document.createElement('p');empty.textContent=t('no_voices');cards.append(empty);}
+ if(rows.length>voiceLimit){const more=document.createElement('button');more.type='button';more.className='show-more';more.textContent=t('shell_more');more.onclick=()=>{voiceLimit+=24;renderLibrary();};cards.append(more);}
+ if(voices.length&&!detailsLoaded&&!detailsAsked){detailsAsked=true;loadVoiceDetails().catch(()=>{});}
 };
-$('#library-language').onchange=renderLibrary;$('#library-gender').onchange=renderLibrary;
-$('#voice-search').oninput=renderLibrary;$('#voice-category-filter').onchange=renderLibrary;
+for(const id of voiceFilters)$('#'+id).onchange=()=>renderLibrary();
+$('#voice-search').oninput=()=>renderLibrary();
+// One open menu at a time; a click elsewhere or Escape closes it.
+document.addEventListener('click',e=>{for(const open of document.querySelectorAll('.voice-card-actions[open]'))if(!open.contains(e.target))open.open=false;});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')for(const open of document.querySelectorAll('.voice-card-actions[open]')){open.open=false;open.querySelector('summary').focus();}});
+const editTags=document.createElement('label');editTags.innerHTML='<span data-t="voice_tags"></span><input id="edit-tags" maxlength="400"><small data-t="voice_tags_help"></small>';$('#edit button').before(editTags);
+const splitTags=text=>text.split(/[,،\n]/).map(x=>x.trim()).filter(Boolean);
 $('#edit').onsubmit=async e=>{
  e.preventDefault();const id=editingVoice?.id;if(!id)return;
- try{await api('/voices/'+id,{name:$('#edit-name').value,category:$('#edit-category').value,language:$('#edit-language').value,gender:$('#edit-gender').value});await loadVoices();editingVoice=voices.find(v=>v.id===id);$('#edit-voice').value=id;editSelection();notice(t('saved'));}catch(err){notice(err.message);}
+ const now=editingVoice,changes={};
+ for(const [key,value,before] of [['name',$('#edit-name').value.trim(),now.name||catalog[now.label_key]||''],['category',$('#edit-category').value,now.category||'general'],['language',$('#edit-language').value,now.language||'he'],['gender',$('#edit-gender').value,voiceGender(now)]])if(value!==before)changes[key]=value;
+ const tags=splitTags($('#edit-tags').value);if(tags.join()!==(now.tags||[]).join())changes.tags=tags;
+ try{if(Object.keys(changes).length){await api('/voices/'+id+'/details',changes);await loadVoices();}editingVoice=voices.find(v=>v.id===id);fillVoiceForm(editingVoice);notice(t('saved'));}catch(err){notice(err.message);}
 };
 $('#voice-samples-save').onclick=async()=>{
  if(sampleBusy||!editingVoice)return;
