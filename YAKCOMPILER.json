@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "profile": "ember-video-windows-x64",
-  "version": "0.3.440-rc51",
+  "version": "0.3.440-rc52",
   "channel": "rc",
   "ready": true,
-  "notes": "Choose the image and video engine and its graphics card, and put voice folders inside folders."
+  "notes": "Save your settings for each image and video model, and choose those engines in setup."
 }

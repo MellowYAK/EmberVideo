@@ -1,3 +1,9 @@
+## 0.3.440-rc52 — saved settings for image and video models, and optional engines in setup
+
+- Setup: image and video engines have their own page and are not ticked in a new installation. Each one shows its download size, the graphics card it needs, its speed and its license. Updates keep the saved choice and everything that is installed.
+- Profiles for image and video models: save your own settings under a name, choose the default, and return to "Recommended" with one click. Every picture and clip remembers its settings, and "Use these settings again" brings them back. MCP: `manage_visual_profiles`, and `profile` and `settings` in the create tools.
+- A request over MCP or Spark that leaves out the shape, quality, length or seed now uses the default profile of the model, so its pictures can be larger than before.
+
 ## 0.3.440-rc51 — image and video engines, and folders inside voice folders
 
 - A voice folder can hold subfolders, up to five levels. The path above the voices leads back to every level.
